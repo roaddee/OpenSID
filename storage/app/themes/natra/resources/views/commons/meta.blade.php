@@ -43,8 +43,8 @@
     <meta property="og:url" content="{{ current_url() }}" />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
-    <meta property="og:image" content="{{ site_url('og-image/' . $single_artikel['gambar']) }}">
-    <meta property="og:image:type" content="image/png">
+    <meta property="og:image" content="{{ site_url('og-image') . '?gambar=' . rawurlencode($single_artikel['gambar']) }}">
+    <meta property="og:image:type" content="image/jpeg">
     <meta property="og:description" content="{{ potong_teks($single_artikel['isi'], 300) }} ..." />
 @else
     <meta property="og:title" content="{{ $desa_title }}" />
