@@ -38,83 +38,122 @@
 defined('BASEPATH') || exit('No direct script access allowed');
 
 use Spatie\Image\Image;
+use Spatie\Image\Manipulations;
 
 class OgImage extends Web_Controller
 {
+    /**
+     * Sajikan gambar Open Graph untuk artikel.
+     *
+     * Nama berkas bisa datang dari:
+     *  - segmen URL lama  : /og-image/foto.jpg            (kompatibilitas mundur)
+     *  - query baru       : /og-image?gambar=foto.jpg     (default; path tanpa
+     *                       ekstensi gambar supaya tidak ditangani sebagai berkas
+     *                       statis oleh OpenLiteSpeed/CyberPanel -> dulu 404 di WA/FB/TG)
+     */
     public function show($filename = null)
     {
+        if (! $filename) {
+            $filename = $this->input->get('gambar', true);
+        }
+
         if (! $filename) {
             show_404();
         }
 
-        // Sanitasi filename untuk mencegah path traversal
+        // Sanitasi nama berkas (cegah path traversal)
         $filename = basename($filename);
 
-        // Validasi format filename (hanya alphanumeric, dash, underscore, dan titik)
-        if (! preg_match('/^[\w\-\.]+$/', $filename)) {
+        // Hanya alfanumerik, strip, garis bawah, dan titik
+        if (! preg_match('/^[\w\-.]+$/', $filename)) {
             show_404();
         }
 
-        $uploadDir = FCPATH . 'desa/upload/artikel/';
-        $cacheDir  = FCPATH . 'desa/upload/cache/';
+        $ext = strtolower(pathinfo($filename, PATHINFO_EXTENSION));
+        if (! in_array($ext, ['jpg', 'jpeg', 'png', 'webp'], true)) {
+            show_404();
+        }
+
+        $uploadDir     = FCPATH . 'desa/upload/artikel/';
+        $cacheDir      = FCPATH . 'desa/upload/cache/';
+        $realUploadDir = realpath($uploadDir);
+
+        if ($realUploadDir === false) {
+            show_404();
+        }
 
         // Pastikan folder cache ada
-        if (! file_exists($cacheDir)) {
+        if (! is_dir($cacheDir)) {
             mkdir($cacheDir, 0755, true);
         }
 
-        // Cek apakah file asli ada (tanpa prefix 'kecil_')
-        $srcPath = $uploadDir . 'kecil_' . $filename;
+        // Pilih sumber terbaik yang tersedia: sedang_ (880px) -> asli -> kecil_ (440px).
+        // Dulu hanya memakai kecil_ -> gambar terlalu kecil untuk pratinjau 1200x630.
+        $srcPath = null;
 
-        // Validasi bahwa path tidak keluar dari direktori upload (path traversal protection)
-        $realSrcPath   = realpath($srcPath);
-        $realUploadDir = realpath($uploadDir);
+        foreach (['sedang_', '', 'kecil_'] as $prefix) {
+            $candidate = realpath($uploadDir . $prefix . $filename);
 
-        if ($realSrcPath === false || strpos($realSrcPath, $realUploadDir) !== 0) {
-            show_404();
-        }
-
-        if (! file_exists($srcPath)) {
-            show_404();
-        }
-
-        // Validasi tipe file yang diizinkan
-        $allowedExtensions = ['jpg', 'jpeg', 'png', 'webp'];
-        $ext               = strtolower(pathinfo($filename, PATHINFO_EXTENSION));
-
-        if (! in_array($ext, $allowedExtensions)) {
-            show_error('Unsupported image type', 415);
-        }
-
-        // Nama file cache versi PNG
-        $cachedFilename = pathinfo($filename, PATHINFO_FILENAME) . '_og.png';
-        $cachedPath     = $cacheDir . $cachedFilename;
-
-        // Jika belum ada file cache → buat PNG baru menggunakan Spatie Image
-        if (! file_exists($cachedPath)) {
-            try {
-                Image::load($srcPath)
-                    ->format('png')
-                    ->save($cachedPath);
-
-            } catch (Exception $e) {
-                log_message('error', 'OgImage conversion failed: ' . $e->getMessage());
-                show_error('Failed to process image', 500);
+            if ($candidate !== false
+                && strpos($candidate, $realUploadDir) === 0
+                && is_file($candidate)) {
+                $srcPath = $candidate;
+                break;
             }
         }
 
-        // Validasi file cache hasil konversi
-        if (! file_exists($cachedPath)) {
-            show_error('Cache file not found', 500);
+        if ($srcPath === null) {
+            show_404();
         }
 
-        // Tampilkan hasil cache
-        header('Content-Type: image/png');
-        header('Content-Length: ' . filesize($cachedPath));
+        // Cache sebagai JPG 1200x630. JPG dipilih (bukan PNG) karena foto yang
+        // dikonversi ke PNG lossless sering > 600 KB -> WhatsApp membuang pratinjau.
+        $cachedPath = $cacheDir . pathinfo($filename, PATHINFO_FILENAME) . '_og.jpg';
+
+        if (! is_file($cachedPath)) {
+            try {
+                Image::load($srcPath)
+                    ->fit(Manipulations::FIT_CROP, 1200, 630)
+                    ->format('jpg')
+                    ->quality(82)
+                    ->save($cachedPath);
+            } catch (Throwable $e) {
+                log_message('error', 'OgImage conversion failed: ' . $e->getMessage());
+
+                // Cadangan: sajikan gambar sumber apa adanya supaya pratinjau tetap muncul
+                $this->streamFile($srcPath);
+
+                return;
+            }
+        }
+
+        $this->streamFile($cachedPath);
+    }
+
+    /**
+     * Kirim berkas gambar ke browser/scraper dengan header cache panjang.
+     */
+    private function streamFile($path)
+    {
+        if (! is_file($path)) {
+            show_404();
+        }
+
+        $mime = 'image/jpeg';
+        $ext  = strtolower(pathinfo($path, PATHINFO_EXTENSION));
+
+        if ($ext === 'png') {
+            $mime = 'image/png';
+        } elseif ($ext === 'webp') {
+            $mime = 'image/webp';
+        }
+
+        header('Content-Type: ' . $mime);
+        header('Content-Length: ' . filesize($path));
         header('Cache-Control: public, max-age=31536000'); // Cache 1 tahun
         header('Expires: ' . gmdate('D, d M Y H:i:s', time() + 31536000) . ' GMT');
 
-        readfile($cachedPath);
+        readfile($path);
 
         exit;
     }
