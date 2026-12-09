@@ -121,7 +121,6 @@ final class ContentImageProcessor
             $src = @imagecreatefromstring($data);
             if ($src !== false) {
                 $ok = $this->toolkit->saveImageAs($src, $path, $ext);
-                imagedestroy($src);
                 if ($ok) {
                     $result->trackUrl($path);
 
@@ -165,11 +164,9 @@ final class ContentImageProcessor
                 imagefilledrectangle($thumb, 0, 0, $tw - 1, $th - 1, $white);
                 imagecopyresampled($thumb, $src, 0, 0, 0, 0, $tw, $th, 800, 534);
                 $this->toolkit->saveImageAs($thumb, $thumbPath, $ext);
-                imagedestroy($thumb);
             }
         }
 
-        imagedestroy($src);
 
         return true;
     }

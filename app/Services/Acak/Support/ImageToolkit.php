@@ -115,7 +115,6 @@ class ImageToolkit
         ]);
         $data = curl_exec($ch);
         $code = curl_getinfo($ch, CURLINFO_HTTP_CODE);
-        curl_close($ch);
 
         if (! is_string($data) || $code !== 200 || strlen($data) < $minBytes) {
             return null;
@@ -205,7 +204,6 @@ class ImageToolkit
         }
 
         $saved = $this->saveImageAs($src, $path, $ext);
-        imagedestroy($src);
 
         return $saved;
     }
@@ -242,7 +240,6 @@ class ImageToolkit
 
         $ext = strtolower(pathinfo($path, PATHINFO_EXTENSION)) ?: 'jpg';
         $ok  = $this->saveImageAs($img, $path, $ext);
-        imagedestroy($img);
 
         return $ok;
     }

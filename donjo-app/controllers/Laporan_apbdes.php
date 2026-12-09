@@ -201,7 +201,6 @@ class Laporan_apbdes extends Admin_Controller
         $http_code = curl_getinfo($curl, CURLINFO_HTTP_CODE);
         $curl_error = curl_errno($curl);
 
-        curl_close($curl);
 
         if ($curl_error) {
             redirect_with('error', 'Gagal koneksi ke server OpenDK: ' . curl_strerror($curl_error), $this->controller);

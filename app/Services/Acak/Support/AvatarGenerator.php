@@ -113,15 +113,12 @@ final class AvatarGenerator
         imagefilledrectangle($full, 0, 0, 199, 199, $white);
         imagecopy($full, $src, 0, 0, 0, 0, 200, 200);
         imagejpeg($full, $uploadDir . $filename, 88);
-        imagedestroy($full);
 
         $thumb  = imagecreatetruecolor(150, 150);
         $white2 = imagecolorallocate($thumb, 255, 255, 255);
         imagefilledrectangle($thumb, 0, 0, 149, 149, $white2);
         imagecopyresampled($thumb, $src, 0, 0, 0, 0, 150, 150, 200, 200);
         imagejpeg($thumb, $uploadDir . $thumbname, 88);
-        imagedestroy($thumb);
-        imagedestroy($src);
 
         return $filename;
     }
@@ -167,7 +164,6 @@ final class AvatarGenerator
             }
 
             imagejpeg($img, $uploadDir . $prefix . $filename, 85);
-            imagedestroy($img);
         }
 
         return $filename;

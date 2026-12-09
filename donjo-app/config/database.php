@@ -140,7 +140,8 @@ $db['default'] = [
     'save_queries' => true,
     'options'      => extension_loaded('pdo_mysql')
         ? array_filter([
-            PDO::MYSQL_ATTR_SSL_CA => env('MYSQL_ATTR_SSL_CA'),
+            // Satima (PHP 8.5): PDO::MYSQL_ATTR_* deprecated; Pdo\Mysql tersedia sejak PHP 8.4 (minimum 2709)
+            Pdo\Mysql::ATTR_SSL_CA => env('MYSQL_ATTR_SSL_CA'),
         ])
         : [],
 ];

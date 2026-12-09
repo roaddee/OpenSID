@@ -547,7 +547,6 @@ class CatatanHarianController extends AdminModulController
             // 2. Validasi MIME type server-side menggunakan finfo
             $finfo    = finfo_open(FILEINFO_MIME_TYPE);
             $mimeType = finfo_file($finfo, $tmpFile);
-            finfo_close($finfo);
 
             if (! in_array($mimeType, $allowedMimes, true)) {
                 continue; // Skip file dengan MIME type tidak diizinkan
@@ -643,8 +642,6 @@ class CatatanHarianController extends AdminModulController
                 break;
         }
 
-        imagedestroy($image);
-        imagedestroy($source);
     }
 
     /**

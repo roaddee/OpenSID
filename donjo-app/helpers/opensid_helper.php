@@ -208,7 +208,6 @@ function cek_bisa_akses_site($url): bool
     curl_exec($ch);
     $error = curl_error($ch);
 
-    curl_close($ch);
 
     return $error === '';
 }
@@ -709,7 +708,6 @@ function getUrlContent($url)
     $content = curl_exec($ch);
     $error   = curl_error($ch);
 
-    curl_close($ch);
 
     if ($error === '') {
         return $content;

@@ -92,7 +92,6 @@ class Captcha
 
         imagefilledrectangle($new, 0, 0, $width - 1, $height - 1, $bg);
         imagecopyresampled($new, $old, 0, 0, 0, 0, $width, $height, $info[0], $info[1]);
-        imagedestroy($old);
 
         $color = md5(Str::random(5));
 
@@ -115,7 +114,6 @@ class Captcha
 
         ob_start();
         imagepng($new);
-        imagedestroy($new);
         $imageData = ob_get_clean();
 
         return response($imageData, 200)

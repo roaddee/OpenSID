@@ -38,7 +38,7 @@ define('VERSION_BUILD', [
     '2025.12.15' => '2512.0.1',
     '2025.12.01' => '2512.0.0',
     '-'          => '-',
-    null         => '-',
+    ''           => '-', // Satima (PHP 8.5): kunci null deprecated; null memang selalu menjadi ''
 ]);
 
 // Rentang waktu premium masuk umum (dalam bulan)

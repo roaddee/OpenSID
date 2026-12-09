@@ -242,7 +242,6 @@ trait SecureImageSanitizerTrait
         }
 
         $data = ob_get_clean();
-        imagedestroy($image);
 
         if (! $outputSuccess || ($data === '' || $data === '0' || $data === false)) {
             return ['success' => false, 'error' => 'Gagal melakukan re-encoding gambar.'];

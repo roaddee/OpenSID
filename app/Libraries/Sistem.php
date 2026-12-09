@@ -67,7 +67,9 @@ class Sistem
         return [
             'name' => 'PHP Version',
             'min'  => '8.4.0',
-            'max'  => '8.4.99',
+            // Satima: dinaikkan ke 8.5 setelah diuji di PHP 8.5.9 (instalasi web, halaman admin,
+            // publik, Layanan Mandiri). Bawaan 2709: '8.4.99'.
+            'max'  => '8.5.99',
         ];
     }
 

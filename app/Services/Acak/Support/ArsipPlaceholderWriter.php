@@ -113,7 +113,6 @@ final class ArsipPlaceholderWriter
         }
 
         imagepng($img, $thumbPath);
-        imagedestroy($img);
     }
 
     /**

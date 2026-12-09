@@ -1176,7 +1176,6 @@ if (! function_exists('compressPng')) {
         if ($image) {
             // Simpan ulang dengan kompresi maksimal (9 = terbaik)
             imagepng($image, $path, $quality);
-            imagedestroy($image);
         }
     }
 }

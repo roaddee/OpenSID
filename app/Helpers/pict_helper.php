@@ -108,7 +108,6 @@ if (! function_exists('DeteksiMimeType')) {
         if ($finfo_tersedia) {
             $finfo     = finfo_open(FILEINFO_MIME_TYPE);
             $tipe_file = finfo_file($finfo, $lokasi_file);
-            finfo_close($finfo);
 
             return $tipe_file;
         }

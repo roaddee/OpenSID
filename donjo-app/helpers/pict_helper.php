@@ -373,12 +373,9 @@ function resizeImage($filepath_in, string $tipe_file, array $dimensi, $filepath_
         } else {
             imagejpeg($image_p, $filepath_out);
         }
-        imagedestroy($image_p);
-        imagedestroy($image);
     } else {
         // Ukuran file tidak perlu di-resize
         copy($filepath_in, $filepath_out);
-        imagedestroy($image);
     }
 
     return true;
@@ -466,8 +463,6 @@ function UploadResizeImage($lokasi, array $dimensi, $jenis_upload, string $fuplo
         imagejpeg($image_p, $filepath_out);
     }
 
-    imagedestroy($image_p);
-    imagedestroy($image);
 
     return true;
 }
@@ -584,7 +579,6 @@ function qrcode_generate(array $qrcode = [], $base64 = false): string
     $QR      = imagecreatetruecolor($sizeqrx, $sizeqry);
     imagefill($QR, 0, 0, imagecolorallocate($QR, 255, 255, 255));
     imagecopy($QR, $src_qr, 0, 0, 0, 0, $sizeqrx, $sizeqry);
-    imagedestroy($src_qr);
 
     // Gambar di tengah (logo desa / gambar sendiri / tanpa gambar). Satima: dipusatkan dengan menjaga
     // rasio, maksimal 22% sisi QR, di atas kotak putih, agar QR tetap terbaca (koreksi galat tingkat H).
@@ -606,11 +600,9 @@ function qrcode_generate(array $qrcode = [], $base64 = false): string
         imagefilledrectangle($QR, $bx - $pad, $by - $pad, $bx + $dw + $pad - 1, $by + $dh + $pad - 1, imagecolorallocate($QR, 255, 255, 255));
         imagealphablending($QR, true);
         imagecopyresampled($QR, $logo, $bx, $by, 0, 0, $dw, $dh, $lw, $lh);
-        imagedestroy($logo);
     }
 
     imagepng($QR, $filename);
-    imagedestroy($QR);
 
     if ($base64) {
         return 'data:image/png;base64,' . base64_encode(file_get_contents($filename));

@@ -209,7 +209,6 @@ class FeedParser
             }
         }
 
-        xml_parser_free($this->xmlParser);
 
         if ($this->version === '' || $this->version === '0') {
             logger()->error('Unable to detect feed version.');
