@@ -40,24 +40,32 @@ use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
 use Modules\BukuTamu\Models\PertanyaanModel;
 
+/*
+ * Satima (2709): skema sama persis dengan migrasi struktur inti 2607
+ * (struktur_tabel/2023_12_22_015242_create_buku_pertanyaan_table.php + FK config), karena di 2607 tabel ini
+ * dibuat oleh inti dan di 2709 inti tidak lagi membuatnya. Runner modul 2709 menjalankan semua
+ * migrasi modul setiap kali migrasi berjalan, jadi migrasi ini wajib idempoten.
+ */
 return new class () extends Migration {
-    /**
-     * Run the migrations.
-     */
     public function up(): void
     {
-        Schema::create('buku_pertanyaan', static function (Blueprint $table) {
-            $table->id();
-            $table->config();
-            $table->mediumText('pertanyaan')->nullable();
-            $table->status();
-            $table->timestamps();
-        });
+        try {
+            if (! Schema::hasTable('buku_pertanyaan')) {
+                Schema::create('buku_pertanyaan', static function (Blueprint $table) {
+                    $table->integer('id', true);
+                    $table->integer('config_id')->nullable()->index('buku_pertanyaan_config_fk');
+                    $table->text('pertanyaan')->nullable();
+                    $table->boolean('status')->default(false);
+                    $table->timestamp('created_at')->nullable()->useCurrent();
+                    $table->timestamp('updated_at')->useCurrentOnUpdate()->nullable()->useCurrent();
+                    $table->foreign(['config_id'], 'buku_pertanyaan_config_fk')->references(['id'])->on('config')->onUpdate('CASCADE')->onDelete('CASCADE');
+                });
+            }
+        } catch (Throwable $th) {
+            log_message('error', 'Migrasi Buku Tamu buku_pertanyaan gagal: ' . $th->getMessage());
+        }
     }
 
-    /**
-     * Reverse the migrations.
-     */
     public function down(): void
     {
         Schema::dropIfExistsDBGabungan('buku_pertanyaan', static function () {

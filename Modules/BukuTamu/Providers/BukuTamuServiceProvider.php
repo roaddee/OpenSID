@@ -64,12 +64,16 @@ class BukuTamuServiceProvider extends ServiceProvider
         // Satima (2709): EventServiceProvider inti tidak lagi memetakan event Buku Tamu;
         // sesuai konvensi 2709, listener didaftarkan oleh ServiceProvider modul.
         // Satima (2709): Admin_Controller inti tidak lagi menghitung notifikasi Buku Tamu.
-        \Illuminate\Support\Facades\View::composer('admin.layouts.partials.header', static function ($view): void {
-            try {
-                $view->with('notif_buku_tamu', \Modules\BukuTamu\Models\TamuModel::baru()->count());
-            } catch (\Throwable) {
-                $view->with('notif_buku_tamu', 0); // tabel belum ada (mis. sebelum migrasi modul)
-            }
+        // callAfterResolving, bukan facade View: memanggil facade saat boot membuat view factory
+        // terlalu dini sehingga View::share() inti (mis. $list_setting) tidak sampai ke view.
+        $this->callAfterResolving('view', static function ($factory): void {
+            $factory->composer('admin.layouts.partials.header', static function ($view): void {
+                try {
+                    $view->with('notif_buku_tamu', \Modules\BukuTamu\Models\TamuModel::baru()->count());
+                } catch (\Throwable) {
+                    $view->with('notif_buku_tamu', 0); // tabel belum ada (mis. sebelum migrasi modul)
+                }
+            });
         });
 
         \Illuminate\Support\Facades\Event::listen(

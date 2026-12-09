@@ -40,31 +40,38 @@ use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
 use Modules\BukuTamu\Models\TamuModel;
 
+/*
+ * Satima (2709): skema sama persis dengan migrasi struktur inti 2607
+ * (struktur_tabel/2023_12_22_015242_create_buku_tamu_table.php + FK config), karena di 2607 tabel ini
+ * dibuat oleh inti dan di 2709 inti tidak lagi membuatnya. Runner modul 2709 menjalankan semua
+ * migrasi modul setiap kali migrasi berjalan, jadi migrasi ini wajib idempoten.
+ */
 return new class () extends Migration {
-    /**
-     * Run the migrations.
-     */
     public function up(): void
     {
-        Schema::create('buku_tamu', static function (Blueprint $table) {
-            $table->id();
-            $table->config();
-            $table->string('nama', 50);
-            $table->string('telepon', 20);
-            $table->string('instansi', 100);
-            $table->boolean('jenis_kelamin')->default(1);
-            $table->mediumText('alamat')->nullable();
-            $table->string('bidang', 100)->nullable();
-            $table->string('keperluan', 100)->nullable();
-            $table->string('foto', 50)->nullable();
-            $table->timestamps();
-        });
-
+        try {
+            if (! Schema::hasTable('buku_tamu')) {
+                Schema::create('buku_tamu', static function (Blueprint $table) {
+                    $table->integer('id', true);
+                    $table->integer('config_id')->nullable()->index('buku_tamu_config_fk');
+                    $table->string('nama', 50);
+                    $table->string('telepon', 20);
+                    $table->string('instansi', 100);
+                    $table->boolean('jenis_kelamin')->default(true);
+                    $table->text('alamat')->nullable();
+                    $table->string('bidang', 100)->nullable();
+                    $table->string('keperluan', 100)->nullable();
+                    $table->string('foto', 50)->nullable();
+                    $table->timestamp('created_at')->nullable()->useCurrent();
+                    $table->timestamp('updated_at')->useCurrentOnUpdate()->nullable()->useCurrent();
+                    $table->foreign(['config_id'], 'buku_tamu_config_fk')->references(['id'])->on('config')->onUpdate('CASCADE')->onDelete('CASCADE');
+                });
+            }
+        } catch (Throwable $th) {
+            log_message('error', 'Migrasi Buku Tamu buku_tamu gagal: ' . $th->getMessage());
+        }
     }
 
-    /**
-     * Reverse the migrations.
-     */
     public function down(): void
     {
         Schema::dropIfExistsDBGabungan('buku_tamu', static function () {

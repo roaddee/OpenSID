@@ -64,6 +64,20 @@ Route::group('anjungan_menu', ['namespace' => 'Anjungan/BackEnd'], static functi
 });
 
 // Anjungan > Pengaturan
+// Satima (2709): rute inti "Gawai Layanan" dimatikan bila Modules/Anjungan terpasang, karena modul
+// Anjungan versi baru menyediakan rute bernama identik. Modul Anjungan Satima (basis 2607) tidak, jadi
+// rute yang sama didaftarkan di sini dan tetap menunjuk ke controller inti Gawai_layanan.
+Route::group('gawai_layanan', static function (): void {
+    Route::get('/', 'Gawai_layanan@index')->name('gawai_layanan.index');
+    Route::post('/datatables', 'Gawai_layanan@datatables')->name('gawai_layanan.datatables');
+    Route::get('/form/{id?}', 'Gawai_layanan@form')->name('gawai_layanan.form');
+    Route::post('/insert', 'Gawai_layanan@insert')->name('gawai_layanan.insert');
+    Route::post('/update/{id?}', 'Gawai_layanan@update')->name('gawai_layanan.update');
+    Route::get('/delete/{id?}', 'Gawai_layanan@delete')->name('gawai_layanan.delete');
+    Route::post('/delete', 'Gawai_layanan@delete')->name('gawai_layanan.delete-all');
+    Route::get('/kunci/{id?}/{val?}', 'Gawai_layanan@kunci')->name('gawai_layanan.kunci');
+});
+
 Route::group('anjungan_pengaturan', ['namespace' => 'Anjungan/BackEnd'], static function (): void {
     Route::get('/', 'AnjunganPengaturanController@index')->name('anjungan_pengaturan.index');
     Route::post('/update', 'AnjunganPengaturanController@update')->name('anjungan_pengaturan.update');

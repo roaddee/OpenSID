@@ -13,11 +13,6 @@
 
                 @yield('notifikasi')
 
-                {{-- Satima: dipakai label ikon di HP; definisinya ikut terhapus di 2607.0.0 --}}
-                @php
-                    $is_mobile = $ci->agent->is_mobile();
-                @endphp
-
                 @if ($notif['langganan'] && can('b', 'layanan-pelanggan'))
                     <li>
                         <a href="{{ url('pelanggan') }}">
@@ -115,7 +110,6 @@
                             </div>
                         </li>
                     </ul>
-                </li>
                 <li>
                     <a href="#" data-toggle="control-sidebar" title="Informasi"><i class="fa fa-question-circle fa-lg"></i></a>
                 </li>
@@ -134,7 +128,7 @@
                 {{-- Satima (2709): $notif_buku_tamu diisi view composer modul BukuTamu --}}
                 @if (isset($notif_buku_tamu) && can('b', 'data-tamu'))
                     <li>
-                        <a href="{{ ci_route('buku_tamu') }}?status={{ Modules\BukuTamu\Models\TamuModel::BARU }}">
+                        <a href="{{ url('buku_tamu') }}?status={{ Modules\BukuTamu\Models\TamuModel::BARU }}">
                             <i class="fa fa-book fa-lg" title="Buku Tamu"></i>&nbsp;
                             @if ($notif_buku_tamu)
                                 <span class="badge" id="b_buku_tamu">{{ $notif_buku_tamu }}</span>
@@ -145,7 +139,6 @@
                         </a>
                     </li>
                 @endif
-
             </ul>
         </div>
     </nav>

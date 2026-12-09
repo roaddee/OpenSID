@@ -51,6 +51,7 @@
     47 => 'App\\Providers\\JsonApiPaginateServiceProvider',
     48 => 'App\\Providers\\NoCaptchaServiceProvider',
     49 => 'App\\Providers\\ViewServiceProvider',
+    50 => 'App\\Satima\\SatimaServiceProvider',
   ),
   'eager' => 
   array (
@@ -89,6 +90,7 @@
     32 => 'App\\Providers\\JsonApiPaginateServiceProvider',
     33 => 'App\\Providers\\NoCaptchaServiceProvider',
     34 => 'App\\Providers\\ViewServiceProvider',
+    35 => 'App\\Satima\\SatimaServiceProvider',
   ),
   'deferred' => 
   array (

@@ -54,11 +54,16 @@ RewriteRule .* - [S=1]
 
 # Redirect HTTP ke HTTPS (kompatibel OLS & Apache)
 # Satima: blok ini dipindah ke atas aturan front-controller. Di rilis 2709 blok ini berada
-# setelah aturan ber-[L] sehingga tidak pernah dijalankan. /.well-known/ dikecualikan (ACME).
-RewriteCond %{REQUEST_URI} !^/\.well-known/
+# setelah aturan ber-[L] sehingga tidak pernah dijalankan. Path tujuan diambil dari THE_REQUEST
+# (permintaan asli), bukan REQUEST_URI: lewat forwarder .htaccess root, REQUEST_URI sudah
+# berawalan /public/ sehingga redirect membocorkan /public/ ke URL. /.well-known/ dikecualikan (ACME).
+RewriteCond %{THE_REQUEST} !\s/+\.well-known/ [NC]
 RewriteCond %{SERVER_PORT} !^443$
 RewriteCond %{HTTP:X-Forwarded-Proto} !https
-RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [L,R=301]
+# hanya path (tanpa query); query string asli ditambahkan otomatis oleh mod_rewrite. Menangkap '?'
+# lewat backreference ditolak Apache 2.4.60+ (CVE-2024-38474, "UnsafeAllow3F").
+RewriteCond %{THE_REQUEST} ^\S+\s+([^?\s]*)
+RewriteRule ^ https://%{HTTP_HOST}%1 [L,R=301,NE]
 
 # Izinkan akses jika berkas atau folder asli memang ada (css, js, img, dll)
 RewriteCond %{REQUEST_FILENAME} -f [OR]

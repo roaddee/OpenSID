@@ -7,14 +7,13 @@
  */
 
 use App\Traits\Migrator;
+use Illuminate\Database\Migrations\Migration;
 
-defined('BASEPATH') || exit('No direct script access allowed');
-
-class Migrasi_2026102981
-{
+// Satima (2709): format migrasi 2709 (objek anonim); format kelas bernama 2607 ditolak runner.
+return new class () extends Migration {
     use Migrator;
 
-    public function up()
+    public function up(): void
     {
         // '' = logo desa (bawaan), '-' = tanpa gambar, lainnya = nama berkas di LOKASI_MEDIA.
         // Kategori hidden: diatur dari tab "QR Code" di Pengaturan Surat, bukan daftar pengaturan umum.
@@ -29,4 +28,4 @@ class Migrasi_2026102981
             'kategori'   => 'hidden',
         ]);
     }
-}
+};

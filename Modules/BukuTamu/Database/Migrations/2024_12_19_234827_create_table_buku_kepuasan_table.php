@@ -40,44 +40,37 @@ use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
 use Modules\BukuTamu\Models\KepuasanModel;
 
+/*
+ * Satima (2709): skema sama persis dengan migrasi struktur inti 2607
+ * (struktur_tabel/2023_12_22_015242_create_buku_kepuasan_table.php + FK config), karena di 2607 tabel ini
+ * dibuat oleh inti dan di 2709 inti tidak lagi membuatnya. Runner modul 2709 menjalankan semua
+ * migrasi modul setiap kali migrasi berjalan, jadi migrasi ini wajib idempoten.
+ */
 return new class () extends Migration {
-    /**
-     * Run the migrations.
-     */
     public function up(): void
     {
-        Schema::create('pelapak', static function (Blueprint $table) {
-            $table->id();
-            $table->config();
-            $table->unsignedBigInteger('id_nama')->nullable();
-            $table->unsignedBigInteger('id_pertanyaan')->nullable();
-            $table->unsignedBigInteger('id_jawaban');
-            $table->mediumText('pertanyaan_statis')->nullable();
-            $table->timestamps();
-
-            $table->foreign('id_nama')
-                ->references('id')
-                ->on('buku_tamu')
-                ->onUpdate('cascade')
-                ->onDelete('cascade');
-
-            $table->foreign('id_pertanyaan')
-                ->references('id')
-                ->on('buku_pertanyaan')
-                ->onUpdate('cascade')
-                ->onDelete('cascade');
-
-            $table->index('id_nama', 'buku_kepuasan_nama_fk');
-            $table->index('id_pertanyaan', 'buku_kepuasan_pertanyaan_fk');
-        });
+        try {
+            if (! Schema::hasTable('buku_kepuasan')) {
+                Schema::create('buku_kepuasan', static function (Blueprint $table) {
+                    $table->integer('id', true);
+                    $table->integer('config_id')->nullable()->index('buku_kepuasan_config_fk');
+                    $table->integer('id_nama');
+                    $table->integer('id_pertanyaan');
+                    $table->integer('id_jawaban');
+                    $table->text('pertanyaan_statis')->nullable();
+                    $table->timestamp('created_at')->nullable()->useCurrent();
+                    $table->timestamp('updated_at')->useCurrentOnUpdate()->nullable()->useCurrent();
+                    $table->foreign(['config_id'], 'buku_kepuasan_config_fk')->references(['id'])->on('config')->onUpdate('CASCADE')->onDelete('CASCADE');
+                });
+            }
+        } catch (Throwable $th) {
+            log_message('error', 'Migrasi Buku Tamu buku_kepuasan gagal: ' . $th->getMessage());
+        }
     }
 
-    /**
-     * Reverse the migrations.
-     */
     public function down(): void
     {
-        Schema::dropIfExistsDBGabungan('pelapak', static function () {
+        Schema::dropIfExistsDBGabungan('buku_kepuasan', static function () {
             KepuasanModel::withoutConfigId(identitas('id'))->delete();
         });
     }
