@@ -45,11 +45,11 @@ abstract class Kernel extends AbstractKernel implements KernelInterface, Reboota
     private bool $resetServices = false;
     private bool $handlingHttpCache = false;
 
-    public const VERSION = '8.1.6';
-    public const VERSION_ID = 80106;
+    public const VERSION = '8.1.13';
+    public const VERSION_ID = 80113;
     public const MAJOR_VERSION = 8;
     public const MINOR_VERSION = 1;
-    public const RELEASE_VERSION = 6;
+    public const RELEASE_VERSION = 13;
     public const EXTRA_VERSION = '';
 
     public const END_OF_MAINTENANCE = '01/2027';
@@ -101,6 +101,18 @@ abstract class Kernel extends AbstractKernel implements KernelInterface, Reboota
     public function terminate(Request $request, Response $response): void
     {
         if (!$this->booted) {
+            return;
+        }
+
+        if (!$this->handlingHttpCache && $this->container->has('http_cache') && ($httpCache = $this->container->get('http_cache')) instanceof TerminableInterface) {
+            $this->handlingHttpCache = true;
+
+            try {
+                $httpCache->terminate($request, $response);
+            } finally {
+                $this->handlingHttpCache = false;
+            }
+
             return;
         }
 
@@ -188,6 +200,7 @@ abstract class Kernel extends AbstractKernel implements KernelInterface, Reboota
     protected function initializeBundles(): void
     {
         $this->doInitializeBundles();
+        $this->bundleClasses = array_map('get_class', $this->bundles);
 
         foreach ($this->bundles as $name => $bundle) {
             $this->bundles[$name] = !$bundle instanceof BundleInterface ? new BundleAdapter($bundle) : $bundle;
