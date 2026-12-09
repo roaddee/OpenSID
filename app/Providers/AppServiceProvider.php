@@ -37,16 +37,17 @@
 
 namespace App\Providers;
 
-use App\Services\QueryDetector;
-use Illuminate\Database\Schema\Blueprint;
-use Illuminate\Support\Collection;
-use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\File;
-use Illuminate\Support\Facades\Schema;
-use Illuminate\Support\ServiceProvider;
+use OpenSID\RouteBuilder;
 use Illuminate\Support\Str;
 use Doctrine\DBAL\Types\Type;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\URL;
+use Illuminate\Support\Facades\File;
 use Doctrine\DBAL\Types\SmallIntType;
+use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\ServiceProvider;
+use Illuminate\Database\Schema\Blueprint;
 
 class AppServiceProvider extends ServiceProvider
 {
@@ -55,6 +56,38 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
+        // Lewati add-on terenkripsi IonCube bila Loader tak terpasang + blokir autoload-nya (tugas T18).
+        \App\Services\Module\PemeriksaIonCube::lewatiModulTanpaLoader(glob($this->app->basePath('Modules') . '/*', GLOB_ONLYDIR) ?: []);
+
+        // ── Seam registry (null-object) — diisi add-on saat ServiceProvider::boot().
+        // Tanpa add-on: nilai default aman (false/null/[]/no-op). Lihat
+        // dokumentasi/ARSITEKTUR_SOLUSI.md §3.
+        $this->app->singleton(\App\Services\Anjungan\PenentuanAnjungan::class);
+        $this->app->singleton(\App\Services\Kapabilitas\GerbangFitur::class);
+        $this->app->singleton(\App\Services\Kapabilitas\SumberStatusFitur::class);
+        $this->app->singleton(\App\Services\Kapabilitas\LayananAktif::class);
+        $this->app->singleton(\App\Services\Kapabilitas\PerbaruiLangganan::class);
+        $this->app->singleton(\App\Services\Pengumuman\SumberPengumuman::class);
+        $this->app->singleton(\App\Services\Penjaga\PenjagaPermintaan::class);
+        $this->app->singleton(\App\Services\Theme\SumberTemaBursa::class);
+        $this->app->singleton(\App\Services\Theme\BursaTema::class);
+        $this->app->singleton(\App\Services\Theme\PenjagaTema::class);
+        $this->app->singleton(\App\Services\Database\SetelanDipertahankan::class);
+        $this->app->singleton(\App\Services\Mandiri\PenentuanMasukMandiri::class);
+        $this->app->singleton(\App\Services\Mandiri\TokenPerangkatMandiri::class);
+        $this->app->singleton(\App\Services\Telemetri\PelaporVersi::class);
+        // Pipeline rilis Umum: Modules/Pelanggan nyata memanggil PenyediaKunciFitur tanpa guard.
+        $this->app->singleton(\App\Services\Kapabilitas\PenyediaKunciFitur::class);
+
+        // Pemilik tunggal siklus-hidup modul (add-on-agnostik).
+        $this->app->singleton(\App\Services\Module\ModuleManager::class, static fn ($app) => new \App\Services\Module\ModuleManager(
+            $app->make(\App\Services\Kapabilitas\GerbangFitur::class),
+        ));
+
+        // Sumber berkas add-on: klien Layanan (unduh HTTP). Adaptor dev lokal ada
+        // di modul-pelanggan, bukan core Umum.
+        $this->app->singleton(\App\Services\Module\ModuleSource::class, \App\Services\Module\LayananHttpSource::class);
+
         $this->loadModuleServiceProvider();
 
         // hanya daftarkan Type global
@@ -66,13 +99,26 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
-        $this->registerMacros();
+        $this->ensureFileManagerAssetsPublished();
+        $this->registerMissingNamedRoutes();
         $this->registerCoreViews();
+        $this->registerMacros();
 
         // mapping butuh DB connection, jadi aman dipanggil di boot
         $this->registerDoctrineTypeMappings();
+    }
 
-        $this->app->make(QueryDetector::class)->boot();
+    /**
+     * Pastikan aset filemanager (bekas RFM) sudah dipublikasikan.
+     *
+     * Jaring pengaman untuk lingkungan yang tidak menjalankan migrasi
+     * (mis. `artisan serve` di mesin dev): Action-nya sendiri murah — hanya
+     * dua cek is_file() — dan baru memicu vendor:publish bila aset hilang.
+     * Alur pembaruan normal menerbitkannya lewat Migrasi_required.
+     */
+    protected function ensureFileManagerAssetsPublished(): void
+    {
+        app(\App\Actions\FileManager\PublishFilemanagerAsset::class)->handle();
     }
 
     private function registerDoctrineTypes(): void
@@ -92,14 +138,11 @@ class AppServiceProvider extends ServiceProvider
             return;
         }
 
-        // Satima: lewati bila koneksi database belum dikonfigurasi (tahap instalasi)
-        $config  = $this->app['config'];
-        $default = $config->get('database.default');
-        if (! $default || ! $config->get("database.connections.{$default}")) {
+        try {
+            $platform = DB::connection()->getDoctrineConnection()->getDatabasePlatform();
+        } catch (\Throwable) {
             return;
         }
-
-        $platform = DB::connection()->getDoctrineConnection()->getDatabasePlatform();
 
         // Tinyint bawaan MySQL
         if (! $platform->hasDoctrineTypeMappingFor('tinyint')) {
@@ -133,10 +176,12 @@ class AppServiceProvider extends ServiceProvider
         $this->registerMacrosStatus();
         $this->registerMacrosUrut();
         $this->registerMacrosSlug();
+        $this->registerMacrosCreateIfNotExist();
         $this->registerMacrosDropIfExistsDBGabungan();
         $this->registerMacroConvertToBytes();
         $this->registerMacroHeaderKawinCerai();
         $this->registerMacroGroupByLabel();
+        $this->registerMacroFormatNamaWilayah();
     }
 
     protected function registerMacroGroupByLabel()
@@ -155,17 +200,17 @@ class AppServiceProvider extends ServiceProvider
     {
         Str::macro('convertToBytes', static function (string $value): int {
             $value = trim($value);
-    
+
             // Jika bernilai -1, berarti tidak terbatas
             if ($value === '-1') {
                 return PHP_INT_MAX;
             }
-    
+
             // Ambil angka dan unit secara lebih akurat
             if (preg_match('/^(\d+)([KMG]?)$/i', $value, $matches)) {
                 $number = (int) $matches[1];
                 $unit   = strtolower($matches[2] ?? '');
-    
+
                 return match ($unit) {
                     'g' => $number * 1024 * 1024 * 1024,
                     'm' => $number * 1024 * 1024,
@@ -173,7 +218,7 @@ class AppServiceProvider extends ServiceProvider
                     default => $number,
                 };
             }
-    
+
             return 0; // Jika format tidak sesuai
         });
     }
@@ -189,6 +234,28 @@ class AppServiceProvider extends ServiceProvider
                 $hasCerai              => 'Tanggal Perceraian',
                 default                => 'Tanggal Perkawinan',
             };
+        });
+    }
+
+    protected function registerMacroFormatNamaWilayah()
+    {
+        Str::macro('FormatNamaWilayah', function (?string $value): ?string {
+            if (! $value) {
+                return $value;
+            }
+
+            return Str::of($value)
+                ->explode(' ')
+                ->map(function ($kata) {
+                    $bersih = preg_replace('/[^A-Za-z]/', '', $kata);
+
+                    if ($bersih !== '' && preg_match('/^M{0,4}(CM|CD|D?C{0,3})(XC|XL|L?X{0,3})(IX|IV|V?I{0,3})$/i', $bersih)) {
+                        return Str::upper($kata);
+                    }
+
+                    return Str::ucfirst(Str::lower($kata));
+                })
+                ->implode(' ');
         });
     }
 
@@ -268,6 +335,19 @@ class AppServiceProvider extends ServiceProvider
     }
 
     /**
+     * Register Blueprint macro: createIfNotExist
+     */
+    protected function registerMacrosCreateIfNotExist(): void
+    {
+        Blueprint::macro('createIfNotExist', function (string $table, \Closure $callback): void {
+            if (! Schema::hasTable($table)) {
+                Schema::create($table, $callback);
+            }
+        });
+    }
+
+
+    /**
      * Register macro for dropIfExistsDBGabungan.
      *
      * @param mixed|null $table
@@ -277,10 +357,7 @@ class AppServiceProvider extends ServiceProvider
      */
     protected function registerMacrosDropIfExistsDBGabungan($table = null, $model = null)
     {
-        // Satima: daftarkan langsung di kelas Builder; Schema::macro() me-resolve koneksi DB
-        // sehingga sebelum instalasi (belum ada desa/config/database.php) tercatat error
-        // "Database connection [] not configured" di setiap permintaan.
-        \Illuminate\Database\Schema\Builder::macro('dropIfExistsDBGabungan', function ($table, $model): void {
+        Schema::macro('dropIfExistsDBGabungan', function ($table, $model): void {
             if (DB::table('config')->count() === 1) {
                 Schema::dropIfExists($table);
             } elseif (Schema::hasTable($table)) {
@@ -294,9 +371,7 @@ class AppServiceProvider extends ServiceProvider
      */
     public function registerCoreViews(): void
     {
-        $sourcePath = FCPATH . 'resources/views';
-
-        $this->loadViewsFrom($sourcePath, 'core');
+        $this->loadViewsFrom(resource_path('views'), 'core');
     }
 
     /**
@@ -311,6 +386,10 @@ class AppServiceProvider extends ServiceProvider
         foreach ($modules as $modulePath) {
             $moduleName = basename((string) $modulePath);
 
+            if (\App\Services\Module\PemeriksaIonCube::dilewati($moduleName)) {
+                continue;
+            }
+
             $providerClassNew = "Modules\\{$moduleName}\\App\\Providers\\{$moduleName}ServiceProvider";
             $providerClassOld = "Modules\\{$moduleName}\\Providers\\{$moduleName}ServiceProvider";
 
@@ -320,5 +399,32 @@ class AppServiceProvider extends ServiceProvider
                 $this->app->register($providerClassOld);
             }
         }
+    }
+
+    /**
+     * Register handling for missing named routes.
+     */
+    private function registerMissingNamedRoutes()
+    {
+        URL::resolveMissingNamedRoutesUsing(function ($name, $parameters, $absolute) {
+            $route = RouteBuilder::getByName($name);
+            $uri   = URL::to($route->buildUrl($parameters), [], $absolute);
+
+            if (! is_array($parameters) || array_keys($parameters) === range(0, count($parameters) - 1)) {
+                $parameters = [];
+            }
+
+            $filteredParameters = array_filter(
+                $parameters,
+                static fn($value, $key) => ! $route->hasParam($key),
+                ARRAY_FILTER_USE_BOTH
+            );
+
+            if ($filteredParameters) {
+                $uri .= '?' . http_build_query($filteredParameters);
+            }
+
+            return $uri;
+        });
     }
 }

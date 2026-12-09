@@ -11,7 +11,7 @@
  * Aplikasi dan source code ini dirilis berdasarkan lisensi GPL V3
  *
  * Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  *
  * Dengan ini diberikan izin, secara gratis, kepada siapa pun yang mendapatkan salinan
  * dari perangkat lunak ini dan file dokumentasi terkait ("Aplikasi Ini"), untuk diperlakukan
@@ -29,12 +29,13 @@
  * @package   OpenSID
  * @author    Tim Pengembang OpenDesa
  * @copyright Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * @copyright Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * @copyright Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  * @license   http://www.gnu.org/licenses/gpl.html GPL V3
  * @link      https://github.com/OpenSID/OpenSID
  *
  */
 
+use App\Enums\StatusEnum;
 use App\Models\User;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
@@ -106,10 +107,11 @@ class PerangkatController extends WebModulController
         $password = trim($this->request['password']);
         $tag      = trim($this->request['tag']);
 
-        $user = User::with(['pamong'])
+        $user = User::status(StatusEnum::YA)
+            ->with(['pamong'])
             ->whereHas('pamong', static function ($query) use ($username, $tag): void {
                 $query
-                    ->status('1') // pamong aktif
+                    ->status(StatusEnum::YA)
                     ->where(static function ($query) use ($username, $tag): void {
                         $query
                             ->orWhere('username', $username)
@@ -124,12 +126,14 @@ class PerangkatController extends WebModulController
             })
             ->first();
 
-        if ($ektp && ! $user) {
-            set_session('error', 'ID Card Salah. Coba Lagi');
+        // User tidak ditemukan
+        if (! $user) {
+            set_session('error', $ektp ? 'ID Card Salah. Coba Lagi' : 'Username atau Password Salah');
 
             return redirect($this->url);
         }
 
+        // Login via password (bukan ektp), validasi password
         if (! $ektp && ! Hash::check($password, $user->password)) {
             set_session('error', 'Username atau Password Salah');
 
@@ -138,7 +142,7 @@ class PerangkatController extends WebModulController
 
         Auth::guard('perangkat')->login($user);
 
-        redirect('kehadiran');
+        return redirect('kehadiran');
     }
 
     public function masukEktp(): void
@@ -169,9 +173,21 @@ class PerangkatController extends WebModulController
     {
         $this->cekLogin();
         $pamong_id        = $this->session->masuk['pamong_id'];
-        $status_kehadiran = $this->request['status_kehadiran'];
+        $status_kehadiran = strtolower(trim((string) ($this->request['status_kehadiran'] ?? '')));
 
-        if ($status_kehadiran == 'hadir') {
+        $kehadiran_aktif = Kehadiran::where('tanggal', $this->tgl)
+            ->where('pamong_id', $pamong_id)
+            ->whereNull('jam_keluar')
+            ->latest('jam_masuk')
+            ->first();
+
+        // APK dapat mengirimkan status "hadir" saat absen keluar. Jika sudah ada kehadiran aktif,
+        // perlakukan sebagai absen keluar agar status rekap konsisten.
+        if ($kehadiran_aktif && in_array($status_kehadiran, ['', 'hadir'], true)) {
+            $status_kehadiran = 'tidak berada di kantor';
+        }
+
+        if ($status_kehadiran === 'hadir') {
             $check_in = Kehadiran::create([
                 'tanggal'          => $this->tgl,
                 'pamong_id'        => $pamong_id,
@@ -180,13 +196,15 @@ class PerangkatController extends WebModulController
             ]);
 
             $this->session->kehadiran = (bool) $check_in;
-        } else {
-            $check_out = Kehadiran::where('tanggal', $this->tgl)->where('pamong_id', $pamong_id)->latest('jam_masuk')->take(1)->update([
+        } elseif ($kehadiran_aktif) {
+            $check_out = Kehadiran::where('id', $kehadiran_aktif->id)->update([
                 'jam_keluar'       => $this->jam,
                 'status_kehadiran' => $status_kehadiran,
             ]);
 
             $this->session->kehadiran = (bool) $check_out;
+        } else {
+            $this->session->kehadiran = false;
         }
 
         redirect('kehadiran');

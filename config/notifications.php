@@ -11,7 +11,7 @@
  * Aplikasi dan source code ini dirilis berdasarkan lisensi GPL V3
  *
  * Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  *
  * Dengan ini diberikan izin, secara gratis, kepada siapa pun yang mendapatkan salinan
  * dari perangkat lunak ini dan file dokumentasi terkait ("Aplikasi Ini"), untuk diperlakukan
@@ -29,7 +29,7 @@
  * @package   OpenSID
  * @author    Tim Pengembang OpenDesa
  * @copyright Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * @copyright Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * @copyright Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  * @license   http://www.gnu.org/licenses/gpl.html GPL V3
  * @link      https://github.com/OpenSID/OpenSID
  *
@@ -76,7 +76,7 @@ return [
             'color' => '#9b59b6',
             'route' => 'komentar',
             'modul' => 'komentar',
-            'query' => 'status=' . App\Models\Komentar::UNREAD,
+            'query' => 'status=3',
         ],
 
         'inbox' => [
@@ -104,7 +104,35 @@ return [
             'color' => '#27ae60',
             'route' => 'buku_tamu',
             'modul' => 'data-tamu',
-            'query' => 'status=' . Modules\BukuTamu\Models\TamuModel::BARU,
+            'query' => 'status=0',
+        ],
+
+        'pengaduan' => [
+            'slug'  => 'pengaduan',
+            'label' => 'Pengaduan Warga',
+            'icon'  => 'fa-info',
+            'color' => '#e67e22',
+            'route' => 'pengaduan_admin',
+            'modul' => 'pengaduan',
+            'query' => 'status=1',
+        ],
+
+        'pengajuan_izin' => [
+            'slug'  => 'pengajuan_izin',
+            'label' => 'Pengajuan Izin',
+            'icon'  => 'fa-calendar-check-o',
+            'color' => '#e67e22',
+            'route' => 'kehadiran_pengajuan_izin',
+            'modul' => 'approval-izin',
+        ],
+
+        'pengajuan_izin_approval' => [
+            'slug'  => 'pengajuan_izin_approval',
+            'label' => 'Status Pengajuan Izin',
+            'icon'  => 'fa-check-circle-o',
+            'color' => '#16a085',
+            'route' => 'kehadiran_pengajuan_izin_pamong',
+            'modul' => 'pengajuan-izin',
         ],
     ],
 ];

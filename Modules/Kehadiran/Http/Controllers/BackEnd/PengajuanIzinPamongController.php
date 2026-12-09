@@ -11,7 +11,7 @@
  * Aplikasi dan source code ini dirilis berdasarkan lisensi GPL V3
  *
  * Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  *
  * Dengan ini diberikan izin, secara gratis, kepada siapa pun yang mendapatkan salinan
  * dari perangkat lunak ini dan file dokumentasi terkait ("Aplikasi Ini"), untuk diperlakukan
@@ -29,12 +29,13 @@
  * @package   OpenSID
  * @author    Tim Pengembang OpenDesa
  * @copyright Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * @copyright Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * @copyright Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  * @license   http://www.gnu.org/licenses/gpl.html GPL V3
  * @link      https://github.com/OpenSID/OpenSID
  *
  */
 
+use App\Events\Kehadiran\PengajuanIzinSubmitted;
 use App\Models\Pamong;
 use App\Traits\Upload;
 use Illuminate\Support\Facades\View;
@@ -60,7 +61,7 @@ class PengajuanIzinPamongController extends AdminModulController
         isCan('b');
 
         $this->configUpload = [
-            'upload_path'   => LOKASI_UPLOAD . 'pengajuan_izin/',
+            'upload_path'   => LOKASI_PENGAJUAN_IZIN,
             'allowed_types' => 'pdf|jpg|jpeg|png',
             'max_size'      => 10240, // 10MB
         ];
@@ -209,7 +210,9 @@ class PengajuanIzinPamongController extends AdminModulController
             }
         }
 
-        if (PengajuanIzin::create($data)) {
+        $pengajuan = PengajuanIzin::create($data);
+        if ($pengajuan) {
+            event(new PengajuanIzinSubmitted($pengajuan));
             redirect_with('success', 'Berhasil Tambah Data');
         }
 

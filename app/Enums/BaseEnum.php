@@ -11,7 +11,7 @@
  * Aplikasi dan source code ini dirilis berdasarkan lisensi GPL V3
  *
  * Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  *
  * Dengan ini diberikan izin, secara gratis, kepada siapa pun yang mendapatkan salinan
  * dari perangkat lunak ini dan file dokumentasi terkait ("Aplikasi Ini"), untuk diperlakukan
@@ -29,7 +29,7 @@
  * @package   OpenSID
  * @author    Tim Pengembang OpenDesa
  * @copyright Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * @copyright Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * @copyright Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  * @license   http://www.gnu.org/licenses/gpl.html GPL V3
  * @link      https://github.com/OpenSID/OpenSID
  *
@@ -191,23 +191,35 @@ abstract class BaseEnum
     // TRANSFORMASI VALUE - TUNGGAL
     // =============================
 
-    public static function valueToUpper(string $key, mixed $default = null): mixed
+    public static function valueToUpper(string|int|null $key, mixed $default = null): mixed
     {
+        if ($key === null) {
+            return '';
+        }
         return strtoupper((string) static::valueOf($key, $default));
     }
 
-    public static function valueToLower(string $key, mixed $default = null): mixed
+    public static function valueToLower(string|int|null $key, mixed $default = null): mixed
     {
+        if ($key === null) {
+            return '';
+        }
         return strtolower((string) static::valueOf($key, $default));
     }
 
-    public static function valueToUcfirst(string $key, mixed $default = null): mixed
+    public static function valueToUcfirst(string|int|null $key, mixed $default = null): mixed
     {
+        if ($key === null) {
+            return '';
+        }
         return ucfirst(strtolower((string) static::valueOf($key, $default)));
     }
 
-    public static function valueToUcwords(string $key, mixed $default = null): mixed
+    public static function valueToUcwords(string|int|null $key, mixed $default = null): mixed
     {
+        if ($key === null) {
+            return '';
+        }
         return ucwords(strtolower((string) static::valueOf($key, $default)));
     }
 
@@ -239,23 +251,35 @@ abstract class BaseEnum
     // TRANSFORMASI KEY - TUNGGAL
     // =============================
 
-    public static function keyToUpper(string $value, mixed $default = null): mixed
+    public static function keyToUpper(string|int|null $value, mixed $default = null): mixed
     {
+        if ($value === null) {
+            return '';
+        }
         return strtoupper((string) static::keyOf($value, $default));
     }
 
-    public static function keyToLower(string $value, mixed $default = null): mixed
+    public static function keyToLower(string|int|null $value, mixed $default = null): mixed
     {
+        if ($value === null) {
+            return '';
+        }
         return strtolower((string) static::keyOf($value, $default));
     }
 
-    public static function keyToUcfirst(string $value, mixed $default = null): mixed
+    public static function keyToUcfirst(string|int|null $value, mixed $default = null): mixed
     {
+        if ($value === null) {
+            return '';
+        }
         return ucfirst(strtolower((string) static::keyOf($value, $default)));
     }
 
-    public static function keyToUcwords(string $value, mixed $default = null): mixed
+    public static function keyToUcwords(string|int|null $value, mixed $default = null): mixed
     {
+        if ($value === null) {
+            return '';
+        }
         return ucwords(strtolower((string) static::keyOf($value, $default)));
     }
 
@@ -278,5 +302,16 @@ abstract class BaseEnum
         }
 
         return $result;
+    }
+
+    /**
+     * Dapatkan data dengan format id dan nama
+     */
+    public static function getData(): array
+    {
+        return collect(static::all())->map(static fn ($value, $key): array => [
+            'id'   => $key,
+            'nama' => $value,
+        ])->values()->toArray();
     }
 }

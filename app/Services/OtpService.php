@@ -11,7 +11,7 @@
  * Aplikasi dan source code ini dirilis berdasarkan lisensi GPL V3
  *
  * Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  *
  * Dengan ini diberikan izin, secara gratis, kepada siapa pun yang mendapatkan salinan
  * dari perangkat lunak ini dan file dokumentasi terkait ("Aplikasi Ini"), untuk diperlakukan
@@ -29,7 +29,7 @@
  * @package   OpenSID
  * @author    Tim Pengembang OpenDesa
  * @copyright Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * @copyright Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * @copyright Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  * @license   http://www.gnu.org/licenses/gpl.html GPL V3
  * @link      https://github.com/OpenSID/OpenSID
  *
@@ -375,25 +375,14 @@ class OtpService
      */
     private function formatTelegramMessage(int $otp, string $purpose): string
     {
-        $appName = ucwords(setting('sebutan_desa')) . ' ' . identitas('nama_desa');
+        $appName = ucwords((string) setting('sebutan_desa')) . ' ' . identitas('nama_desa');
 
-        switch ($purpose) {
-            case 'activation':
-                $purposeText = 'Aktivasi OTP';
-                break;
-
-            case '2fa_activation':
-                $purposeText = 'Aktivasi 2FA';
-                break;
-
-            case '2fa_login':
-                $purposeText = 'Login 2FA';
-                break;
-
-            default:
-                $purposeText = 'Login';
-                break;
-        }
+        $purposeText = match ($purpose) {
+            'activation'     => 'Aktivasi OTP',
+            '2fa_activation' => 'Aktivasi 2FA',
+            '2fa_login'      => 'Login 2FA',
+            default          => 'Login',
+        };
 
         return "🔐 <b>{$appName} - {$purposeText}</b>\n\n" .
             "Kode OTP Anda: <code>{$otp}</code>\n\n" .

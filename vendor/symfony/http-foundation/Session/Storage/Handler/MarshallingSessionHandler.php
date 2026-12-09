@@ -18,23 +18,10 @@ use Symfony\Component\Cache\Marshaller\MarshallerInterface;
  */
 class MarshallingSessionHandler implements \SessionHandlerInterface, \SessionUpdateTimestampHandlerInterface
 {
-    private AbstractSessionHandler $handler;
-    private MarshallerInterface $marshaller;
-
-    public function __construct(AbstractSessionHandler $handler, MarshallerInterface $marshaller)
-    {
-        $this->handler = $handler;
-        $this->marshaller = $marshaller;
-    }
-
-    public function __serialize(): array
-    {
-        throw new \BadMethodCallException('Cannot serialize '.__CLASS__);
-    }
-
-    public function __unserialize(array $data): void
-    {
-        throw new \BadMethodCallException('Cannot unserialize '.__CLASS__);
+    public function __construct(
+        private AbstractSessionHandler $handler,
+        private MarshallerInterface $marshaller,
+    ) {
     }
 
     public function open(string $savePath, string $name): bool
@@ -47,10 +34,7 @@ class MarshallingSessionHandler implements \SessionHandlerInterface, \SessionUpd
         return $this->handler->close();
     }
 
-    /**
-     * @return string
-     */
-    public function create_sid()
+    public function create_sid(): string
     {
         return session_create_id() ?: throw new \RuntimeException('Unable to create a session ID.');
     }
@@ -65,11 +49,9 @@ class MarshallingSessionHandler implements \SessionHandlerInterface, \SessionUpd
         return $this->handler->gc($maxlifetime);
     }
 
-    public function read(#[\SensitiveParameter] string $sessionId): string|false
+    public function read(#[\SensitiveParameter] string $sessionId): string
     {
-        if (false === $data = $this->handler->read($sessionId)) {
-            return false;
-        }
+        $data = $this->handler->read($sessionId);
 
         try {
             return $this->marshaller->unmarshall($data);

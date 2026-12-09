@@ -11,7 +11,7 @@
  * Aplikasi dan source code ini dirilis berdasarkan lisensi GPL V3
  *
  * Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  *
  * Dengan ini diberikan izin, secara gratis, kepada siapa pun yang mendapatkan salinan
  * dari perangkat lunak ini dan file dokumentasi terkait ("Aplikasi Ini"), untuk diperlakukan
@@ -29,7 +29,7 @@
  * @package   OpenSID
  * @author    Tim Pengembang OpenDesa
  * @copyright Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * @copyright Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * @copyright Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  * @license   http://www.gnu.org/licenses/gpl.html GPL V3
  * @link      https://github.com/OpenSID/OpenSID
  *
@@ -48,23 +48,28 @@ class ProdukHukumRepository
     {
         return QueryBuilder::for(Dokumen::select('id', 'nama', 'tahun', 'satuan', 'kategori', 'attr', 'url'))
             ->allowedFields('*')
-            ->allowedFilters([
+            ->allowedFilters(...[
                 AllowedFilter::exact('tahun'),
                 AllowedFilter::exact('kategori'),
-                AllowedFilter::callback('search', static function ($query, $value) {
-                    $query->where(static function ($subQuery) use ($value) {
+                AllowedFilter::callback('search', static function ($query, $value): void {
+                    $query->where(static function ($subQuery) use ($value): void {
                         $subQuery->where('nama', 'LIKE', '%' . $value . '%')
                             ->orWhere('tahun', 'LIKE', '%' . $value . '%')
                             ->orWhere('kategori', 'LIKE', '%' . $value . '%');
                     });
                 }),
             ])
-            ->allowedSorts(['id', 'nama', 'tahun', 'kategori'])
+            ->allowedSorts(...['id', 'nama', 'tahun', 'kategori'])
             ->tap(static fn ($query) => $query->produkHukum()->active())
+            ->whereExists(static function ($subQuery): void {
+                $subQuery->selectRaw(1)
+                    ->from('dokumen_hidup')
+                    ->whereColumn('dokumen_hidup.id', 'dokumen.id');
+            })
             ->jsonPaginate();
     }
 
-    public function tahun()
+    public function tahun(): array
     {
         $years = Dokumen::where('kategori', '!=', 1)
             ->whereNotNull('tahun')
@@ -88,11 +93,11 @@ class ProdukHukumRepository
     private function transformKategori($item, $key)
     {
         if ($key === 2) {
-            return str_replace(['Desa', 'desa'], ucwords(setting('sebutan_desa')), $item);
+            return str_replace(['Desa', 'desa'], ucwords((string) setting('sebutan_desa')), $item);
         }
 
         if ($key === 3) {
-            return "{$item} Di " . ucwords(setting('sebutan_desa'));
+            return "{$item} Di " . ucwords((string) setting('sebutan_desa'));
         }
 
         return $item;

@@ -11,7 +11,7 @@
  * Aplikasi dan source code ini dirilis berdasarkan lisensi GPL V3
  *
  * Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  *
  * Dengan ini diberikan izin, secara gratis, kepada siapa pun yang mendapatkan salinan
  * dari perangkat lunak ini dan file dokumentasi terkait ("Aplikasi Ini"), untuk diperlakukan
@@ -29,7 +29,7 @@
  * @package   OpenSID
  * @author    Tim Pengembang OpenDesa
  * @copyright Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * @copyright Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * @copyright Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  * @license   http://www.gnu.org/licenses/gpl.html GPL V3
  * @link      https://github.com/OpenSID/OpenSID
  *
@@ -44,19 +44,14 @@ use Exception;
 use Illuminate\Filesystem\Filesystem;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
-use Illuminate\Support\Facades\Schema;
-use Modules\Pelanggan\Services\CekService;
+use Illuminate\Support\Facades\Log;
+use App\Services\Penjaga\PenjagaPermintaan;
 
 class Database
 {
     use Migration;
 
-    public string $minimumVersion = MINIMUM_VERSI;
-
-    /**
-     * @var CekService
-     */
-    public $premium;
+    public string $minimumVersionBuild = MINIMUM_VERSION_BUILD;
 
     private string $engine    = 'InnoDB';
     private int $showProgress = 0;
@@ -71,110 +66,135 @@ class Database
 
     public function migrateDatabase($install = false): void
     {
+        $listVersionBuild  = VERSION_BUILD;
+        $minVersionPremium = $listVersionBuild[$this->minimumVersionBuild];
+        $minVersionUmum    = $this->nextVersion($minVersionPremium, RANGE_PREMIUM_MASUK_UMUM);
+
+        $lastVersionPremium = $listVersionBuild[$this->checkVersionBuild()];
+        $lastVersionUmum    = $this->nextVersion($lastVersionPremium, RANGE_PREMIUM_MASUK_UMUM);
+
         if (session('sedang_restore') == 1) {
             return;
         }
 
-        $doesntHaveMigrasiConfigId = ! Schema::hasColumn('migrasi', 'config_id');
-        $migratedDatabase          = Migrasi::when($doesntHaveMigrasiConfigId, static fn ($q) => $q->withoutConfigId())->pluck('versi_database', 'versi_database')->toArray();
+        $migratedDatabase    = Migrasi::pluck('versi_database', 'versi_database')->toArray();
+        $currentVersionBuild = (int) str_replace('.', '', $this->checkVersionBuild());
+        $minimumVersionBuild = (int) str_replace('.', '', $this->minimumVersionBuild);
 
-        $version        = (int) str_replace('.', '', $this->checkCurrentVersion());
-        $minimumVersion = (int) str_replace('.', '', $this->minimumVersion);
-        $currentVersion = currentVersion();
-        if (! PREMIUM) {
-            $versiSetara = SettingAplikasi::where(['key' => 'compatible_version_general'])->first()?->value;
-            if ($versiSetara && $currentVersion < $versiSetara) {
-                show_error('<h2>OpenSID bisa diupgrade dengan minimal versi ' . $versiSetara . '</h2>');
+        if (! $install && (! $currentVersionBuild || $currentVersionBuild < $minimumVersionBuild)) {
+            $minVersion = 'v' . $minVersionPremium . '-premium / ' . $minVersionUmum . '-umum';
+            if ($lastVersionPremium === '-') {
+                $lastVersion = 'Tidak Diketahui';
+            } else {
+                $lastVersion = 'v' . $lastVersionPremium . '-premium / ' . $lastVersionUmum . '-umum';
             }
+
+            throw new \RuntimeException('OpenSID bisa diupgrade dengan minimal ' . $minVersion . '. Versi terakhir yang digunakan adalah ' . $lastVersion . '.');
         }
 
-        if (! $install && $version < $minimumVersion) {
-            show_error('<h2>Silakan upgrade dulu ke OpenSID dengan minimal versi ' . $this->minimumVersion . '</h2>');
-        }
-
-        $migrations = File::files('donjo-app/models/migrations');
+        $migrations = File::files('app/database/migrations');
 
         // sort by name
         usort($migrations, static fn ($a, $b): int => strcmp($a->getFilename(), $b->getFilename()));
 
+        // gabungkan migrasi tambahan (default) ke daftar migrasi
+        $defaultMigrasi = ['required', 'rev', 'beta', 'module'];
+        $migrations     = array_merge($migrations, $defaultMigrasi);
+
         try {
             foreach ($migrations as $migrate) {
-                preg_match('/\d+/', $migrate->getFilename(), $matches);
-                if ($matches) {
-                    $migrateName = $matches[0];
-                    if (! isset($migratedDatabase[$migrateName])) {
-                        if ($this->getShowProgress()) {
-                            echo json_encode(['message' => 'Jalankan Migrasi_' . $migrateName, 'status' => 0]);
-                        }
-                        $resultMigration = $this->runMigration('Migrasi_' . $migrateName);
-                        if ($this->getShowProgress()) {
-                            echo json_encode(['message' => $resultMigration['message'], 'status' => $resultMigration['status'] ? 0 : 500]);
-                        }
-                        log_message($resultMigration['status'] ? 'notice' : 'error', $resultMigration['message']);
+                if (is_string($migrate)) {
+                    $migrateName = $migrate;
+                } else {
+                    preg_match('/\d+/', $migrate->getFilename(), $matches);
+                    $migrateName = $matches[0] ?? null;
+                }
 
-                        if (isset($resultMigration['exception'])) {
-                            logger()->error($resultMigration['exception']);
-                        }
-
-                        $this->updateVersi($migrateName);
+                // Jalankan migrasi jika belum pernah dijalankan dan selalu jalankan migrasi default
+                if ($migrateName && (! isset($migratedDatabase[$migrateName]) || in_array($migrateName, $defaultMigrasi, true))) {
+                    if ($this->getShowProgress()) {
+                        echo json_encode(['message' => 'Jalankan Migrasi_' . $migrateName, 'status' => 0]);
                     }
+                    $resultMigration = $this->runMigration('Migrasi_' . $migrateName);
+                    if ($this->getShowProgress()) {
+                        echo json_encode(['message' => $resultMigration['message'], 'status' => $resultMigration['status'] ? 0 : 500]);
+                    }
+                    $resultMigration['status'] ? Log::notice($resultMigration['message']) : Log::error($resultMigration['message']);
+
+                    if (isset($resultMigration['exception'])) {
+                        logger()->error($resultMigration['exception']);
+                    }
+
+                    // skip update versi untuk migrasi default
+                    if (in_array($migrateName, $defaultMigrasi, true)) {
+                        continue;
+                    }
+
+                    $this->updateVersi($migrateName);
                 }
             }
 
             $this->updateVersi(VERSI_DATABASE);
         } catch (Exception $e) {
-            log_message('error', $e->getMessage());
+            Log::error($e->getMessage());
             if ($this->getShowProgress()) {
                 echo json_encode(['message' => $e->getMessage(), 'status' => 0]);
             }
         }
 
-        // Run additional migrations
-        $defaultMigrasi = ['migrasi_required', 'migrasi_beta', 'migrasi_rev', 'migrasi_umum', 'migrasi_module'];
-
-        foreach ($defaultMigrasi as $migrateName) {
-            if ($this->getShowProgress()) {
-                echo json_encode(['message' => 'Jalankan ' . $migrateName, 'status' => 0]);
-            }
-            $resultMigration = $this->runMigration($migrateName);
-            if ($this->getShowProgress()) {
-                log_message($resultMigration['status'] ? 'notice' : 'error', $resultMigration['message']);
-                echo json_encode(['message' => $resultMigration['message'], 'status' => $resultMigration['status'] ? 0 : 500]);
-            }
-        }
-
         // Untuk pembaruan font
-        (new Filesystem())->copyDirectory('vendor/tecnickcom/tcpdf/fonts', LOKASI_FONT_DESA);
+        (new Filesystem())->copyDirectory('vendor/tecnickcom/tcpdf/fonts', base_path('desa/upload/fonts'));
 
         // Lengkapi folder desa
         folder_desa();
-        kosongkanFolder(config_item('cache_blade'));
 
         // Clear cache and update settings
         cache()->forget('siappakai');
         cache()->forget('modul_aktif');
 
+        $currentVersion = currentVersion();
         SettingAplikasi::where('key', '=', 'current_version')->update(['value' => $currentVersion]);
-        SettingAplikasi::where(['key' => 'compatible_version_general'])->update(['value' => PREMIUM ? versiUmumSetara($currentVersion) : null]);
+        SettingAplikasi::where(['key' => 'version_build_script'])->update(['value' => array_key_first(VERSION_BUILD)]);
 
-        log_message('notice', 'Versi database sudah terbaru');
+        Log::notice('Versi database sudah terbaru');
         if ($this->getShowProgress()) {
             echo json_encode(['message' => 'Versi database sudah terbaru', 'status' => 0]);
         }
-        $password = $this->databaseOption['password'];
-        if (strlen((string) $password) < 80) {
-            updateConfigFile('password', encrypt($password));
+        // Simpan password DB dalam bentuk terenkripsi jika masih plaintext (< 80 char).
+        // Password kosong dibiarkan kosong — meng-encrypt('') menghasilkan blob non-kosong
+        // yang menimpa setelan "tanpa password" di desa/config/database.php (mis. saat
+        // restore dengan opsi pertahankan kredensial lokal).
+        $password = (string) $this->databaseOption['password'];
+        if ($password !== '' && strlen($password) < 80 && ! session()->has('instalasi')) {
+            // Pemasangan baru mengganti desa/app_key di tengah permintaan. Muat ulang kuncinya supaya kata sandi
+            // dienkripsi dengan kunci yang akan dibaca permintaan berikutnya (T47).
+            config(['app.key' => env('APP_KEY') ?: get_app_key()]);
+            app()->forgetInstance('encrypter');
+            $file    = base_path('desa/config/database.php');
+            $pattern = '/(\$db\[\'default\'\]\[\'password\'\]\s*=\s*\'.*\';)/';
+            $newKey  = "\$db['default']['password'] = '" . encrypt($password) . "';";
+            $configContent = file_get_contents($file);
+            if (preg_match($pattern, $configContent)) {
+                $configContent = preg_replace($pattern, $newKey, $configContent);
+            } else {
+                $configContent .= PHP_EOL . $newKey;
+            }
+            file_put_contents($file, $configContent);
         }
 
-        set_session('success', 'Migrasi berhasil dilakukan');
+        session()->flash('success', 'Migrasi berhasil dilakukan');
     }
 
     public function checkMigration($install = false): void
     {
-        $premium = new CekService();
+        
 
-        $doesntHaveMigrasiConfigId = ! Schema::hasColumn('migrasi', 'config_id');
-        if (($premium->validasiVersi($install) || $install) && Migrasi::when($doesntHaveMigrasiConfigId, static fn ($q) => $q->withoutConfigId())->where('versi_database', VERSI_DATABASE)->doesntExist()) {
+        $settingVersionBuild = SettingAplikasi::where('key', 'version_build_script')->first();
+        if (null === $settingVersionBuild) {
+            $install = true;
+        }
+
+        if ((app(PenjagaPermintaan::class)->izinkanMigrasi($install) || $install) && Migrasi::where('versi_database', VERSI_DATABASE)->doesntExist()) {
             $this->migrateDatabase($install);
         }
     }
@@ -215,12 +235,12 @@ class Database
         return $this->databaseOption;
     }
 
-    private function checkCurrentVersion()
+    private function checkVersionBuild()
     {
-        $version = setting('current_version');
+        $version = setting('version_build_script');
         if ($version == null) {
             // versi tidak terdeteksi dari modul periksa.
-            return SettingAplikasi::where('key', 'current_version')->first()->value;
+            return SettingAplikasi::where('key', 'version_build_script')->first()->value;
         }
 
         return $version;
@@ -228,17 +248,30 @@ class Database
 
     private function updateVersi(string $migrateName): void
     {
-        $doesntHaveMigrasiConfigId = ! Schema::hasColumn('migrasi', 'config_id');
-        if ($doesntHaveMigrasiConfigId) {
-            $migrasiDb = DB::table('migrasi')->where(['versi_database' => $migrateName])->first();
-            if ($migrasiDb) {
-                DB::table('migrasi')->update(['premium' => ['Migrasi_' . $migrateName]]);
-            } else {
-                DB::table('migrasi')->insert(['versi_database' => $migrateName, 'premium' => ['Migrasi_' . $migrateName]]);
-            }
-        } else {
-            $migrasiDb = Migrasi::firstOrCreate(['versi_database' => $migrateName]);
-            $migrasiDb->update(['premium' => ['Migrasi_' . $migrateName]]);
+        $migrasiDb = Migrasi::firstOrCreate(['versi_database' => $migrateName]);
+        $migrasiDb->update(['premium' => ['Migrasi_' . $migrateName]]);
+    }
+
+    private function nextVersion(string $version, int $months): string
+    {
+        $year  = (int) substr($version, 0, 2);
+        $month = (int) substr($version, 2, 2);
+        $same  = substr($version, 5, 8);
+
+        $addYear  = (int) ($months / 12);
+        $addMonth = $months % 12;
+        $month += $addMonth;
+        $year += $addYear;
+
+        if ($month > 12) {
+            $year++;
+            $month -= 12;
         }
+
+        if ($month < 10) {
+            $month = sprintf('0%d', $month);
+        }
+
+        return sprintf('%s%s.%s', $year, $month, $same);
     }
 }

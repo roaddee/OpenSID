@@ -1,8 +1,6 @@
 @extends('layanan_mandiri.auth.index')
 
 @section('content')
-    @include('admin.layouts.components.notifikasi')
-    
     <form id="validasi" autocomplete="off" action="{{ $form_action }}" method="post" class="login-form">
         <div class="form-group form-login">
             <input type="text" autocomplete="off" class="form-control angka required {!! jecho($cek_anjungan['keyboard'] == 1, true, 'kbvnumber') !!}" name="nik" maxlength="16" placeholder="NIK">
@@ -43,15 +41,15 @@
                 <button type="button" class="btn btn-block bg-green"><b>LUPA PIN</b></button>
             </a>
         </div>
-        @if (in_array(\Modules\Anjungan\Models\Anjungan::ANJUNGAN, $cek_anjungan['tipe'] ?? []))
-            <div class="form-group">
-                <a href="<?= route('anjungan.index') ?>">
-                    <button type="button" class="btn btn-block bg-green"><b>ANJUNGAN</b></button>
-                </a>
-            </div>
-        @endif
+        <div id="anjungan-button-container">
+            {{-- Tombol Anjungan akan dimuat di sini oleh JavaScript --}}
+        </div>
     </form>
 @endsection
+
+@if (class_exists(\Modules\Anjungan\Models\Anjungan::class))
+    @include('layanan_mandiri.auth.anjungan-ajax')
+@endif
 
 @push('script')
     <script type="text/javascript">
@@ -64,16 +62,6 @@
                     pass.attr('type', 'password')
                 }
             });
-            
-            // Get UUID from local storage and set it to the hidden input
-            const anjungan_uuid = localStorage.getItem('anjungan_uuid');
-            if (anjungan_uuid) {
-                $('#anjungan_uuid').val(anjungan_uuid);
-                // Satima: pulihkan cookie perangkat bila terhapus (dibaca server untuk mengenali anjungan)
-                if (document.cookie.indexOf('anjungan_uuid=') === -1) {
-                    document.cookie = 'anjungan_uuid=' + encodeURIComponent(anjungan_uuid) + '; path=/; max-age=315360000; SameSite=Lax' + (location.protocol === 'https:' ? '; Secure' : '');
-                }
-            }
         });
     </script>
 @endpush

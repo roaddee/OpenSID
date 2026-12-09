@@ -11,7 +11,7 @@
  * Aplikasi dan source code ini dirilis berdasarkan lisensi GPL V3
  *
  * Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  *
  * Dengan ini diberikan izin, secara gratis, kepada siapa pun yang mendapatkan salinan
  * dari perangkat lunak ini dan file dokumentasi terkait ("Aplikasi Ini"), untuk diperlakukan
@@ -29,7 +29,7 @@
  * @package   OpenSID
  * @author    Tim Pengembang OpenDesa
  * @copyright Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * @copyright Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * @copyright Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  * @license   http://www.gnu.org/licenses/gpl.html GPL V3
  * @link      https://github.com/OpenSID/OpenSID
  *
@@ -38,6 +38,7 @@
 use App\Enums\StatusEnum;
 use App\Models\KlasifikasiSurat;
 use App\Models\LogSurat;
+use App\Models\Pamong;
 use App\Models\SuratKeluar;
 use App\Traits\Upload;
 use Illuminate\Support\Carbon;
@@ -312,13 +313,14 @@ class Surat_keluar extends Admin_Controller
 
     public function dialog($aksi = 'cetak')
     {
+        $data               = $this->modal_penandatangan();
         $data['aksi']       = $aksi;
         $data['formAction'] = ci_route('surat_keluar.cetak', $aksi);
 
         return view('admin.bumindes.umum.dialog', $data);
     }
 
-    public function cetak($aksi = '')
+    public function cetak($aksi = 'cetak')
     {
         $query = datatables($this->sumberData())
             ->filter(function ($query) {
@@ -327,16 +329,20 @@ class Surat_keluar extends Admin_Controller
                 });
             });
 
-        $data              = $this->modal_penandatangan();
-        $data['aksi']      = $aksi;
-        $data['main']      = $query->prepareQuery()->results();
-        $data['file']      = 'Surat Keluar';
-        $data['isi']       = 'admin.surat_keluar.cetak';
-        $data['letak_ttd'] = ['1', '1', '23'];
-        $data['tahun']     = $this->input->get('tahun') ?? null;
-        $data['tgl_cetak'] = $this->request['tgl_cetak'];
+        $ttd                    = $this->modal_penandatangan();
+        $pamong_ttd             = $this->input->post('pamong_ttd');
+        $pamong_ketahui         = $this->input->post('pamong_ketahui');
+        $data['pamong_ttd']     = Pamong::selectData()->where(['pamong_id' => $pamong_ttd ?: $ttd['pamong_ttd']['pamong_id']])->first()?->toArray() ?? $ttd['pamong_ttd'];
+        $data['pamong_ketahui'] = Pamong::selectData()->where(['pamong_id' => $pamong_ketahui ?: $ttd['pamong_ketahui']['pamong_id']])->first()?->toArray() ?? $ttd['pamong_ketahui'];
+        $data['aksi']           = $aksi;
+        $data['main']           = $query->prepareQuery()->results();
+        $data['file']           = 'Surat Keluar';
+        $data['letak_ttd']      = ['1', '1', '23'];
+        $data['tahun']          = $this->input->get('tahun') ?? null;
+        $data['tgl_cetak']      = $this->request['tgl_cetak'] ?? date('Y-m-d');
+        $data['is_landscape']   = false;
 
-        return view('admin.layouts.components.format_cetak', $data);
+        return view('admin.surat_keluar.cetak', $data);
     }
 
     /**
@@ -475,7 +481,7 @@ class Surat_keluar extends Admin_Controller
 
     private function sumberData()
     {
-        $tahun = $this->input->get('tahun') ?? null;
+        $tahun = $this->input->post_get('tahun') ?? null;
 
         return SuratKeluar::when($tahun, static fn ($q) => $q->whereYear('tanggal_surat', $tahun));
     }

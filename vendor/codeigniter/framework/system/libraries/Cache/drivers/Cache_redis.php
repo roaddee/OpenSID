@@ -47,7 +47,6 @@ defined('BASEPATH') OR exit('No direct script access allowed');
  * @author	   Anton Lindqvist <anton@qvister.se>
  * @link
  */
-#[\AllowDynamicProperties]
 class CI_Cache_redis extends CI_Driver
 {
 	/**

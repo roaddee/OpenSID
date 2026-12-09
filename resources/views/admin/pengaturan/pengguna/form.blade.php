@@ -23,8 +23,10 @@
                         <img class="penduduk img-responsive" src="{{ AmbilFoto($user['foto']) }}" alt="Foto Pengguna">
                         <br />
                         <p class="text-center text-bold">Foto Pengguna</p>
+                        @if($user)
                         <p class="text-muted text-center text-red">(Kosongkan, jika foto tidak berubah)</p>
                         <br />
+                        @endif
                         <div class="input-group input-group-sm">
                             <input type="text" class="form-control file-path" readonly name="foto">
                             <input type="file" class="hidden file-input" name="foto" accept=".gif,.jpg,.jpeg,.png">
@@ -52,18 +54,20 @@
                                 </select>
                             </div>
                         </div>
-                        <div class="form-group">
-                            <label class="col-sm-3 control-label" for="nama">Data Staf </label>
-                            <div class="col-sm-8">
-                                <select class="form-control select2 input-sm" id="pamong_id" name="pamong_id">
-                                    <option value>-- Silakan Masukan Nama Staf --</option>
-                                    @foreach ($pamong as $item)
-                                        <option value="{{ $item->pamong_id }}" data-nama="{{ $item['pamong_nama'] }}" @selected($user['pamong_id'] == $item->pamong_id)>
-                                            {{ $item->pamong_jabatan . ' - ' . $item->pamong_nama }}</option>
-                                    @endforeach
-                                </select>
+                        @if ($user->id != super_admin())
+                            <div class="form-group">
+                                <label class="col-sm-3 control-label" for="nama">Data Staf </label>
+                                <div class="col-sm-8">
+                                    <select class="form-control select2 input-sm" id="pamong_id" name="pamong_id">
+                                        <option value>-- Silakan Masukan Nama Staf --</option>
+                                        @foreach ($pamong as $item)
+                                            <option value="{{ $item->pamong_id }}" data-nama="{{ $item['pamong_nama'] }}" @selected($user['pamong_id'] == $item->pamong_id)>
+                                                {{ $item->pamong_jabatan . ' - ' . $item->pamong_nama }}</option>
+                                        @endforeach
+                                    </select>
+                                </div>
                             </div>
-                        </div>
+                        @endif
                         <div class="form-group">
                             <label class="col-sm-3 control-label" for="username">Username</label>
                             <div class="col-sm-8">

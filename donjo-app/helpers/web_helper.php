@@ -11,7 +11,7 @@
  * Aplikasi dan source code ini dirilis berdasarkan lisensi GPL V3
  *
  * Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  *
  * Dengan ini diberikan izin, secara gratis, kepada siapa pun yang mendapatkan salinan
  * dari perangkat lunak ini dan file dokumentasi terkait ("Aplikasi Ini"), untuk diperlakukan
@@ -29,7 +29,7 @@
  * @package   OpenSID
  * @author    Tim Pengembang OpenDesa
  * @copyright Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * @copyright Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * @copyright Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  * @license   http://www.gnu.org/licenses/gpl.html GPL V3
  * @link      https://github.com/OpenSID/OpenSID
  *
@@ -83,30 +83,28 @@ if (! function_exists('menu_anjungan')) {
     }
 }
 
-/**
- * icon menu anjungan
- *
- * Mengembalikan path lengkap untuk icon menu anjungan
- *
- * @param mixed $nama_file
- */
-function icon_menu_anjungan(?string $nama_file): string
-{
-    if ($nama_file && is_file(FCPATH . LOKASI_ICON_MENU_ANJUNGAN . $nama_file)) {
-        return base_url(LOKASI_ICON_MENU_ANJUNGAN . $nama_file);
+if (! function_exists('icon_menu_anjungan')) {
+    /**
+     * Mengembalikan path lengkap untuk icon menu anjungan
+     */
+    function icon_menu_anjungan(?string $nama_file): string
+    {
+        if ($nama_file && is_file(FCPATH . LOKASI_ICON_MENU_ANJUNGAN . $nama_file)) {
+            return base_url(LOKASI_ICON_MENU_ANJUNGAN . $nama_file);
+        }
+
+        // Satima: edisi umum tidak membawa ikon contoh menu anjungan, jadi ikon menu bawaan
+        // diambil dari aset modul Anjungan (ikon .svg contoh dipetakan ke berkas yang ada).
+        $bawaan = [
+            'peta.svg'      => 'icon/peta.png',
+            'protected.svg' => 'icon/infopublik.png',
+            'statistik.svg' => 'icon/statistik.png',
+            'mandiri.svg'   => 'icon/mandiri.png',
+            'lapak.svg'     => 'menu/lapak.svg',
+            'keuangan.svg'  => 'menu/keuangan.svg',
+            'idm.svg'       => 'menu/idm.svg',
+        ];
+
+        return module_asset('Anjungan', 'images/' . ($bawaan[basename((string) $nama_file)] ?? 'menu.png'));
     }
-
-    // Satima: edisi umum tidak membawa assets/modules/anjungan/images (ikon contoh & menu.png),
-    // jadi ikon menu bawaan diambil dari aset modul Anjungan.
-    $bawaan = [
-        'peta.svg'      => 'icon/peta.png',
-        'protected.svg' => 'icon/infopublik.png',
-        'statistik.svg' => 'icon/statistik.png',
-        'mandiri.svg'   => 'icon/mandiri.png',
-        'lapak.svg'     => 'menu/lapak.svg',
-        'keuangan.svg'  => 'menu/keuangan.svg',
-        'idm.svg'       => 'menu/idm.svg',
-    ];
-
-    return module_asset('anjungan', 'images/' . ($bawaan[basename((string) $nama_file)] ?? 'menu.png'));
 }

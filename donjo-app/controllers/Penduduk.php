@@ -11,7 +11,7 @@
  * Aplikasi dan source code ini dirilis berdasarkan lisensi GPL V3
  *
  * Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  *
  * Dengan ini diberikan izin, secara gratis, kepada siapa pun yang mendapatkan salinan
  * dari perangkat lunak ini dan file dokumentasi terkait ("Aplikasi Ini"), untuk diperlakukan
@@ -29,7 +29,7 @@
  * @package   OpenSID
  * @author    Tim Pengembang OpenDesa
  * @copyright Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * @copyright Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * @copyright Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  * @license   http://www.gnu.org/licenses/gpl.html GPL V3
  * @link      https://github.com/OpenSID/OpenSID
  *
@@ -61,6 +61,7 @@ use App\Enums\StatusPendudukEnum;
 use App\Enums\StatusRekamEnum;
 use App\Enums\SukuEnum;
 use App\Enums\WargaNegaraEnum;
+use App\Libraries\Ekspor;
 use App\Libraries\Import;
 use App\Models\Bantuan;
 use App\Models\Dokumen;
@@ -74,7 +75,6 @@ use App\Models\PendudukSaja;
 use App\Models\RentangUmur;
 use App\Models\StatusKtp;
 use App\Models\SyaratSurat;
-use App\Models\User;
 use App\Models\UserGrup;
 use App\Models\Wilayah;
 use Carbon\Carbon;
@@ -111,7 +111,7 @@ class Penduduk extends Admin_Controller
             }
         }
 
-        $manualFilters = ['status_dasar', 'dusun', 'rw', 'rt', 'sex', 'status_penduduk'];
+        $manualFilters = ['status_dasar', 'tahun', 'dusun', 'rw', 'rt', 'sex', 'status_penduduk'];
 
         foreach ($manualFilters as $filter) {
             if ($this->input->get($filter)) {
@@ -145,11 +145,28 @@ class Penduduk extends Admin_Controller
             $canDelete = can('h');
 
             return datatables()->of($this->sumberData())
+                ->orderColumn(
+                    'no_kk',
+                    static fn ($query, $order) => $query
+                        ->distinct()
+                        ->leftJoin('tweb_rtm', 'tweb_rtm.no_kk', '=', 'tweb_penduduk.id_rtm')
+                        ->orderByRaw("
+                                CASE
+                                    WHEN tweb_rtm.no_kk IS NULL THEN 1
+                                    ELSE 0
+                                END ASC,
+                                -- Sort by non-numeric prefix first (if any)
+                                REGEXP_REPLACE(tweb_rtm.no_kk, '[0-9]', '') " . (strtoupper($order) === 'DESC' ? 'DESC' : 'ASC') . ",
+                                -- Then sort by numeric part
+                                CAST(REGEXP_REPLACE(tweb_rtm.no_kk, '[^0-9]', '') AS UNSIGNED) " . (strtoupper($order) === 'DESC' ? 'DESC' : 'ASC') . '
+                            ')
+                )
                 ->addColumn('ceklist', static function ($row) use ($canDelete) {
                     if ($canDelete) {
                         return '<input type="checkbox" name="id_cb[]" value="' . $row->id . '"/>';
                     }
-                })->addColumn('valid_kk', static function ($row) {
+                })
+                ->addColumn('valid_kk', static function ($row) {
                     $result = '';
                     if (strlen($row->nik) < 16) {
                         $result = 'warning';
@@ -259,13 +276,15 @@ class Penduduk extends Admin_Controller
                         'judul' => 'Pilih Aksi',
                         'list'  => $list,
                     ])->render();
-                })->editColumn('tgl_peristiwa', static fn ($q) => $q->log_latest ? tgl_indo($q->log_latest->tgl_peristiwa) : tgl_indo($q->created_at))
+                })
+                ->addColumn('no_kk', static fn ($row) => $row->rtm?->id ? '<a href="' . ci_route('rtm.anggota', $row->rtm->id) . '"><span>' . $row->rtm->no_kk . '</span></a>' : '-')
+                ->editColumn('tgl_peristiwa', static fn ($q) => $q->log_latest ? tgl_indo($q->log_latest->tgl_peristiwa) : tgl_indo($q->created_at))
                 ->editColumn('created_at', static fn ($q) => tgl_indo($q->created_at))
                 ->editColumn('nama', static fn ($q) => strtoupper($q->nama))
                 ->addColumn('umur', static fn ($q) => $q->umur)
                 ->addColumn('status_perkawinan', static fn ($q) => $q->status_perkawinan)
                 ->addColumn('pendidikan_kk', static fn ($q) => $q->pendidikan_kk)
-                ->rawColumns(['aksi', 'ceklist', 'foto'])
+                ->rawColumns(['aksi', 'ceklist', 'foto', 'no_kk'])
                 ->make();
         }
 
@@ -323,6 +342,17 @@ class Penduduk extends Admin_Controller
     public function form($id = null, $peristiwa = null)
     {
         isCan('u');
+
+        $logPeristiwa = [
+            PeristiwaPendudukEnum::BARU_LAHIR->value,
+            PeristiwaPendudukEnum::MATI->value,
+            PeristiwaPendudukEnum::BARU_PINDAH_MASUK->value,
+        ];
+
+        if ($peristiwa && ! in_array($peristiwa, $logPeristiwa)) {
+            redirect_with('error', 'Peristiwa tidak valid.', ci_route('penduduk'));
+        }
+
         $penduduk = new PendudukModel();
         // cek_nik
         if ($id) {
@@ -369,6 +399,8 @@ class Penduduk extends Admin_Controller
         $data['tempat_dilahirkan']  = array_flip(unserialize(TEMPAT_DILAHIRKAN));
         $data['jenis_kelahiran']    = array_flip(unserialize(JENIS_KELAHIRAN));
         $data['penolong_kelahiran'] = array_flip(unserialize(PENOLONG_KELAHIRAN));
+        $data['sebab']              = unserialize(SEBAB);
+        $data['penolong_mati']      = unserialize(PENOLONG_MATI);
         $data['pilihan_asuransi']   = AsuransiEnum::all();
         $data['kehamilan']          = HamilEnum::all();
         $data['nik_sementara']      = PendudukModel::nikSementara();
@@ -428,7 +460,7 @@ class Penduduk extends Admin_Controller
     public function dokumen_datatables()
     {
         if ($this->input->is_ajax_request()) {
-            $idPend = $this->input->get('id_pend');
+            $idPend = $this->input->post_get('id_pend');
 
             return datatables()->of(Dokumen::with(['jenisDokumen'])->whereIdPend($idPend))
                 ->addColumn('ceklist', static function ($row) {
@@ -517,46 +549,82 @@ class Penduduk extends Admin_Controller
     public function dokumen_insert(): void
     {
         isCan('u');
+        // Tarik id_pend di awal untuk dipakai saat redirect jika terjadi error
+        $id_pend = $this->input->post('id_pend');
+
+        DB::beginTransaction();
 
         try {
-            $dataInsert               = Dokumen::validasi($this->input->post());
-            $id_pend                  = $dataInsert['id_pend'];
-            $dataInsert['satuan']     = $this->upload_dokumen();
+            $dataInsert = Dokumen::validasi($this->input->post());
+            // id_pend divalidasi, pakai dari hasil validasi
+            $id_pend = $dataInsert['id_pend'];
+
+            $lokasi_berkas = $this->upload_dokumen();
+            // Jika upload gagal, hentikan proses dan batalkan transaksi
+            if ($lokasi_berkas === false) {
+                // Ambil pesan error dari session yang di-set oleh fungsi upload
+                $error_msg = session('error_msg') ?: 'Proses unggah berkas gagal.';
+
+                throw new Exception($error_msg);
+            }
+
+            $dataInsert['satuan']     = $lokasi_berkas;
             $dataInsert['updated_by'] = $this->session->user;
             $dataInsert['created_by'] = $this->session->user;
             $dokumen                  = Dokumen::create($dataInsert);
 
-            if ($dataInsert['anggota_kk']) {
+            if (! empty($dataInsert['anggota_kk'])) {
                 foreach ($dataInsert['anggota_kk'] as $anggota) {
                     $dataInsert['id_parent'] = $dokumen->id;
                     $dataInsert['id_pend']   = $anggota;
                     Dokumen::create($dataInsert);
                 }
             }
-            redirect_with('success', 'Dokumen berhasil disimpan', ci_route('penduduk.dokumen', $id_pend));
+
+            DB::commit();
+            redirect_with('success', 'Dokumen berhasil disimpan.', ci_route('penduduk.dokumen', $id_pend));
         } catch (Exception $e) {
-            log_message('error', $e->getMessage());
-            redirect_with('error', 'Dokumen gagal disimpan', ci_route('penduduk.dokumen', $id_pend));
+            DB::rollBack();
+            log_message('error', 'Gagal menyimpan dokumen: ' . $e->getMessage());
+            // Redirect dengan pesan error
+            redirect_with('error', 'Dokumen gagal disimpan: ' . $e->getMessage(), ci_route('penduduk.dokumen', $id_pend));
         }
     }
 
     public function dokumen_update(int $id): void
     {
         isCan('u');
+        $dokumen = Dokumen::find($id);
+        // Tarik id_pend di awal untuk dipakai saat redirect jika terjadi error
+        $id_pend = $dokumen ? $dokumen->id_pend : $this->input->post('id_pend');
+
+        DB::beginTransaction();
 
         try {
             $dataUpdate               = Dokumen::validasi($this->input->post());
             $dataUpdate['updated_by'] = $this->session->user;
-            if (isset($_FILES['satuan']) && $_FILES['satuan']['error'] == UPLOAD_ERR_OK) {
-                $dataUpdate['satuan'] = $this->upload_dokumen();
+
+            $nama_berkas_lama = $dokumen->satuan;
+
+            if (isset($_FILES['satuan']) && $_FILES['satuan']['error'] === UPLOAD_ERR_OK) {
+                $lokasi_berkas = $this->upload_dokumen();
+                // Jika upload gagal, hentikan proses dan batalkan transaksi
+                if ($lokasi_berkas === false) {
+                    $error_msg = session('error_msg') ?: 'Proses unggah berkas baru gagal.';
+
+                    throw new Exception($error_msg);
+                }
+                $dataUpdate['satuan'] = $lokasi_berkas;
             }
+
             $anggotaKK = $dataUpdate['anggota_kk'] ?? [];
             unset($dataUpdate['anggota_kk'], $dataUpdate['id_pend']);
 
-            $dokumen = Dokumen::find($id);
+            if (! $dokumen) {
+                throw new Exception("Dokumen dengan ID: {$id} tidak ditemukan.");
+            }
             $dokumen->update($dataUpdate);
-
-            $id_pend = $dokumen->id_pend;
+            $id_pend = $dokumen->id_pend; // Re-assign id_pend after update, just in case.
 
             $dokumenLain      = $dokumen->children;
             $anggotaLain      = $dokumenLain ? $dokumenLain->pluck('id_pend')->all() : [];
@@ -581,10 +649,18 @@ class Penduduk extends Admin_Controller
                 Dokumen::create($dataUpdate);
             }
 
-            redirect_with('success', 'Dokumen berhasil disimpan', ci_route('penduduk.dokumen', $id_pend));
+            DB::commit();
+
+            // Hapus berkas lama jika unggah berkas baru berhasil
+            if (isset($dataUpdate['satuan']) && $dataUpdate['satuan'] !== $nama_berkas_lama && file_exists(LOKASI_DOKUMEN . $nama_berkas_lama)) {
+                unlink(LOKASI_DOKUMEN . $nama_berkas_lama);
+            }
+
+            redirect_with('success', 'Dokumen berhasil diperbarui.', ci_route('penduduk.dokumen', $id_pend));
         } catch (Exception $e) {
-            log_message('error', $e->getMessage());
-            redirect_with('error', 'Dokumen gagal disimpan', ci_route('penduduk.dokumen', $id_pend));
+            DB::rollBack();
+            log_message('error', 'Gagal memperbarui dokumen: ' . $e->getMessage());
+            redirect_with('error', 'Dokumen gagal diperbarui: ' . $e->getMessage(), ci_route('penduduk.dokumen', $id_pend));
         }
     }
 
@@ -595,10 +671,10 @@ class Penduduk extends Admin_Controller
         try {
             Dokumen::whereIdPend($id_pend)->whereIn('id_parent', $this->request['id_cb'] ?? [$id])->delete();
             Dokumen::destroy($this->request['id_cb'] ?? $id);
-            redirect_with('success', 'Area berhasil dihapus', ci_route('penduduk.dokumen', $id_pend));
+            redirect_with('success', 'Dokumen/data berhasil dihapus', ci_route('penduduk.dokumen', $id_pend));
         } catch (Exception $e) {
             log_message('error', $e->getMessage());
-            redirect_with('error', 'Area gagal dihapus', ci_route('penduduk.dokumen', $id_pend));
+            redirect_with('error', 'Dokumen/data gagal dihapus', ci_route('penduduk.dokumen', $id_pend));
         }
     }
 
@@ -628,11 +704,18 @@ class Penduduk extends Admin_Controller
         try {
             $penduduk = PendudukModel::baru($data);
             DB::commit();
+
+            if ($peristiwa == PeristiwaPendudukEnum::MATI->value) {
+                redirect_with('success', 'Penduduk mati berhasil ditambahkan', ci_route('penduduk.detail', $penduduk->id));
+            }
             redirect_with('success', 'Penduduk baru berhasil ditambahkan', ci_route('penduduk.detail', $penduduk->id));
         } catch (Exception $e) {
             log_message('error', $e->getMessage());
             DB::rollBack();
             set_session('old_input', $originalInput);
+            if ($peristiwa == PeristiwaPendudukEnum::MATI->value) {
+                redirect_with('error', 'Penduduk mati gagal ditambahkan', ci_route('penduduk.form_peristiwa.' . $data['jenis_peristiwa']));
+            }
             redirect_with('error', 'Penduduk baru gagal ditambahkan', ci_route('penduduk.form_peristiwa.' . $data['jenis_peristiwa']));
         }
     }
@@ -775,6 +858,7 @@ class Penduduk extends Admin_Controller
         $data['list_tag_id_card']     = StatusEnum::all();
         $data['list_id_kk']           = StatusEnum::all();
         $data['kepemilikan_bpjs']     = StatusEnum::all();
+        $data['list_hubungan']        = SHDKEnum::all();
         $data['list_adat']            = PendudukModel::distinct()->select('adat')->whereNotNull('adat')->whereRaw('LENGTH(adat) > 0')->pluck('adat', 'adat');
         $data['list_suku']            = PendudukModel::distinct()->select('suku')->whereNotNull('suku')->whereRaw('LENGTH(suku) > 0')->pluck('suku', 'suku');
         $data['list_marga']           = PendudukModel::distinct()->select('marga')->whereNotNull('marga')->whereRaw('LENGTH(marga) > 0')->pluck('marga', 'marga');
@@ -921,6 +1005,28 @@ class Penduduk extends Admin_Controller
         }
         $penduduk->log()->upsert($log, ['config_id', 'kode_peristiwa', 'tgl_peristiwa', 'id_pend']);
 
+        // Proses anggota keluarga yang ikut pindah
+        if ($data['status_dasar'] == StatusDasarEnum::PINDAH && $this->input->post('anggota_pindah')) {
+            $anggotaIds = $this->input->post('anggota_pindah');
+            if (is_array($anggotaIds)) {
+                foreach ($anggotaIds as $anggotaId) {
+                    $anggota = PendudukModel::find($anggotaId);
+                    // Pastikan anggota ada dan statusnya masih HIDUP
+                    if ($anggota && $anggota->status_dasar == StatusDasarEnum::HIDUP) {
+                        $anggota->status_dasar = $data['status_dasar'];
+                        $anggota->save();
+
+                        $logAnggota            = $log;
+                        $logAnggota['id_pend'] = $anggotaId;
+                        // Hapus file akta mati jika ada
+                        unset($logAnggota['file_akta_mati']);
+
+                        $anggota->log()->upsert($logAnggota, ['config_id', 'kode_peristiwa', 'tgl_peristiwa', 'id_pend']);
+                    }
+                }
+            }
+        }
+
         // Tulis log_keluarga jika penduduk adalah kepala keluarga
         if ($penduduk->kk_level == SHDKEnum::KEPALA_KELUARGA && $penduduk->id_kk) {
             $id_peristiwa = $penduduk->status_dasar; // lihat kode di keluarga_model
@@ -939,8 +1045,8 @@ class Penduduk extends Admin_Controller
         $pesan     = 'Status dasar penduduk berhasil diubah. Jika terjadi kesalahan, status dapat dikembalikan melalui menu <a href="' . ci_route('penduduk_log') . '">' . $namaModul . '</a>.';
 
         if (! empty($url)) {
-            if ($url == 'keluarga.anggota') {
-                $url = ci_route($url, $parrent);
+            if ($url == 'keluarga.anggota' || $url == 'keluarga-anggota') {
+                $url = ci_route('keluarga.anggota', $parrent);
             }
             redirect_with('success', $pesan, $url, true);
         } else {
@@ -996,9 +1102,14 @@ class Penduduk extends Admin_Controller
     public function statistik($tipe = '0', $nomor = 0, $sex = null): void
     {
         $this->statistikFilter['status_dasar'] = StatusDasarEnum::HIDUP;
+        $tahun                                 = $this->input->get('tahun') ?? null;
         $dusun                                 = $this->input->get('dusun') ?? null;
         $rw                                    = $this->input->get('rw') ?? null;
         $rt                                    = $this->input->get('rt') ?? null;
+
+        if (! empty($tahun)) {
+            $this->statistikFilter['tahun'] = $tahun;
+        }
 
         if (! empty($dusun)) {
             $this->statistikFilter['dusun'] = $dusun;
@@ -1325,13 +1436,13 @@ class Penduduk extends Admin_Controller
         view('admin.penduduk.modal.kumpulan_nik');
     }
 
-    public function ajax_cetak(string $aksi = 'cetak'): void
+    public function ajax_cetak(string $aksi = 'cetak')
     {
         $data           = $this->modal_penandatangan();
         $data['aksi']   = $aksi;
         $data['action'] = ci_route('penduduk.cetak', $aksi);
 
-        view('admin.penduduk.ajax_cetak_bersama', $data);
+        return view('admin.layouts.components.ajax-cetak-bersama', $data);
     }
 
     public function program_bantuan(): void
@@ -1447,14 +1558,14 @@ class Penduduk extends Admin_Controller
     public function ekspor($huruf = null): void
     {
         try {
-            $daftarKolom = Import::DAFTAR_KOLOM;
+            $daftarKolom = Ekspor::DAFTAR_KOLOM;
 
             $writer = new Writer();
             $writer->openToBrowser(namafile('penduduk') . '.xlsx');
             $writer->getCurrentSheet()->setName('Data Penduduk');
             $writer->addRow(Row::fromValues($daftarKolom));
             //Isi Tabel
-            $paramDatatable = json_decode($this->input->get('params'), 1);
+            $paramDatatable = json_decode($this->input->post_get('params'), 1);
             $_GET           = $paramDatatable;
             // harusnya order by no_kk
             $get = $this->sumberData()->leftJoin('tweb_keluarga', 'tweb_keluarga.id', '=', 'tweb_penduduk.id_kk')->with(['map'])->orderBy('tweb_keluarga.no_kk', 'asc')->orderBy('kk_level', 'asc')->get();
@@ -1466,6 +1577,7 @@ class Penduduk extends Admin_Controller
                 $row->rw                   = $row->wilayah->rw ?? '-';
                 $row->rt                   = $row->wilayah->rt ?? '-';
                 $row->no_kk                = $row->keluarga->no_kk;
+                $row->no_rtm               = $row->rtm->no_kk;
                 $row->sex                  = $huruf ? $row->jenis_kelamin : $row->sex;
                 $row->tanggallahir_str     = $row->tanggallahir?->format('Y-m-d');
                 $row->agama_id             = $huruf ? $row->agama : $row->agama_id;
@@ -1521,7 +1633,8 @@ class Penduduk extends Admin_Controller
         }
         $penduduk->foto = null;
         $penduduk->save();
-        redirect(ci_route('penduduk.form', $penduduk->id));
+
+        return redirect_with('success', 'Foto berhasil dikembalikan ke foto bawaan.', ci_route('penduduk.form', $penduduk->id));
     }
 
     public function get_judul_statistik($tipe = '0', $nomor = 0, $sex = null)
@@ -1680,19 +1793,56 @@ class Penduduk extends Admin_Controller
         return $judul;
     }
 
+    /**
+     * AJAX: Ambil daftar anggota keluarga (id_kk sama) yang masih HIDUP,
+     * kecuali penduduk yang sedang diproses.
+     * Digunakan oleh modal Ubah Status Dasar untuk fitur "Anggota Ikut Pindah".
+     *
+     * GET penduduk/ajax_anggota_keluarga/{id}
+     */
+    public function ajax_anggota_keluarga(int $id)
+    {
+        if (! $this->input->is_ajax_request()) {
+            return show_404();
+        }
+
+        $penduduk = PendudukModel::findOrFail($id);
+
+        // Jika tidak punya KK, kembalikan array kosong
+        if (! $penduduk->id_kk) {
+            return json(['data' => []]);
+        }
+
+        $anggota = PendudukModel::where('id_kk', $penduduk->id_kk)
+            ->where('status_dasar', StatusDasarEnum::HIDUP)
+            ->orderBy('kk_level')           // urut dari Kepala Keluarga dulu
+            ->get(['id', 'nik', 'nama', 'kk_level', 'sex', 'tanggallahir']);
+
+        $data = $anggota->map(static fn ($a) => [
+            'id'            => $a->id,
+            'nik'           => $a->nik,
+            'nama'          => strtoupper($a->nama),
+            'hubungan'      => SHDKEnum::valueOf($a->kk_level) ?? '-',
+            'jenis_kelamin' => JenisKelaminEnum::valueOf($a->sex) ?? '-',
+        ]);
+
+        return json(['data' => $data]);
+    }
+
     private function sumberData()
     {
-        $statusDasar     = $this->input->get('status_dasar') ?? null;
-        $statusPenduduk  = $this->input->get('status_penduduk') ?? null;
-        $sex             = $this->input->get('jenis_kelamin') ?? null;
-        $dusun           = $this->input->get('dusun') ?? null;
-        $rw              = $this->input->get('rw') ?? null;
-        $rt              = $this->input->get('rt') ?? null;
-        $nikSementara    = $this->input->get('nik_sementara') ?? null;
-        $kumpulanNIK     = $this->input->get('kumpulan_nik') ?? null;
-        $bantuan         = $this->input->get('bantuan') ?? null;
-        $statistikFilter = $this->input->get('statistikfilter') ?? null;
-        $advanceSearch   = $this->input->get('advancesearch') ?? null;
+        $statusDasar     = $this->input->post_get('status_dasar') ?? null;
+        $statusPenduduk  = $this->input->post_get('status_penduduk') ?? null;
+        $sex             = $this->input->post_get('jenis_kelamin') ?? null;
+        $tahun           = $this->input->post_get('tahun') ?? null;
+        $dusun           = $this->input->post_get('dusun') ?? null;
+        $rw              = $this->input->post_get('rw') ?? null;
+        $rt              = $this->input->post_get('rt') ?? null;
+        $nikSementara    = $this->input->post_get('nik_sementara') ?? null;
+        $kumpulanNIK     = $this->input->post_get('kumpulan_nik') ?? null;
+        $bantuan         = $this->input->post_get('bantuan') ?? null;
+        $statistikFilter = $this->input->post_get('statistikfilter') ?? null;
+        $advanceSearch   = $this->input->post_get('advancesearch') ?? null;
 
         $idCluster = $rt ? [$rt] : [];
 
@@ -1704,9 +1854,9 @@ class Penduduk extends Admin_Controller
                 unset($statistikFilter);
             }
 
-            $dusun     = $statistikFilter['dusun'] ?? null;
-            $rw        = $statistikFilter['rw'] ?? null;
-            $rt        = $statistikFilter['rt'] ?? null;
+            $dusun     = $statistikFilter['dusun'] ?? $dusun;
+            $rw        = $statistikFilter['rw'] ?? $rw;
+            $rt        = $statistikFilter['rt'] ?? $rt;
             $clusterId = $statistikFilter['idCluster'] ?? null;
 
             if ($rt) {
@@ -1730,6 +1880,7 @@ class Penduduk extends Admin_Controller
 
         return PendudukModel::with(['log_latest'])
             ->select('tweb_penduduk.*')
+            ->filterLog(['tahun' => $tahun])
             ->when($idCluster, static fn ($q) => $q->whereIn('tweb_penduduk.id_cluster', $idCluster))
             ->when($statusDasar, static fn ($q) => $q->whereStatusDasar($statusDasar))
             ->when($statusPenduduk, static fn ($q) => $q->whereStatus($statusPenduduk))
@@ -1925,6 +2076,8 @@ class Penduduk extends Admin_Controller
                     'adat'                 => 'adat',
                     'suku'                 => 'suku',
                     'marga'                => 'marga',
+                    'no_kk_sebelumnya'     => 'no_kk_sebelumnya',
+                    'hubungan'             => 'kk_level',
                 ];
                 $resultMap = [];
 
@@ -2069,6 +2222,8 @@ class Penduduk extends Admin_Controller
         $data['suku']                 = $post['suku'];
         $data['marga']                = $post['marga'];
         $data['kepemilikan_bpjs']     = $post['kepemilikan_bpjs'];
+        $data['no_kk_sebelumnya']     = $post['no_kk_sebelumnya'];
+        $data['hubungan']             = $post['hubungan'];
 
         // Pencarian berdasarkan tanggal lahir: hari, bulan, tahun (tahun opsional)
         $data['birth_day']   = isset($post['birth_day']) ? bilangan($post['birth_day']) : null;

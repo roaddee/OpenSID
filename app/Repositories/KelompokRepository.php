@@ -11,7 +11,7 @@
  * Aplikasi dan source code ini dirilis berdasarkan lisensi GPL V3
  *
  * Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  *
  * Dengan ini diberikan izin, secara gratis, kepada siapa pun yang mendapatkan salinan
  * dari perangkat lunak ini dan file dokumentasi terkait ("Aplikasi Ini"), untuk diperlakukan
@@ -29,7 +29,7 @@
  * @package   OpenSID
  * @author    Tim Pengembang OpenDesa
  * @copyright Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * @copyright Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * @copyright Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  * @license   http://www.gnu.org/licenses/gpl.html GPL V3
  * @link      https://github.com/OpenSID/OpenSID
  *
@@ -49,7 +49,7 @@ class KelompokRepository
 
     public function detail($slug)
     {
-        return QueryBuilder::for(Kelompok::with('pengurus')->tipe($this->tipe)->whereSlug($slug))
+        return QueryBuilder::for(Kelompok::with(['pengurus', 'kelompokMaster'])->tipe($this->tipe)->whereSlug($slug))
             ->allowedFields('*')
             ->first();
     }
@@ -58,14 +58,14 @@ class KelompokRepository
     {
         return QueryBuilder::for(KelompokAnggota::with('anggota')->anggota()->slugKelompok($slug))
             ->allowedFields('*')
-            ->allowedFilters([
-                AllowedFilter::callback('search', static function ($query, $value) {
-                    $query->where(static function ($subQuery) use ($value) {
+            ->allowedFilters(...[
+                AllowedFilter::callback('search', static function ($query, $value): void {
+                    $query->where(static function ($subQuery) use ($value): void {
                         $subQuery->where('no_anggota', 'LIKE', '%' . $value . '%')
-                            ->orWhereHas('anggota', static function ($anggotaQuery) use ($value) {
+                            ->orWhereHas('anggota', static function ($anggotaQuery) use ($value): void {
                                 $anggotaQuery->where('nama', 'LIKE', "%{$value}%")
-                                    ->orWhere(static function ($q) use ($value) {
-                                        $v   = strtolower($value);
+                                    ->orWhere(static function ($q) use ($value): void {
+                                        $v   = strtolower((string) $value);
                                         $sex = null;
 
                                         if (strpbrk($v, 'laki')) {
@@ -79,7 +79,7 @@ class KelompokRepository
                                         }
                                     })
 
-                                    ->orWhereHas('wilayah', static function ($wilayahQuery) use ($value) {
+                                    ->orWhereHas('wilayah', static function ($wilayahQuery) use ($value): void {
                                         $wilayahQuery->where('dusun', 'LIKE', "%{$value}%")
                                             ->orWhere('rw', 'LIKE', "%{$value}%")
                                             ->orWhere('rt', 'LIKE', "%{$value}%");
@@ -88,11 +88,11 @@ class KelompokRepository
                     });
                 }),
             ])
-            ->allowedSorts([
+            ->allowedSorts(...[
                 'id',
                 'no_anggota',
                 AllowedSort::custom('jenis_kelamin', new class () implements \Spatie\QueryBuilder\Sorts\Sort {
-                    public function __invoke($query, $descending, string $property)
+                    public function __invoke($query, $descending, string $property): void
                     {
                         $direction = $descending ? 'desc' : 'asc';
                         $query->join('tweb_penduduk', 'kelompok_anggota.id_penduduk', '=', 'tweb_penduduk.id')
@@ -100,7 +100,7 @@ class KelompokRepository
                     }
                 }),
                 AllowedSort::custom('alamat', new class () implements \Spatie\QueryBuilder\Sorts\Sort {
-                    public function __invoke($query, $descending, string $property)
+                    public function __invoke($query, $descending, string $property): void
                     {
                         $direction = $descending ? 'desc' : 'asc';
                         $query->join('tweb_penduduk', 'kelompok_anggota.id_penduduk', '=', 'tweb_penduduk.id')
@@ -109,7 +109,15 @@ class KelompokRepository
                     }
                 }),
                 AllowedSort::custom('nama', new class () implements \Spatie\QueryBuilder\Sorts\Sort {
-                    public function __invoke($query, $descending, string $property)
+                    public function __invoke($query, $descending, string $property): void
+                    {
+                        $direction = $descending ? 'desc' : 'asc';
+                        $query->join('tweb_penduduk', 'kelompok_anggota.id_penduduk', '=', 'tweb_penduduk.id')
+                            ->orderBy('tweb_penduduk.nama', $direction);
+                    }
+                }),
+                AllowedSort::custom('nama_penduduk', new class () implements \Spatie\QueryBuilder\Sorts\Sort {
+                    public function __invoke($query, $descending, string $property): void
                     {
                         $direction = $descending ? 'desc' : 'asc';
                         $query->join('tweb_penduduk', 'kelompok_anggota.id_penduduk', '=', 'tweb_penduduk.id')

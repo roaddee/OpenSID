@@ -11,7 +11,7 @@
  * Aplikasi dan source code ini dirilis berdasarkan lisensi GPL V3
  *
  * Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  *
  * Dengan ini diberikan izin, secara gratis, kepada siapa pun yang mendapatkan salinan
  * dari perangkat lunak ini dan file dokumentasi terkait ("Aplikasi Ini"), untuk diperlakukan
@@ -29,7 +29,7 @@
  * @package   OpenSID
  * @author    Tim Pengembang OpenDesa
  * @copyright Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * @copyright Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * @copyright Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  * @license   http://www.gnu.org/licenses/gpl.html GPL V3
  * @link      https://github.com/OpenSID/OpenSID
  *
@@ -44,6 +44,39 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
 
 defined('BASEPATH') || exit('No direct script access allowed');
 
+/**
+ * @property int $id
+ * @property int $config_id
+ * @property string $nama
+ * @property string|null $path
+ * @property int $enabled
+ * @property int $ref_line
+ * @property string|null $foto
+ * @property string|null $desk
+ * @property int|null $id_cluster
+ * @property-read string|null $foto_garis
+ * @property-read string|null $foto_kecil
+ * @property-read string|null $foto_sedang
+ * @property-read string $status_label
+ * @property-read \App\Models\Line|null $line
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Garis active()
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Garis inactive()
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Garis newModelQuery()
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Garis newQuery()
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Garis query()
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Garis status(?int $status = null)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Garis whereConfigId($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Garis whereDesk($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Garis whereEnabled($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Garis whereFoto($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Garis whereId($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Garis whereIdCluster($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Garis whereNama($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Garis wherePath($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Garis whereRefLine($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Garis withoutConfigId($configId = '')
+ * @mixin \Eloquent
+ */
 class Garis extends BaseModel
 {
     use ConfigId;
@@ -174,11 +207,11 @@ class Garis extends BaseModel
 
         $foto = LOKASI_FOTO_GARIS . $this->attributes['foto'];
 
-        if (file_exists(FCPATH . $foto)) {
+        if (! empty($this->attributes['foto']) && file_exists(FCPATH . $foto)) {
             return base_url($foto);
         }
 
-        return null;
+        return base_url('assets/images/404-image-not-found.jpg');
     }
 
     public function isLock(): bool

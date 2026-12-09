@@ -1,5 +1,7 @@
 <?php
 
+use Illuminate\Support\Facades\File;
+
 /*
  *
  * File ini bagian dari:
@@ -11,7 +13,7 @@
  * Aplikasi dan source code ini dirilis berdasarkan lisensi GPL V3
  *
  * Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  *
  * Dengan ini diberikan izin, secara gratis, kepada siapa pun yang mendapatkan salinan
  * dari perangkat lunak ini dan file dokumentasi terkait ("Aplikasi Ini"), untuk diperlakukan
@@ -29,7 +31,7 @@
  * @package   OpenSID
  * @author    Tim Pengembang OpenDesa
  * @copyright Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * @copyright Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * @copyright Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  * @license   http://www.gnu.org/licenses/gpl.html GPL V3
  * @link      https://github.com/OpenSID/OpenSID
  *
@@ -47,33 +49,43 @@ defined('BASEPATH') || exit('No direct script access allowed');
 | https://codeigniter.com/user_guide/general/hooks.html
 |
 */
-
-$moduleLocations = $CFG->item('modules_locations');
-$hook            = getHooks(['modules_location' => $moduleLocations]);
-
-/*
-|--------------------------------------------------------------------------
-| Create The Application
-|--------------------------------------------------------------------------
-|
-| First we need to get an application instance. This creates an instance
-| of the application / container and bootstraps the application so it
-| is ready to receive HTTP / Console requests from the environment.
-|
-*/
-
-$app = require __DIR__ . '/../../bootstrap/app.php';
-
-/*
-|--------------------------------------------------------------------------
-| Run The Application
-|--------------------------------------------------------------------------
-|
-| Once we have the application, we can handle the incoming request
-| through the kernel, and send the associated response back to
-| the client's browser allowing them to enjoy the creative
-| and wonderful application we have prepared for them.
-|
-*/
-
-$app->run();
+$hook['pre_system'][] = static function () {
+    if (File::exists(base_path('Modules/FolderDesa'))) {
+        File::deleteDirectory(base_path('Modules/FolderDesa'));
+    }
+};
+$hook['pre_system'][] = [
+    'class'    => 'RouterHook',
+    'function' => 'handlePreSystem',
+    'filename' => 'RouterHook.php',
+    'filepath' => 'hooks',
+    'params'   => [],
+];
+$hook['pre_controller'][] = [
+    'class'    => 'RouterHook',
+    'function' => 'handlePreController',
+    'filename' => 'RouterHook.php',
+    'filepath' => 'hooks',
+    'params'   => [],
+];
+$hook['post_controller_constructor'][] = [
+    'class'    => 'RouterHook',
+    'function' => 'handlePostControllerConstructor',
+    'filename' => 'RouterHook.php',
+    'filepath' => 'hooks',
+    'params'   => [],
+];
+$hook['post_controller'][] = [
+    'class'    => 'RouterHook',
+    'function' => 'handlePostController',
+    'filename' => 'RouterHook.php',
+    'filepath' => 'hooks',
+    'params'   => [],
+];
+$hook['display_override'][] = [
+    'class'    => 'RouterHook',
+    'function' => 'handleDisplayOverride',
+    'filename' => 'RouterHook.php',
+    'filepath' => 'hooks',
+    'params'   => [],
+];

@@ -11,7 +11,7 @@
  * Aplikasi dan source code ini dirilis berdasarkan lisensi GPL V3
  *
  * Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  *
  * Dengan ini diberikan izin, secara gratis, kepada siapa pun yang mendapatkan salinan
  * dari perangkat lunak ini dan file dokumentasi terkait ("Aplikasi Ini"), untuk diperlakukan
@@ -29,16 +29,18 @@
  * @package   OpenSID
  * @author    Tim Pengembang OpenDesa
  * @copyright Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * @copyright Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * @copyright Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  * @license   http://www.gnu.org/licenses/gpl.html GPL V3
  * @link      https://github.com/OpenSID/OpenSID
  *
  */
 
 use App\Enums\StatusEnum;
+use App\Http\Requests\Grup\GrupImportRequest;
 use App\Models\GrupAkses;
 use App\Models\Modul;
 use App\Models\UserGrup;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\View;
 
 defined('BASEPATH') || exit('No direct script access allowed');
@@ -75,7 +77,7 @@ class Grup extends Admin_Controller
     public function datatables()
     {
         if ($this->input->is_ajax_request()) {
-            $status = $this->input->get('status');
+            $status = $this->input->post_get('status');
 
             $superAdmin = super_admin();
 
@@ -309,25 +311,32 @@ class Grup extends Admin_Controller
             ->set_output(json_encode($ekspor, JSON_PRETTY_PRINT));
     }
 
-    public function impor(): void
+    public function impor(GrupImportRequest $request)
     {
         isCan('u');
-        $config['upload_path']   = sys_get_temp_dir();
-        $config['allowed_types'] = 'json';
-        $config['overwrite']     = true;
-        $config['max_size']      = max_upload() * 1024;
-        $config['file_name']     = time() . '_template_pengguna.json';
 
-        $this->upload->initialize($config);
+        try {
 
-        if ($this->upload->do_upload('userfile')) {
-            $list_data = $this->formatImport(file_get_contents($this->upload->data()['full_path']));
+            $file = request()->file('userfile');
+
+            $path = $file->storeAs(
+                'temp',
+                time() . '_template_pengguna.json'
+            );
+
+            $content   = Storage::get($path);
+            $list_data = $this->formatImport($content);
+
             if ($list_data) {
-                $this->impor_filter($list_data);
+                return $this->impor_filter($list_data);
+            } else {
+                redirect_with('error', 'Format file tidak valid');
             }
-        }
+        } catch (Exception $e) {
+            logger()->error('Gagal impor grup pengguna: ' . $e->getMessage());
 
-        redirect_with('error', 'Gagal Impor Data<br/>' . $this->upload->display_errors());
+            redirect_with('error', 'Gagal Impor Data<br/>' . $e->getMessage());
+        }
     }
 
     public function impor_filter($data)

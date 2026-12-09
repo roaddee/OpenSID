@@ -57,8 +57,9 @@
             messageContainer.innerHTML = loadingHTML;
 
             // Fetch and display data
-            fetch("{{ route('api.verifikasi-surat') }}?filter[id]={{ $id }}")
-                .then(response => {
+            fetch("{{ route('api.verifikasi-surat', ['id' => $id]) }}", {
+                method: 'POST',
+            }).then(response => {
                     if (!response.ok) throw new Error('Network response was not ok');
                     return response.json();
                 })
@@ -114,20 +115,23 @@
               </div>`;
                         messageContainer.innerHTML = suratHTML;
 
-                        // Update PDF viewer
+                        // Update PDF viewer with direct URL from server
                         if (surat.pdf) {
-                            const pdfData = `data:application/pdf;base64,${surat.pdf}`;
-                            pdfViewer.src = pdfData;
+                            pdfViewer.src = surat.pdf;
                         } else {
                             pdfViewer.src = '';
-                            console.warn('No PDF data available.');
+                            console.warn('No PDF URL available.');
                             messageContainer.innerHTML = notFoundHTML;
                         }
+                    } else {
+                        messageContainer.innerHTML = notFoundHTML;
+                        pdfViewer.src = '';
                     }
                 })
                 .catch(error => {
                     console.error('Error fetching surat:', error);
                     messageContainer.innerHTML = notFoundHTML;
+                    pdfViewer.src = '';
                 });
         });
     </script>

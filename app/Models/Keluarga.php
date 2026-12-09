@@ -11,7 +11,7 @@
  * Aplikasi dan source code ini dirilis berdasarkan lisensi GPL V3
  *
  * Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  *
  * Dengan ini diberikan izin, secara gratis, kepada siapa pun yang mendapatkan salinan
  * dari perangkat lunak ini dan file dokumentasi terkait ("Aplikasi Ini"), untuk diperlakukan
@@ -29,7 +29,7 @@
  * @package   OpenSID
  * @author    Tim Pengembang OpenDesa
  * @copyright Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * @copyright Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * @copyright Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  * @license   http://www.gnu.org/licenses/gpl.html GPL V3
  * @link      https://github.com/OpenSID/OpenSID
  *
@@ -54,6 +54,51 @@ use Modules\Analisis\Models\AnalisisRespon;
 
 defined('BASEPATH') || exit('No direct script access allowed');
 
+/**
+ * @property int $id
+ * @property int $config_id
+ * @property string|null $no_kk
+ * @property int|null $nik_kepala
+ * @property string|null $tgl_daftar
+ * @property int|null $kelas_sosial
+ * @property \Illuminate\Support\Carbon|null $tgl_cetak_kk
+ * @property string|null $alamat
+ * @property int|null $id_cluster
+ * @property string $updated_at
+ * @property int|null $updated_by
+ * @property-read \Illuminate\Database\Eloquent\Collection<int, \App\Models\LogKeluarga> $LogKeluarga
+ * @property-read int|null $log_keluarga_count
+ * @property-read \Illuminate\Database\Eloquent\Collection<int, AnalisisRespon> $analisis
+ * @property-read int|null $analisis_count
+ * @property-read \Illuminate\Database\Eloquent\Collection<int, \App\Models\Penduduk> $anggota
+ * @property-read int|null $anggota_count
+ * @property-read \Illuminate\Database\Eloquent\Collection<int, \App\Models\Bantuan> $bantuan
+ * @property-read int|null $bantuan_count
+ * @property-read \App\Models\Penduduk|null $kepalaKeluarga
+ * @property-read \Illuminate\Database\Eloquent\Collection<int, \App\Models\SuplemenTerdata> $suplemen
+ * @property-read int|null $suplemen_count
+ * @property-read \App\Models\Wilayah|null $wilayah
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Keluarga aktif()
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Keluarga logTerakhir($configId, $tgl)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Keluarga newModelQuery()
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Keluarga newQuery()
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Keluarga query()
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Keluarga status()
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Keluarga statusAktif()
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Keluarga whereAlamat($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Keluarga whereConfigId($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Keluarga whereId($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Keluarga whereIdCluster($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Keluarga whereKelasSosial($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Keluarga whereNikKepala($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Keluarga whereNoKk($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Keluarga whereTglCetakKk($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Keluarga whereTglDaftar($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Keluarga whereUpdatedAt($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Keluarga whereUpdatedBy($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Keluarga withoutConfigId($configId = '')
+ * @mixin \Eloquent
+ */
 class Keluarga extends BaseModel
 {
     use ConfigId;
@@ -324,7 +369,7 @@ class Keluarga extends BaseModel
     /**
      * Define a one-to-one relationship.
      *
-     * @return \Illuminate\Database\Eloquent\Relations\hasOne
+     * @return \Illuminate\Database\Eloquent\Relations\HasOne
      */
     public function kepalaKeluarga()
     {
@@ -457,7 +502,6 @@ class Keluarga extends BaseModel
 
         $pend->no_kk_sebelumnya = $no_kk_sebelumnya; // Tidak simpan no kk kalau keluar dari keluarga
         $pend->id_kk            = null;
-        $pend->kk_level         = SHDKEnum::LAINNYA;
         $pend->updated_at       = date('Y-m-d H:i:s');
         $pend->updated_by       = ci_auth()->id;
         $pend->save();

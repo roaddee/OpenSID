@@ -11,7 +11,7 @@
  * Aplikasi dan source code ini dirilis berdasarkan lisensi GPL V3
  *
  * Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  *
  * Dengan ini diberikan izin, secara gratis, kepada siapa pun yang mendapatkan salinan
  * dari perangkat lunak ini dan file dokumentasi terkait ("Aplikasi Ini"), untuk diperlakukan
@@ -29,7 +29,7 @@
  * @package   OpenSID
  * @author    Tim Pengembang OpenDesa
  * @copyright Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * @copyright Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * @copyright Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  * @license   http://www.gnu.org/licenses/gpl.html GPL V3
  * @link      https://github.com/OpenSID/OpenSID
  *
@@ -40,7 +40,6 @@ namespace App\Models;
 use App\Enums\StatusEnum;
 use App\Models\Galery as Galeri;
 use App\Traits\ConfigId;
-use Illuminate\Support\Facades\Schema;
 use Rennokki\QueryCache\Traits\QueryCacheable;
 use Spatie\Activitylog\ActivityLogStatus;
 use Spatie\Activitylog\Contracts\Activity;
@@ -49,14 +48,47 @@ use Spatie\Activitylog\Traits\LogsActivity;
 
 defined('BASEPATH') || exit('No direct script access allowed');
 
+/**
+ * @property \Illuminate\Database\Eloquent\Collection<int, \App\Models\Activity> $activities
+ * @property int|null                                                            $activities_count
+ * @property string|null                                                         $attribute
+ * @property int                                                                 $config_id
+ * @property int                                                                 $id
+ * @property string|null                                                         $jenis
+ * @property string|null                                                         $judul
+ * @property string|null                                                         $kategori
+ * @property string|null                                                         $keterangan
+ * @property string|null                                                         $key
+ * @property array<array-key, mixed>|null                                        $option
+ * @property int|null                                                            $urut
+ * @property string|null                                                         $value
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|SettingAplikasi newModelQuery()
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|SettingAplikasi newQuery()
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|SettingAplikasi query()
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|SettingAplikasi urut()
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|SettingAplikasi whereAttribute($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|SettingAplikasi whereConfigId($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|SettingAplikasi whereId($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|SettingAplikasi whereJenis($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|SettingAplikasi whereJudul($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|SettingAplikasi whereKategori($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|SettingAplikasi whereKeterangan($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|SettingAplikasi whereKey($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|SettingAplikasi whereOption($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|SettingAplikasi whereUrut($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|SettingAplikasi whereValue($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|SettingAplikasi withoutConfigId($configId = '')
+ * @mixin \Eloquent
+ */
 class SettingAplikasi extends BaseModel
 {
     use ConfigId;
     use LogsActivity;
     use QueryCacheable;
 
-    public const WARNA_TEMA    = '#eab308';
-    public const TAHUN_IDM_MIN = 2021;
+    public const WARNA_TEMA      = '#eab308';
+    public const TAHUN_IDM_MIN   = 2021;
+    public const JARAK_KEHADIRAN = 50; // dalam meter
 
     // forever cache
     public $cacheFor = -1;
@@ -97,6 +129,7 @@ class SettingAplikasi extends BaseModel
         'email_smtp_port',
         'google_recaptcha_site_key',
         'google_recaptcha_secret_key',
+        'sso_callback_secret',
     ];
 
     /**
@@ -155,6 +188,8 @@ class SettingAplikasi extends BaseModel
     public static function deleteFile($model, ?string $file, $deleting = false): void
     {
         if ($model->isDirty() || $deleting) {
+            $lokasi = null;
+
             if ($model->key == 'latar_website') {
                 $lokasi = 'desa/pengaturan/images/';
             }
@@ -170,8 +205,11 @@ class SettingAplikasi extends BaseModel
             if ($model->key == 'latar_kehadiran') {
                 $lokasi = LATAR_LOGIN;
             }
-            if (file_exists($lokasi)) {
-                unlink($lokasi . setting($model->key));
+            if ($lokasi && ($currentVal = setting($model->key))) {
+                $targetFile = $lokasi . $currentVal;
+                if (is_file($targetFile)) {
+                    unlink($targetFile);
+                }
             }
         }
     }
@@ -181,6 +219,17 @@ class SettingAplikasi extends BaseModel
         parent::boot();
 
         cache()->forget('setting_aplikasi');
+
+        // Buang cache in-memory resolveSetting() pada setiap perubahan data
+        // (update/delete langsung lewat model) agar setting() tidak membaca
+        // nilai usang dalam request yang sama.
+        static::updated(static function (): void {
+            app(\App\Repositories\SettingAplikasiRepository::class)->forgetResolvedSetting();
+        });
+
+        static::deleted(static function (): void {
+            app(\App\Repositories\SettingAplikasiRepository::class)->forgetResolvedSetting();
+        });
 
         static::updating(static function ($model): void {
             if (is_string($model->value)) {
@@ -197,13 +246,10 @@ class SettingAplikasi extends BaseModel
 
     public function tapActivity(Activity $activity, string $eventName): void
     {
-        // Cek apakah tabel log_activity tersedia
-        if (! Schema::hasTable('log_activity')) {
-            logger()->warning(sprintf('Tabel log_activity tidak tersedia, log aktivitas tidak akan dicatat pada: %s', self::class));
+        logger()->warning(sprintf('Tabel log_activity tidak tersedia, log aktivitas tidak akan dicatat pada: %s', self::class));
 
-            $this->disableLogging();
-            app(ActivityLogStatus::class)->disable();
-        }
+        $this->disableLogging();
+        app(ActivityLogStatus::class)->disable();
     }
 
     /**
@@ -229,32 +275,98 @@ class SettingAplikasi extends BaseModel
 
     public function getOptionAttribute()
     {
-        if ($this->attributes['jenis'] == 'option' && $this->attributes['key'] == 'tampilan_anjungan_slider') {
-            return Galeri::whereParrent(Galeri::PARRENT)->whereEnabled(StatusEnum::YA)->pluck('nama', 'id');
-        }
-        if ($this->attributes['jenis'] == 'boolean') {
-            return [
-                1 => 'Ya',
-                0 => 'Tidak',
-            ];
+        return json_decode((string) ($this->attributes['option'] ?? ''), true);
+    }
+
+    public function toComponentData(): array
+    {
+        $attrData = [];
+        $rawAttribute = $this->attribute;
+
+        $isJson = false;
+        if (is_string($rawAttribute) && !empty($rawAttribute)) {
+            $decoded = json_decode($rawAttribute, true);
+            if (is_array($decoded)) {
+                $attrData = $decoded;
+                $isJson = true;
+            } else {
+                if (preg_match('/class=["\']([^"\']+)["\']/', $rawAttribute, $matches)) {
+                    $attrData['class'] = $matches[1];
+                }
+                if (str_contains($rawAttribute, 'readonly')) {
+                    $attrData['readonly'] = 'readonly';
+                }
+                if (str_contains($rawAttribute, 'disabled')) {
+                    $attrData['disabled'] = 'disabled';
+                }
+            }
         }
 
-        return json_decode((string) $this->attributes['option'], true);
+        $originalAttrData = $attrData;
+
+        $class = $attrData['class'] ?? '';
+        unset($attrData['class']);
+
+        $requiredIf = $attrData['required_if'] ?? null;
+        unset($attrData['required_if']);
+
+        $readonly = !empty($attrData['readonly']) || (! $isJson && is_string($rawAttribute) && str_contains($rawAttribute, 'readonly')) ? 'readonly' : '';
+        $disabled = !empty($attrData['disabled']) || (! $isJson && is_string($rawAttribute) && str_contains($rawAttribute, 'disabled')) ? 'disabled' : '';
+        unset($attrData['readonly'], $attrData['disabled']);
+
+        // Filter atribut internal / konfigurasi komponen agar tidak bocor ke markup HTML
+        unset($attrData['multiple'], $attrData['where']);
+
+        $scalarAttrs = array_filter(
+            $attrData,
+            static fn ($v) => !is_array($v) && !is_object($v) && !is_bool($v)
+        );
+
+        $htmlAttributes = implode(
+            ' ',
+            array_map(
+                static fn ($k, $v) => $k . '="' . htmlspecialchars((string) $v, ENT_QUOTES, 'UTF-8') . '"',
+                array_keys($scalarAttrs),
+                $scalarAttrs,
+            ),
+        );
+
+        return [
+            'type'        => $this->jenis ?: 'input-text',
+            'key'         => $this->key,
+            'default'     => $this->value,
+            'class'       => $class,
+            'readonly'    => $readonly,
+            'disabled'    => $disabled,
+            'attributes'  => $htmlAttributes,
+            'option'      => $this->option,
+            'required_if' => $requiredIf,
+            'raw_attr'    => $originalAttrData,
+        ];
     }
 
     public function getValueAttribute()
     {
-        if ($this->attributes['jenis'] == 'select-simbol') {
-            return base_url(LOKASI_SIMBOL_LOKASI . $this->attributes['value']);
+        $jenis = $this->attributes['jenis'] ?? '';
+        $value = $this->attributes['value'] ?? null;
+
+        $isSimbol = $jenis === 'select-simbol';
+
+        if ($isSimbol) {
+            return default_file(LOKASI_SIMBOL_LOKASI . $value);
         }
 
-        return $this->attributes['value'];
+        if ($jenis == 'input-number' && is_numeric($value)) {
+            return $value + 0;
+        }
+
+        return $value;
     }
 
     public function scopeUrut($query)
     {
         return $query->orderBy(
-            Schema::hasColumn('setting_aplikasi', 'urut') ? 'urut' : 'key',
+            'urut',
             'asc'
         );
     }

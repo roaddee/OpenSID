@@ -11,7 +11,7 @@
  * Aplikasi dan source code ini dirilis berdasarkan lisensi GPL V3
  *
  * Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  *
  * Dengan ini diberikan izin, secara gratis, kepada siapa pun yang mendapatkan salinan
  * dari perangkat lunak ini dan file dokumentasi terkait ("Aplikasi Ini"), untuk diperlakukan
@@ -29,7 +29,7 @@
  * @package   OpenSID
  * @author    Tim Pengembang OpenDesa
  * @copyright Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * @copyright Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * @copyright Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  * @license   http://www.gnu.org/licenses/gpl.html GPL V3
  * @link      https://github.com/OpenSID/OpenSID
  *
@@ -44,6 +44,42 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
 
 defined('BASEPATH') || exit('No direct script access allowed');
 
+/**
+ * @property int $id
+ * @property int $config_id
+ * @property string $desk
+ * @property string $nama
+ * @property int $enabled
+ * @property string|null $lat
+ * @property string|null $lng
+ * @property int|null $ref_point
+ * @property string|null $foto
+ * @property int|null $id_cluster
+ * @property-read string|null $foto_kecil
+ * @property-read string|null $foto_lokasi
+ * @property-read string|null $foto_sedang
+ * @property-read string $status_label
+ * @property-read string|null $url_foto
+ * @property-read \App\Models\Point|null $point
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Lokasi active()
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Lokasi inactive()
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Lokasi newModelQuery()
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Lokasi newQuery()
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Lokasi query()
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Lokasi status(?int $status = null)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Lokasi whereConfigId($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Lokasi whereDesk($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Lokasi whereEnabled($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Lokasi whereFoto($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Lokasi whereId($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Lokasi whereIdCluster($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Lokasi whereLat($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Lokasi whereLng($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Lokasi whereNama($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Lokasi whereRefPoint($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Lokasi withoutConfigId($configId = '')
+ * @mixin \Eloquent
+ */
 class Lokasi extends BaseModel
 {
     use ConfigId;
@@ -84,6 +120,7 @@ class Lokasi extends BaseModel
         'foto_kecil',
         'foto_sedang',
         'foto_lokasi',
+        'url_foto',
     ];
 
     public static function activeLocationMap()
@@ -139,7 +176,7 @@ class Lokasi extends BaseModel
     {
         $foto = LOKASI_FOTO_LOKASI . 'kecil_' . $this->attributes['foto'];
 
-        if (file_exists(FCPATH . $foto)) {
+        if ($this->attributes['foto'] !== null && file_exists(FCPATH . $foto)) {
             return $foto;
         }
 
@@ -153,7 +190,7 @@ class Lokasi extends BaseModel
     {
         $foto = LOKASI_FOTO_LOKASI . 'sedang_' . $this->attributes['foto'];
 
-        if (file_exists(FCPATH . $foto)) {
+        if ($this->attributes['foto'] !== null && file_exists(FCPATH . $foto)) {
             return $foto;
         }
 
@@ -171,11 +208,22 @@ class Lokasi extends BaseModel
         }
 
         $foto = LOKASI_FOTO_LOKASI . $this->attributes['foto'];
-        if (file_exists(FCPATH . $foto)) {
+        if (! empty($this->attributes['foto']) && file_exists(FCPATH . $foto)) {
             return base_url($foto);
         }
 
-        return null;
+        return base_url('assets/images/404-image-not-found.jpg');
+    }
+
+    public function getUrlFotoAttribute(): ?string
+    {
+        $foto = $this->getFotoLokasiAttribute();
+
+        if ($foto) {
+            return $foto;
+        }
+
+        return base_url('assets/images/404-image-not-found.jpg');
     }
 
     /**

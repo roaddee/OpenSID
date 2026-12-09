@@ -11,7 +11,7 @@
  * Aplikasi dan source code ini dirilis berdasarkan lisensi GPL V3
  *
  * Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  *
  * Dengan ini diberikan izin, secara gratis, kepada siapa pun yang mendapatkan salinan
  * dari perangkat lunak ini dan file dokumentasi terkait ("Aplikasi Ini"), untuk diperlakukan
@@ -29,7 +29,7 @@
  * @package   OpenSID
  * @author    Tim Pengembang OpenDesa
  * @copyright Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * @copyright Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * @copyright Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  * @license   http://www.gnu.org/licenses/gpl.html GPL V3
  * @link      https://github.com/OpenSID/OpenSID
  *
@@ -59,19 +59,21 @@ class Pengurus extends Admin_Controller
     public $akses_modul         = 'pemerintah-desa';
     public $kategori_pengaturan = 'Pemerintah Desa';
     private $mapLevel           = [];
+    private $refJabatan;
 
     public function __construct()
     {
         parent::__construct();
         isCan('b');
+        $this->refJabatan = RefJabatan::getKadesSekdes();
     }
 
     // Hanya filter inputan
     protected static function jabatanValidate($request = [], $id = null)
     {
         return [
-            'nama'    => nama_terbatas($request['nama']),
-            'tupoksi' => $request['tupoksi'],
+            'nama'    => strip_tags((string) $request['nama']),
+            'tupoksi' => strip_tags((string) $request['tupoksi']),
         ];
     }
 
@@ -83,7 +85,7 @@ class Pengurus extends Admin_Controller
         $data['subtitle']           = 'Buku ' . ucwords((string) setting('sebutan_pemerintah_desa'));
         $data['selected_nav']       = 'pengurus';
         $data['jabatanSekdes']      = sekdes()->id;
-        $data['jabatanKadesSekdes'] = RefJabatan::getKadesSekdes();
+        $data['jabatanKadesSekdes'] = $this->refJabatan;
         $data['status']             = [Pamong::LOCK => 'Aktif', Pamong::UNLOCK => 'Tidak Aktif'];
         $data['default_status']     = request('status', Pamong::LOCK);
 
@@ -93,8 +95,9 @@ class Pengurus extends Admin_Controller
     public function datatables()
     {
         if ($this->input->is_ajax_request()) {
-            $status    = $this->input->get('status') ?? null;
-            $kehadiran = $this->input->get('kehadiran') ?? null;
+            $status     = $this->input->post_get('status') ?? null;
+            $kehadiran  = $this->input->post_get('kehadiran') ?? null;
+            $refJabatan = $this->refJabatan;
 
             $query = Pamong::urut()
                 ->when($status, static fn ($q) => $q->where('pamong_status', $status))
@@ -104,7 +107,7 @@ class Pengurus extends Admin_Controller
                 ->addColumn('drag-handle', static fn (): string => '<i class="fa fa-sort-alpha-desc"></i>')
                 ->addColumn('ceklist', static fn ($row): string => '<input type="checkbox" name="id_cb[]" value="' . $row->pamong_id . '"/>')
                 ->addIndexColumn()
-                ->addColumn('aksi', static function ($row): string {
+                ->addColumn('aksi', static function ($row) use ($refJabatan): string {
                     $aksi = View::make('admin.layouts.components.buttons.edit', [
                         'url' => "pengurus/form/{$row->pamong_id}",
                     ])->render();
@@ -134,7 +137,7 @@ class Pengurus extends Admin_Controller
 
                     }
 
-                    if (! in_array($row->jabatan_id, RefJabatan::getKadesSekdes())) {
+                    if (! in_array($row->jabatan_id, $refJabatan)) {
                         $statusUb = $row->pamong_ub == 1 ? 2 : 1;
 
                         $aksi .= View::make('admin.layouts.components.tombol_ttd', [
@@ -278,7 +281,7 @@ class Pengurus extends Admin_Controller
             RefJabatan::getKades()->id;
             RefJabatan::getSekdes()->id;
 
-            if (in_array($data['jabatan_id'], RefJabatan::getKadesSekdes())) {
+            if (in_array($data['jabatan_id'], $this->refJabatan)) {
                 $data['pamong_ub'] = 0;
             }
 
@@ -308,11 +311,11 @@ class Pengurus extends Admin_Controller
         if (! $id) {
             foreach ($this->request['id_cb'] as $id_cb) {
                 if ($this->boleh_hapus($id_cb)) {
-                    redirect_with('error', "ID : {$id_cb} tidak dapat dihapus, data sudah tersedia di kehadiran perangkatl, pengaduan kehadiran dan layanan Surat.");
+                    redirect_with('error', "ID : {$id_cb} tidak dapat dihapus, data sudah tersedia di kehadiran perangkat, pengaduan kehadiran dan layanan Surat.");
                 }
             }
         } elseif ($this->boleh_hapus($id)) {
-            redirect_with('error', "ID : {$id} tidak dapat dihapus, data sudah tersedia di kehadiran perangkatl, pengaduan kehadiran dan layanan Surat.");
+            redirect_with('error', "ID : {$id} tidak dapat dihapus, data sudah tersedia di kehadiran perangkat, pengaduan kehadiran dan layanan Surat.");
         }
 
         if (Pamong::destroy($id ?? $this->request['id_cb'])) {
@@ -345,8 +348,8 @@ class Pengurus extends Admin_Controller
         }
 
         if ($jenis == 'u.b') {
-            if (! in_array($pamong->jabatan_id, RefJabatan::getKadesSekdes())) {
-                $output = Pamong::whereNotIn('jabatan_id', RefJabatan::getKadesSekdes())->find($id)->update(['pamong_ub' => $val]);
+            if (! in_array($pamong->jabatan_id, $this->refJabatan)) {
+                $output = Pamong::whereNotIn('jabatan_id', $this->refJabatan)->find($id)->update(['pamong_ub' => $val]);
                 // model seperti di atas tidak bisa otomatis invalidated cache, jadi harus dihapus manual
                 (new Pamong())->flushQueryCache();
                 redirect_with('success', 'Penandatangan u.b berhasil disimpan');
@@ -379,7 +382,7 @@ class Pengurus extends Admin_Controller
         $jabatan_aktif = Pamong::whereJabatanId($pamong->jabatan_id)->wherePamongStatus(1)->exists();
 
         // Cek untuk kades atau sekdes apakah sudah ada yang aktif saat mengaktifkan
-        if ($val == 1 && $jabatan_aktif && in_array($pamong->jabatan_id, RefJabatan::getKadesSekdes())) {
+        if ($val == 1 && $jabatan_aktif && in_array($pamong->jabatan_id, $this->refJabatan)) {
             redirect_with('error', 'Pamong ' . $pamong->jabatan->nama . ' sudah tersedia, silakan non-aktifkan terlebih dahulu jika ingin menggantinya.');
         }
 
@@ -427,20 +430,20 @@ class Pengurus extends Admin_Controller
             'main'  => $query->take($paramDatatable['length'])->get(),
             'start' => $paramDatatable['start'],
             'aksi'  => $aksi,
+            'file'  => SebutanDesa('Daftar [Pemerintah Desa]'),
         ];
 
-        $data['pamong_ttd'] = Pamong::selectData()->where(['pamong_id' => $this->input->post('pamong')])->first()->toArray();
+        $pamong_ttd         = $this->input->post('pamong_ttd');
+        $data['pamong_ttd'] = ! empty($pamong_ttd)
+            ? Pamong::selectData()->where(['pamong_id' => $pamong_ttd])->first()?->toArray()
+            : null;
 
-        $data['pamong_ketahui'] = ! empty($ttd['pamong_ketahui']?->pamong_id)
-        ? Pamong::selectData()->where(['pamong_id' => $ttd['pamong_ketahui']->pamong_id])->first()?->toArray()
-        : null;
+        $pamong_ketahui         = $this->input->post('pamong_ketahui');
+        $data['pamong_ketahui'] = ! empty($pamong_ketahui)
+            ? Pamong::selectData()->where(['pamong_id' => $pamong_ketahui])->first()?->toArray()
+            : null;
 
-        if ($aksi == 'unduh') {
-            header('Content-type: application/octet-stream');
-            header('Content-Disposition: attachment; filename=wilayah_' . date('Y-m-d') . '.xls');
-            header('Pragma: no-cache');
-            header('Expires: 0');
-        }
+        $data['is_landscape'] = true;
 
         view('admin.pengurus.cetak', $data);
     }
@@ -486,6 +489,21 @@ class Pengurus extends Admin_Controller
         isCan('u');
         $post    = $this->input->post();
         $list_id = $post['list_id'];
+
+        // Validasi dan sanitasi input list_id
+        if (empty($list_id)) {
+            redirect_with('error', 'Data ID tidak boleh kosong');
+        }
+
+        // Konversi list_id ke array dan sanitasi setiap nilai menjadi integer
+        $list_id_array = array_map('intval', array_filter(array_map('trim', explode(',', $list_id))));
+
+        // Validasi bahwa list_id_array tidak kosong setelah sanitasi
+        if (empty($list_id_array)) {
+            redirect_with('error', 'Data ID tidak valid');
+        }
+
+        $data = [];
         if ($post['atasan']) {
             $data['atasan'] = ($post['atasan'] <= 0) ? null : $post['atasan'];
         }
@@ -496,7 +514,8 @@ class Pengurus extends Admin_Controller
             $data['bagan_warna'] = (warna($post['bagan_warna'] == '#000000')) ? null : warna($post['bagan_warna']);
         }
 
-        Pamong::whereRaw("pamong_id in ({$list_id})")->update($data);
+        // Gunakan whereIn() yang aman dari SQL Injection
+        Pamong::whereIn('pamong_id', $list_id_array)->update($data);
         // model seperti di atas tidak bisa otomatis invalidated cache, jadi harus dihapus manual
         (new Pamong())->flushQueryCache();
         redirect_with('success', 'Data Berhasil Simpan');
@@ -505,27 +524,36 @@ class Pengurus extends Admin_Controller
     // Jabatan
     public function jabatan()
     {
+        return view('admin.jabatan.index', [
+            'selected_nav' => 'pengurus',
+        ]);
+    }
+
+    public function jabatanDatatables()
+    {
         if ($this->input->is_ajax_request()) {
+            $refJabatan = $this->refJabatan;
+
             return datatables()->of(RefJabatan::query()->urut()->latest())
-                ->addColumn('ceklist', static function ($row) {
+                ->addColumn('ceklist', static function ($row) use ($refJabatan): ?string {
                     if (! can('h')) {
-                        return;
+                        return '';
                     }
-                    if (in_array($row->id, RefJabatan::getKadesSekdes())) {
-                        return;
+                    if (in_array($row->id, $refJabatan)) {
+                        return '';
                     }
 
                     return '<input type="checkbox" name="id_cb[]" value="' . $row->id . '"/>';
                 })
                 ->addIndexColumn()
-                ->addColumn('aksi', static function ($row): string {
+                ->addColumn('aksi', static function ($row) use ($refJabatan): string {
                     $aksi = '';
 
                     $aksi .= View::make('admin.layouts.components.buttons.edit', [
                         'url' => "pengurus/jabatanform/{$row->id}",
                     ])->render();
 
-                    if (! in_array($row->id, RefJabatan::getKadesSekdes())) {
+                    if (! in_array($row->id, $refJabatan)) {
                         $aksi .= View::make('admin.layouts.components.buttons.hapus', [
                             'url'           => ci_route('pengurus.jabatandelete', $row->id),
                             'confirmDelete' => true,
@@ -538,9 +566,7 @@ class Pengurus extends Admin_Controller
                 ->make();
         }
 
-        return view('admin.jabatan.index', [
-            'selected_nav' => 'pengurus',
-        ]);
+        return show_404();
     }
 
     public function jabatanform($id = '')
@@ -576,11 +602,13 @@ class Pengurus extends Admin_Controller
     {
         isCan('u');
 
-        $data = RefJabatan::find($id) ?? show_404();
+        $jabatan = RefJabatan::find($id) ?? show_404();
+        $input   = static::jabatanValidate($this->request, $jabatan->id);
 
-        if ($data->update(static::jabatanValidate($this->request, $data->id))) {
+        if ($jabatan->update($input)) {
             redirect_with('success', 'Berhasil Ubah Data', 'pengurus/jabatan');
         }
+
         redirect_with('error', 'Gagal Ubah Data', 'pengurus/jabatan');
     }
 
@@ -592,7 +620,7 @@ class Pengurus extends Admin_Controller
 
         foreach ($ids as $id) {
             $data = RefJabatan::find($id) ?? show_404();
-            if (in_array($data->id, RefJabatan::getKadesSekdes())) {
+            if (in_array($data->id, $this->refJabatan)) {
                 redirect_with('error', __('notification.deleted.error') . ', ' . $data->nama . ' Tidak Boleh Dihapus.', 'pengurus/jabatan');
             }
         }

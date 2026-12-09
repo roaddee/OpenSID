@@ -11,7 +11,7 @@
  * Aplikasi dan source code ini dirilis berdasarkan lisensi GPL V3
  *
  * Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  *
  * Dengan ini diberikan izin, secara gratis, kepada siapa pun yang mendapatkan salinan
  * dari perangkat lunak ini dan file dokumentasi terkait ("Aplikasi Ini"), untuk diperlakukan
@@ -29,13 +29,17 @@
  * @package   OpenSID
  * @author    Tim Pengembang OpenDesa
  * @copyright Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * @copyright Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * @copyright Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  * @license   http://www.gnu.org/licenses/gpl.html GPL V3
  * @link      https://github.com/OpenSID/OpenSID
  *
  */
 
+use App\Enums\DokumenEnum;
 use App\Enums\StatusDasarEnum;
+use App\Enums\StatusEnum;
+use App\Models\Dokumen as DokumenModel;
+use App\Models\DokumenHidup;
 use App\Models\Kelompok as KelompokModel;
 use App\Models\KelompokAnggota;
 use App\Models\KelompokMaster;
@@ -75,13 +79,19 @@ class Kelompok extends Admin_Controller
     public function index()
     {
         $data['list_master']          = KelompokMaster::tipe($this->tipe)->get(['id', 'kelompok']);
-        $data['default_status_dasar'] = $this->input->get('default_status_dasar') ?? 1;
-        $data['default_kelompok']     = $this->input->get('default_kelompok');
-        if ($this->input->is_ajax_request()) {
+        $data['default_status_dasar'] = request('default_status_dasar') ?? 1;
+        $data['default_kelompok']     = request('default_kelompok');
+
+        return view('admin.kelompok.index', $data);
+    }
+
+    public function datatables()
+    {
+        if (request()->ajax()) {
             $controller = $this->controller;
-            $status     = $this->input->get('status_dasar');
+            $status     = request('status_dasar');
             $tipe       = $this->tipe;
-            $filter     = $this->input->get('filter');
+            $filter     = request('filter');
             $query      = $this->sumberData($status, $tipe, $filter);
 
             return datatables()->of($query)
@@ -92,6 +102,14 @@ class Kelompok extends Admin_Controller
 
                     $aksi .= View::make('admin.layouts.components.buttons.rincian', [
                         'url' => route($row->tipe . '_anggota.detail', $row->id),
+                    ])->render();
+
+                    $aksi .= View::make('admin.layouts.components.buttons.btn', [
+                        'url'        => route("{$row->tipe}.dokumen.index", $row->id),
+                        'icon'       => 'fa fa-file',
+                        'judul'      => 'Dokumen',
+                        'type'       => 'bg-info',
+                        'buttonOnly' => true,
                     ])->render();
 
                     if (can('u')) {
@@ -112,7 +130,7 @@ class Kelompok extends Admin_Controller
                 ->make();
         }
 
-        return view('admin.kelompok.index', $data);
+        return show_404();
     }
 
     public function form($id = 0)
@@ -147,37 +165,84 @@ class Kelompok extends Admin_Controller
         redirect("{$this->controller}/form_anggota/{$id}");
     }
 
+    /**
+     * API Endpoint untuk Select2 AJAX dengan Infinite Scroll
+     * Digunakan untuk load data Ketua Kelompok/Lembaga secara bertahap
+     *
+     * Parameter:
+     * - q: search term (NIK/Nama)
+     * - page: nomor halaman (default 1)
+     * - tipe: tipe kelompok/lembaga
+     * - kelompok: ID kelompok untuk exclude anggota yang sudah ada
+     */
     public function apipendudukkelompok()
     {
-        if ($this->input->is_ajax_request()) {
-            $cari     = $this->input->get('q');
-            $tipe     = $this->input->get('tipe');
-            $kelompok = $this->input->get('kelompok');
-            $anggota  = KelompokAnggota::tipe($tipe)->where('id_kelompok', '=', $kelompok)->pluck('id_penduduk');
-            $penduduk = Penduduk::select(['id', 'nik', 'nama', 'id_cluster'])
-                ->where('status_dasar', StatusDasarEnum::HIDUP)
-                ->whereNotIn('id', $anggota)
-                ->when($cari, static function ($query) use ($cari): void {
-                    $query->where(static function ($q) use ($cari): void {
-                        $q->where('nik', 'like', "%{$cari}%")
-                            ->orWhere('nama', 'like', "%{$cari}%");
-                    });
-                })
-                ->paginate(10);
+        try {
+            // Validasi request AJAX
+            if (!$this->input->is_ajax_request()) {
+                return show_404();
+            }
+
+            // Get parameters
+            $search   = trim((string) $this->input->get('q', ''));
+            $page     = (int) $this->input->get('page', 1);
+            $tipe     = trim((string) $this->input->get('tipe', ''));
+            $kelompok = (int) $this->input->get('kelompok', 0);
+
+            // Validasi parameter
+            if ($page < 1) {
+                $page = 1;
+            }
+
+            // Build query untuk penduduk hidup
+            $query = Penduduk::with('Wilayah')->select(['id', 'nik', 'nama', 'id_cluster'])
+                ->where('status_dasar', StatusDasarEnum::HIDUP);
+
+            // Filter berdasarkan search term (NIK atau Nama)
+            if ($search) {
+                $query->where(static function ($q) use ($search): void {
+                    $q->where('nik', 'like', "%{$search}%")
+                        ->orWhere('nama', 'like', "%{$search}%");
+                });
+            }
+
+            // Exclude anggota yang sudah terdaftar dalam kelompok/lembaga
+            if ($kelompok > 0 && $tipe) {
+                $anggota = KelompokAnggota::tipe($tipe)
+                    ->where('id_kelompok', '=', $kelompok)
+                    ->pluck('id_penduduk')
+                    ->filter()
+                    ->values()
+                    ->toArray();
+
+                if (!empty($anggota)) {
+                    $query->whereNotIn('id', $anggota);
+                }
+            }
+
+            // Paginate dengan 10 item per halaman
+            $penduduk = $query->orderBy('nama', 'ASC')->paginate(10, ['*'], 'page', $page);
 
             return json([
                 'results' => collect($penduduk->items())
                     ->map(static fn ($item): array => [
-                        'id'   => $item->id,
-                        'text' => 'NIK : ' . $item->nik . ' - ' . $item->nama . ' RT-' . $item->wilayah->rt . ', RW-' . $item->wilayah->rw . ', ' . strtoupper(setting('sebutan_dusun') . ' ' . $item->wilayah->dusun),
-                    ]),
+                        'id'   => (string) $item->id,
+                        'text' => 'NIK : ' . $item->nik . ' - ' . $item->nama . ' RT-' . ($item->wilayah->rt ?? '0') . ', RW-' . ($item->wilayah->rw ?? '0') . ', ' . strtoupper(setting('sebutan_dusun') . ' ' . ($item->wilayah->dusun ?? '')),
+                    ])->toArray(),
                 'pagination' => [
                     'more' => $penduduk->currentPage() < $penduduk->lastPage(),
                 ],
+                'total' => $penduduk->total(),
             ]);
+        } catch (\Exception $e) {
+            log_message('error', 'apipendudukkelompok error: ' . $e->getMessage());
+            return json([
+                'error'   => true,
+                'message' => 'Gagal memuat data. Silakan coba lagi.',
+                'results' => [],
+                'pagination' => ['more' => false],
+            ], 500);
         }
-
-        return show_404();
     }
 
     // $aksi = cetak/unduh
@@ -192,8 +257,8 @@ class Kelompok extends Admin_Controller
 
     public function daftar($aksi = 'cetak'): void
     {
-        $status                 = $this->input->get('status_dasar');
-        $filter                 = $this->input->get('filter');
+        $status                 = $this->input->post_get('status_dasar');
+        $filter                 = $this->input->post_get('filter');
         $post                   = $this->input->post();
         $data['aksi']           = $aksi;
         $data['tipe']           = ucwords((string) $this->tipe);
@@ -301,7 +366,7 @@ class Kelompok extends Admin_Controller
         $this->session->unset_userdata('program_bantuan');
         $this->session->sex = ($sex == 0) ? null : $sex;
 
-        if ($tipe === $tipe > 50) {
+        if ((int) $tipe > 50) {
             $program_id                     = preg_replace('/^50/', '', $tipe);
             $this->session->program_bantuan = $program_id;
 
@@ -329,6 +394,217 @@ class Kelompok extends Admin_Controller
         }
 
         redirect($this->controller);
+    }
+
+    // ==================== DOKUMEN ====================
+
+    public function indexDokumen($id_kelompok): void
+    {
+        $data['status']      = [StatusEnum::YA => 'Aktif', StatusEnum::TIDAK => 'Tidak Aktif'];
+        $data['kat_nama']    = 'Dokumen ' . DokumenEnum::valueOf(DokumenEnum::KELOMPOK);
+        $data['id_kelompok'] = $id_kelompok;
+        $data['tipe']        = $this->tipe; // tambahkan ini
+        $data['module_name'] = ucfirst($this->tipe); // tambahkan ini
+
+        view('admin.kelompok.dokumen.index', $data);
+    }
+
+    public function datatablesDokumen()
+    {
+        if ($this->input->is_ajax_request()) {
+            $status      = $this->input->post_get('status') ?? null;
+            $id_kelompok = $this->input->post_get('id_kelompok');
+            $tipe        = $this->tipe;
+            $canDelete   = can('h');
+
+            $query = DokumenHidup::where('id_kelompok', $id_kelompok)
+                ->where('kategori', DokumenEnum::KELOMPOK)
+                ->when($status != null, static fn ($q) => $q->whereEnabled($status));
+
+            return datatables()->of($query)
+                ->addColumn('ceklist', static function ($row) use ($canDelete) {
+                    if ($canDelete) {
+                        return '<input type="checkbox" name="id_cb[]" value="' . $row->id . '"/>';
+                    }
+                })
+                ->addIndexColumn()
+                ->addColumn('aksi', static function ($row) use ($tipe): string {
+                    $aksi = '';
+
+                    if (can('u')) {
+                        $aksi .= View::make('admin.layouts.components.buttons.edit', [
+                            'url' => "{$tipe}/dokumen-form/{$row->id}",
+                        ])->render();
+                    }
+
+                    $aksi .= View::make('admin.layouts.components.tombol_aktifkan', [
+                        'url'    => route("{$tipe}.dokumen.lock", $row->id),
+                        'active' => $row->isActive(),
+                    ])->render();
+
+                    if ($row->tipe == 1) {
+                        $aksi .= View::make('admin.layouts.components.buttons.unduh', [
+                            'url'        => route("{$tipe}.dokumen.unduh_berkas", $row->id),
+                            'buttonOnly' => true,
+                        ])->render();
+                    }
+
+                    if (can('h')) {
+                        $aksi .= View::make('admin.layouts.components.buttons.hapus', [
+                            'url'           => route("{$tipe}.dokumen.delete", $row->id),
+                            'confirmDelete' => true,
+                        ])->render();
+                    }
+
+                    return $aksi;
+                })
+                ->addColumn('aktif', static fn ($row): string => $row->isActive() ? 'Ya' : 'Tidak')
+                ->addColumn('dimuat', static fn ($row): string => tgl_indo2($row->tgl_upload))
+                ->editColumn('status', static function ($row) {
+                    $statusLabel = $row->enabled ? 'Aktif' : 'Tidak Aktif';
+                    $badgeClass  = $row->enabled ? 'label-success' : 'label-danger';
+
+                    return '<span class="label ' . $badgeClass . '">' . $statusLabel . '</span>';
+                })
+                ->editColumn('keterangan', static fn ($row) => empty($row->keterangan) ? '-' : $row->keterangan)
+                ->rawColumns(['ceklist', 'aksi', 'status'])
+                ->make();
+        }
+
+        return show_404();
+    }
+
+    public function formDokumen($id = '')
+    {
+        isCan('u');
+        $tipe        = $this->tipe;
+        $id_kelompok = $this->input->get('id_kelompok');
+
+        if ($id) {
+            $dokumen             = DokumenHidup::where('id', $id)->first();
+            $data['dokumen']     = $dokumen;
+            $data['form_action'] = route("{$tipe}.dokumen.update", $id);
+            $data['id_kelompok'] = $dokumen->id_kelompok;
+        } else {
+            $data['dokumen']     = null;
+            $data['form_action'] = route("{$tipe}.dokumen.insert") . '?id_kelompok=' . $id_kelompok;
+            $data['id_kelompok'] = $id_kelompok;
+        }
+
+        $data['kat_nama'] = 'Dokumen ' . DokumenEnum::valueOf(DokumenEnum::KELOMPOK);
+        $data['tipe']     = $tipe;
+        $data['readonly'] = false;
+
+        return view('admin.kelompok.dokumen.form', $data);
+    }
+
+    public function insertDokumen(): void
+    {
+        isCan('u');
+
+        $id_kelompok = $this->input->get('id_kelompok') ?? $this->input->post('id_kelompok');
+        $post        = $this->input->post();
+
+        $post['kategori']    = DokumenEnum::KELOMPOK;
+        $post['id_kelompok'] = $id_kelompok;
+
+        $data                = DokumenModel::validasi($post);
+        $data['id_kelompok'] = $id_kelompok;
+        $data['kategori']    = DokumenEnum::KELOMPOK;
+        $data['config_id']   = identitas('id');   // <-- wajib ada
+        $data['tahun']       = $post['tahun'] ?? date('Y');
+        $data['published_at'] ??= date('Y-m-d');
+
+        if ($this->request['satuan']) {
+            $config['upload_path']   = LOKASI_DOKUMEN;
+            $config['allowed_types'] = 'jpg|jpeg|png|pdf';
+            $config['file_name']     = namafile($this->input->post('nama', true));
+
+            $data['satuan'] = $this->upload('satuan', $config);
+        }
+
+        try {
+            DokumenModel::create($data);
+            redirect_with('success', 'Dokumen berhasil disimpan', site_url("{$this->tipe}/dokumen/{$id_kelompok}"));
+        } catch (Exception $e) {
+            log_message('error', 'insertDokumen error: ' . $e->getMessage());
+            redirect_with('error', 'Dokumen gagal disimpan: ' . $e->getMessage());
+        }
+    }
+
+    public function updateDokumen($id): void
+    {
+        isCan('u');
+
+        $dokumen = DokumenModel::find($id) ?? show_404();
+        $post    = $this->input->post();
+
+        $post['kategori']    = DokumenEnum::KELOMPOK;
+        $post['id_kelompok'] = $dokumen->id_kelompok;
+
+        $data                = DokumenModel::validasi($post);
+        $data['id_kelompok'] = $dokumen->id_kelompok;
+        $data['kategori']    = DokumenEnum::KELOMPOK;
+        $data['tahun']       = $post['tahun'] ?? date('Y');
+        $data['published_at'] ??= date('Y-m-d');
+
+        if ($this->request['satuan']) {
+            $config['upload_path']   = LOKASI_DOKUMEN;
+            $config['allowed_types'] = 'jpg|jpeg|png|pdf';
+            $config['file_name']     = namafile($this->input->post('nama', true));
+
+            $data['satuan'] = $this->upload('satuan', $config);
+        }
+
+        if ($dokumen->update($data)) {
+            redirect_with('success', 'Berhasil Ubah Data Dokumen', site_url("{$this->tipe}/dokumen/{$dokumen->id_kelompok}"));
+        }
+
+        redirect_with('error', 'Gagal Ubah Data Dokumen');
+    }
+
+    public function lockDokumen($id): void
+    {
+        isCan('u');
+
+        $dokumen = DokumenModel::find($id);
+
+        if (DokumenModel::gantiStatus($id, 'enabled')) {
+            redirect_with('success', 'Berhasil ubah status dokumen', site_url("{$this->tipe}/dokumen/{$dokumen->id_kelompok}"));
+        }
+
+        redirect_with('error', 'Gagal ubah status dokumen', site_url("{$this->tipe}/dokumen/{$dokumen->id_kelompok}"));
+    }
+
+    public function deleteDokumen($id = 0): void
+    {
+        isCan('h');
+
+        // ambil id_kelompok sebelum dihapus
+        $id_kelompok = null;
+
+        if ($id) {
+            $dokumen     = DokumenModel::find($id);
+            $id_kelompok = $dokumen?->id_kelompok;
+        } elseif (! empty($this->request['id_cb'])) {
+            $dokumen     = DokumenModel::find($this->request['id_cb'][0]);
+            $id_kelompok = $dokumen?->id_kelompok;
+        }
+
+        DokumenModel::destroy($this->request['id_cb'] ?? $id);
+
+        redirect_with('success', 'Dokumen berhasil dihapus', site_url("{$this->tipe}/dokumen/{$id_kelompok}"));
+    }
+
+    public function unduh_berkas($id_dokumen, $id_pend = null, $tampil = false, $popup = 0): void
+    {
+        $data = DokumenHidup::getDokumen($id_dokumen);
+        ambilBerkas($data['satuan'], $this->controller, null, LOKASI_DOKUMEN, $tampil, $popup);
+    }
+
+    public function tampilkan_berkas($id_dokumen, $id_pend = null, $popup = 0): void
+    {
+        $this->unduh_berkas($id_dokumen, $id_pend, true, $popup);
     }
 
     protected function validate($request = [], $id = null)
@@ -377,23 +653,23 @@ class Kelompok extends Admin_Controller
     {
         return KelompokModel::with(['kelompokMaster', 'ketua'])
             ->withCount(['kelompokAnggota as jml_anggota' => static function ($query) use ($tipe) {
-                $query->where('tipe', $tipe);
+                $query->where('tipe', $tipe)->whereNull('tgl_sk_pemberhentian');
             }])
             ->tipe($tipe)
             ->when($this->session->sex, static fn ($q) => $q->jenisKelaminKetua() )
             ->penerimaBantuan()
-            ->whereHas('kelompokMaster', static function ($query) use ($filter): void {
-                if ($filter) {
-                    $query->where('id_master', $filter);
-                }
+            ->when($filter, static function ($query) use ($filter): void {
+                $query->where('id_master', $filter);
             })->when($status > 0, static function ($query) use ($status) {
-                    $query->whereHas('ketua', static function ($query) use ($status): void {
-                        if ($status == 1) {
-                            $query->where('status_dasar', 1);
-                        } elseif ($status == 2) {
-                            $query->where('status_dasar', null);
-                        }
-                    });
+                $query->whereHas('ketua', static function ($query) use ($status): void {
+                    if ($status == 1) {
+                        $query->where('status_dasar', 1);
+                    } elseif ($status == 2) {
+                        $query->where('status_dasar', null);
+                    }
                 });
+            });
     }
+
+
 }

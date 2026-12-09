@@ -11,7 +11,7 @@
  * Aplikasi dan source code ini dirilis berdasarkan lisensi GPL V3
  *
  * Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  *
  * Dengan ini diberikan izin, secara gratis, kepada siapa pun yang mendapatkan salinan
  * dari perangkat lunak ini dan file dokumentasi terkait ("Aplikasi Ini"), untuk diperlakukan
@@ -29,7 +29,7 @@
  * @package   OpenSID
  * @author    Tim Pengembang OpenDesa
  * @copyright Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * @copyright Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * @copyright Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  * @license   http://www.gnu.org/licenses/gpl.html GPL V3
  * @link      https://github.com/OpenSID/OpenSID
  *
@@ -41,6 +41,27 @@ use App\Traits\ConfigId;
 
 defined('BASEPATH') || exit('No direct script access allowed');
 
+/**
+ * @property int $id_grup
+ * @property int $config_id
+ * @property string $nama_grup
+ * @property string|null $keterangan
+ * @property \Illuminate\Support\Carbon|null $created_at
+ * @property \Illuminate\Support\Carbon|null $updated_at
+ * @property-read \Illuminate\Database\Eloquent\Collection<int, \App\Models\AnggotaGrup> $anggota
+ * @property-read int|null $anggota_count
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|GrupKontak newModelQuery()
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|GrupKontak newQuery()
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|GrupKontak query()
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|GrupKontak whereConfigId($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|GrupKontak whereCreatedAt($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|GrupKontak whereIdGrup($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|GrupKontak whereKeterangan($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|GrupKontak whereNamaGrup($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|GrupKontak whereUpdatedAt($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|GrupKontak withoutConfigId($configId = '')
+ * @mixin \Eloquent
+ */
 class GrupKontak extends BaseModel
 {
     use ConfigId;
@@ -72,7 +93,7 @@ class GrupKontak extends BaseModel
     /**
      * Define a one-to-many relationship.
      *
-     * @return \Illuminate\Database\Eloquent\Relations\hasMany
+     * @return \Illuminate\Database\Eloquent\Relations\HasMany
      */
     public function anggota()
     {

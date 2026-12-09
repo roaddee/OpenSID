@@ -11,7 +11,7 @@
  * Aplikasi dan source code ini dirilis berdasarkan lisensi GPL V3
  *
  * Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  *
  * Dengan ini diberikan izin, secara gratis, kepada siapa pun yang mendapatkan salinan
  * dari perangkat lunak ini dan file dokumentasi terkait ("Aplikasi Ini"), untuk diperlakukan
@@ -29,7 +29,7 @@
  * @package   OpenSID
  * @author    Tim Pengembang OpenDesa
  * @copyright Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * @copyright Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * @copyright Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  * @license   http://www.gnu.org/licenses/gpl.html GPL V3
  * @link      https://github.com/OpenSID/OpenSID
  *
@@ -69,7 +69,6 @@ use App\Models\Wilayah;
 use Carbon\Carbon;
 use GuzzleHttp\Client;
 use GuzzleHttp\Exception\ClientException;
-use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use Modules\Analisis\Enums\AnalisisRefStateEnum;
 use Modules\Analisis\Enums\AnalisisRefSubjekEnum;
@@ -78,171 +77,13 @@ use Modules\Kehadiran\Models\JamKerja;
 use Modules\Kehadiran\Models\Kehadiran;
 use voku\helper\AntiXSS;
 
-/**
- * VERSI
- *
- * Versi OpenSID
- */
-define('VERSION', '2607.0.1');
-
-/**
- * VERSI_DATABASE
- * Ubah setiap kali mengubah struktur database atau melakukan proses rilis (tgl 01)
- * Simpan nilai ini di tabel migrasi untuk menandakan sudah migrasi ke versi ini
- * Versi database = [yyyymmdd][nomor urut dua digit]
- * [nomor urut dua digit] : 01 => rilis umum, 51 => rilis bugfix, 71 => rilis premium,
- *
- * Varsi database jika premium = 2025061501, jika umum = 2024101651 (6 bulan setelah rilis premium, namun rilis beta)
- */
-// Satima: dinaikkan ke migrasi Satima terakhir (akhiran 81) agar migrasi Satima dijalankan
-// di situs yang sudah terpasang. Versi resmi 2607: '2026070151'.
-define('VERSI_DATABASE', '2026102981');
-
-// Kode laporan statistik
-define('JUMLAH', 666);
-define('BELUM_MENGISI', 777);
-define('TOTAL', 888);
-
-// Kode laporan mandiri di tabel komentar
-define('LAPORAN_MANDIRI', 'pesan-mandiri');
-
-// Kode artikel terkait agenda
-define('AGENDA', 'agenda');
-
-define('MAX_PINDAH', 7);
-define('MAX_ANGGOTA', 7);
-define('SASARAN', serialize([
-    '1' => 'Penduduk',
-    '2' => 'Keluarga / KK',
-    '3' => 'Rumah Tangga',
-    '4' => 'Kelompok/Organisasi Kemasyarakatan',
-]));
-define('ASALDANA', serialize([
-    'Pusat'             => 'Pusat',
-    'Provinsi'          => 'Provinsi',
-    'Kab/Kota'          => 'Kab/Kota',
-    'Dana Desa'         => 'Dana Desa',
-    'Lain-lain (Hibah)' => 'Lain-lain (Hibah)',
-]));
-
-define('TEMPAT_DILAHIRKAN', serialize([
-    'RS/RB'     => '1',
-    'Puskesmas' => '2',
-    'Polindes'  => '3',
-    'Rumah'     => '4',
-    'Lainnya'   => '5',
-]));
-define('JENIS_KELAHIRAN', serialize([
-    'Tunggal'  => '1',
-    'Kembar 2' => '2',
-    'Kembar 3' => '3',
-    'Kembar 4' => '4',
-]));
-define('PENOLONG_KELAHIRAN', serialize([
-    'Dokter'        => '1',
-    'Bidan Perawat' => '2',
-    'Dukun'         => '3',
-    'Lainnya'       => '4',
-]));
-define('JENIS_MUTASI', serialize([
-    'Hapus barang masih baik' => '1',
-    'Hapus barang rusak'      => '4',
-    'Status rusak'            => '2',
-    'Status diperbaiki'       => '3',
-]));
-define('JENIS_PENGHAPUSAN', serialize([
-    'Rusak'     => '1',
-    'Dijual'    => '2',
-    'Disumbang' => '3',
-]));
-define('ASAL_INVENTARIS', serialize([
-    'Dibeli Sendiri'     => '1',
-    'Bantuan Pemerintah' => '2',
-    'Bantuan Provinsi'   => '3',
-    'Bantuan Kabupaten'  => '4',
-    'Sumbangan'          => '5',
-]));
-define('KATEGORI_MAILBOX', serialize([
-    'Kotak Masuk'  => '1',
-    'Kotak Keluar' => '2',
-]));
-
-define('NILAI_PENDAPAT', serialize([
-    1 => 'Sangat Puas',
-    2 => 'Puas',
-    3 => 'Cukup',
-    4 => 'Buruk',
-]));
-
-define('PENGGUNAAN_BARANG', serialize([
-    '01' => 'Pemerintah Desa',
-    '02' => 'Badan Permusyawaratan Desa',
-    '03' => 'PKK',
-    '04' => 'LKMD',
-    '05' => 'Karang Taruna',
-    '06' => 'RW',
-    '07' => 'Puskesdes',
-]));
-
-/**
- * Ambil Versi
- *
- * Mengembalikan nomor versi aplikasi
- */
-function AmbilVersi(): string
-{
-    return VERSION . (PREMIUM ? '-premium' : '');
-}
-
-/**
- * Ambil Current Version
- *
- * Mengembalikan nomor current_version
- */
-function currentVersion(): string
-{
-    return substr_replace(substr(VERSION, 0, 4), '.', 2, 0);
-}
-
-/**
- * favico_desa
- *
- * Mengembalikan path lengkap untuk file favico desa
- *
- * @param mixed $favico
- */
-function favico_desa($favico = 'favicon.ico'): string
-{
-    return base_url($favico) . '?v' . md5_file($favico);
-}
-
-/**
- * gambar_desa / KantorDesa
- *
- * Mengembalikan path lengkap untuk file logo desa / kantor desa
- *
- * @param mixed $nama_file
- * @param mixed $type
- * @param mixed $file
- */
-function gambar_desa(?string $nama_file = null, $type = false, $file = false): string
-{
-    if (is_file(FCPATH . LOKASI_LOGO_DESA . $nama_file)) {
-        return ($file ? FCPATH : base_url()) . LOKASI_LOGO_DESA . $nama_file;
-    }
-
-    // type FALSE = logo, TRUE = kantor
-    $default = ($type) ? 'opensid_kantor.jpg' : 'opensid_logo.png';
-
-    return ($file ? FCPATH : base_url()) . "assets/files/logo/{$default}";
-}
 
 function session_error($pesan = ''): void
 {
     // $_SESSION['error_msg'] = $pesan;
     // $_SESSION['success']   = -1;
 
-    get_instance()->session->set_userdata([
+    get_instance()->session->set_flashdata([
         'error_msg' => $pesan,
         'success'   => -1,
     ]);
@@ -255,89 +96,105 @@ function session_error_clear(): void
 
 function session_success(): void
 {
-    get_instance()->session->set_userdata([
+    get_instance()->session->set_flashdata([
         'error_msg' => '',
         'success'   => 1,
     ]);
 }
 
-// Untuk mengirim data ke OpenSID tracker
-function httpPost($url, $params): ?string
+/**
+ * Tandai pantau server sebagai down dengan exponential backoff
+ *
+ * Implementasi circuit breaker sederhana:
+ * - Attempt 1-3: wait 1 minute
+ * - Attempt 4-6: wait 5 minutes
+ * - Attempt 7+: wait 30 minutes
+ *
+ * @param int $attempt_count Jumlah percobaan gagal (default: 1)
+ */
+function mark_pantau_down(int $attempt_count = 1): void
 {
-    try {
-        $response = (new Client())->post($url, [
-            'headers' => [
-                'X-Requested-With' => 'XMLHttpRequest',
-                'Authorization'    => 'Bearer ' . config_item('token_pantau'),
-            ],
-            'form_params'     => $params,
-            'timeout'         => 5,
-            'connect_timeout' => 4,
-        ]);
-    } catch (ClientException $cx) {
-        log_message('error', $cx);
+    $cache_key     = 'pantau_server_down';
+    $cache_attempt = 'pantau_server_attempts';
 
-        return null;
-    } catch (Exception $e) {
-        log_message('error', $e);
-
-        return null;
+    // Hitung backoff time based on attempt count
+    if ($attempt_count <= 3) {
+        $backoff_minutes = 1;
+    } elseif ($attempt_count <= 6) {
+        $backoff_minutes = 5;
+    } else {
+        $backoff_minutes = 30;
     }
 
-    return $response->getBody()->getContents();
+    cache()->put($cache_key, true, $backoff_minutes * 60);
+    // Counter attempts disimpan 24 jam agar escalation (1→5→30 menit)
+    // tidak ter-reset saat flag down expired.
+    cache()->put($cache_attempt, $attempt_count, 24 * 60 * 60);
+
+    logger()->warning("Pantau server marked as down. Attempt: {$attempt_count}, Backoff: {$backoff_minutes} minutes");
 }
 
 /**
- * Ambil data desa dari pantau.opensid.my.id berdasarkan config_item('kode_desa')
+ * Ambil data desa dari pantau.opensid.my.id berdasarkan config_item('kode_desa').
+ *
+ * Timeout dibuat pendek (2 detik + 1 detik connect) dan retry dibatasi
+ * (2 attempts, jeda 200ms) agar user tidak menunggu lama saat pantau down.
+ * Circuit breaker akan aktif setelah seluruh retry gagal.
  *
  * @return object|null
  */
 function get_data_desa(string $kode_desa)
 {
-    try {
-        $response = (new Client())->get(config_item('server_pantau') . '/index.php/api/wilayah/kodedesa?kode=' . $kode_desa, [
-            'headers' => [
-                'X-Requested-With' => 'XMLHttpRequest',
-                'Authorization'    => 'Bearer ' . config_item('token_pantau'),
-            ],
-            'timeout'         => 5,
-            'connect_timeout' => 4,
-            // 'verify'          => false,
-        ]);
-    } catch (ClientException $cx) {
-        log_message('error', $cx);
-
-        return null;
-    } catch (Exception $e) {
-        log_message('error', $e);
+    // Check if pantau is down (circuit breaker)
+    if (pantau_is_down()) {
+        log_message('info', 'Skipping get_data_desa() - pantau server marked as down');
 
         return null;
     }
 
-    return json_decode($response->getBody()->getContents(), null);
-}
+    $max_retries = 2;
+    $attempt     = 0;
+    $url         = config_item('server_pantau') . '/index.php/api/wilayah/kodedesa?kode=' . $kode_desa;
 
-/**
- * Cek ada koneksi internet.
- *
- * @param string $sCheckHost Default: www.google.com
- */
-function cek_koneksi_internet(string $sCheckHost = 'www.google.com'): bool
-{
-    if (! setting('notifikasi_koneksi')) {
-        return true;
+    while ($attempt < $max_retries) {
+        try {
+            $response = (new Client())->get($url, [
+                'headers' => [
+                    'X-Requested-With' => 'XMLHttpRequest',
+                    'Authorization'    => 'Bearer ' . config_item('token_pantau'),
+                ],
+                'timeout'         => 2,
+                'connect_timeout' => 1,
+            ]);
+
+            // Success! Reset pantau status
+            reset_pantau_status();
+
+            return json_decode($response->getBody()->getContents(), null);
+        } catch (ClientException $cx) {
+            log_message('error', 'get_data_desa ClientException (attempt ' . ($attempt + 1) . '): ' . $cx->getMessage());
+            $attempt++;
+
+            if ($attempt < $max_retries) {
+                usleep(200000);
+            }
+        } catch (Exception $e) {
+            log_message('error', 'get_data_desa Exception (attempt ' . ($attempt + 1) . '): ' . $e->getMessage());
+            $attempt++;
+
+            if ($attempt < $max_retries) {
+                usleep(200000);
+            }
+        }
     }
 
-    $connected = @fsockopen($sCheckHost, 80, $errno, $errstr, 5);
+    // Semua retry gagal, tandai pantau sebagai down
+    $current_attempts = get_pantau_attempt_count() + 1;
+    mark_pantau_down($current_attempts);
 
-    if ($connected) {
-        fclose($connected);
+    log_message('error', 'get_data_desa failed after ' . $max_retries . ' attempts');
 
-        return true;
-    }
-    log_message('error', 'Gagal menghubungi ' . $sCheckHost . ' dengan status error ' . $errno . ' - ' . $errstr);
-
-    return false;
+    return null;
 }
 
 function cek_bisa_akses_site($url): bool
@@ -392,29 +249,6 @@ function fatalErrorShutdownHandler(): void
     }
 }
 
-function get_dynamic_title_page_from_path(): string
-{
-    $parse = str_replace([
-        '/first',
-    ], '', $_SERVER['PATH_INFO']);
-    $explo = explode('/', $parse);
-
-    $title   = '';
-    $counter = count($explo);
-
-    for ($i = 0; $i < $counter; $i++) {
-        $t = trim($explo[$i]);
-        if ($t !== '' && $t !== '1' && $t !== '0') {
-            $title .= ((is_numeric($t)) ? ' ' : ' - ') . $t;
-        }
-    }
-
-    return ucwords(str_replace([
-        '  ',
-        '_',
-    ], ' ', $title));
-}
-
 function show_zero_as($val, $str)
 {
     return empty($val) ? $str : $val;
@@ -450,52 +284,19 @@ function isMobile()
     return preg_match("/\\b(?:a(?:ndroid|vantgo)|b(?:lackberry|olt|o?ost)|cricket|do‌\u{200b}como|hiptop|i(?:emob‌\u{200b}ile|p[ao]d)|kitkat|m‌\u{200b}(?:ini|obi)|palm|(?:‌\u{200b}i|smart|windows )phone|symbian|up\\.(?:browser|link)|tablet(?: browser| pc)|(?:hp-|rim |sony )tablet|w(?:ebos|indows ce|os))/i", $_SERVER['HTTP_USER_AGENT']);
 }
 
-/*
-Deteksi file berisi script PHP:
--- extension .php
--- berisi string '<?php', '<script', function, __halt_compiler,<html
-Perhatian: string '<?', '<%' tidak bisa digunakan sebagai indikator,
-karena file image dan PDF juga mengandung string ini.
-*/
-function isPHP($file, $filename): bool
-{
-    $ext = get_extension($filename);
-    if ($ext === '.php') {
-        return true;
-    }
-
-    $handle = fopen($file, 'rb');
-    $buffer = stream_get_contents($handle);
-    if (preg_match('/<\?php|<script|__halt_compiler|<html/i', $buffer)) {
-        fclose($handle);
-
-        return true;
-    }
-    fclose($handle);
-
-    return false;
-}
-
-function get_extension($filename): string
-{
-    $ext = explode('.', strtolower($filename));
-
-    return '.' . end($ext);
-}
-
 if (! function_exists('max_upload')) {
     /**
-     * Mendapatkan ukuran maksimum unggahan yang diizinkan oleh konfigurasi server.
+     * Mendapatkan ukuran maksimum unggahan yang diizinkan oleh konfigurasi server
      *
      * Fungsi ini menghitung ukuran maksimum unggahan dengan mempertimbangkan
      * direktif konfigurasi PHP berikut:
-     * - `upload_max_filesize`: Ukuran maksimum file yang diunggah.
-     * - `post_max_size`: Ukuran maksimum data POST yang akan diterima oleh PHP.
-     * - `memory_limit`: Jumlah maksimum memori yang diizinkan untuk dialokasikan oleh skrip.
+     * - `upload_max_filesize`: Ukuran maksimum file yang diunggah
+     * - `post_max_size`: Ukuran maksimum data POST yang akan diterima oleh PHP
+     * - `memory_limit`: Jumlah maksimum memori yang diizinkan untuk dialokasikan oleh skrip
      *
-     * @param bool $byteFormat Jika true, mengembalikan hasil dalam format byte yang dapat dibaca manusia.
+     * @param bool $byteFormat Jika true, mengembalikan hasil dalam format byte yang dapat dibaca manusia
      *
-     * @return int|string Nilai minimum di antara `upload_max_filesize`, `post_max_size`, dan `memory_limit` dalam byte atau format yang dapat dibaca manusia.
+     * @return int|string Nilai minimum di antara `upload_max_filesize`, `post_max_size`, dan `memory_limit` dalam byte atau format yang dapat dibaca manusia
      */
     function max_upload(bool $byteFormat = false)
     {
@@ -533,20 +334,6 @@ function getKodeDesaFromTrackSID()
     }
 
     return null;
-}
-
-function get_external_ip()
-{
-    // Batasi waktu mencoba
-    $options = stream_context_create([
-        'http' => [
-            'timeout' => 2, //2 seconds
-        ],
-    ]);
-    $externalContent = file_get_contents('http://checkip.dyndns.com/', false, $options);
-    preg_match('/\b(?:\d{1,3}\.){3}\d{1,3}\b/', $externalContent, $m);
-
-    return $m[0];
 }
 
 // Salin folder rekursif
@@ -587,131 +374,6 @@ function xcopy($src = '', $dest = '', $exclude = [], $only = []): void
     }
 }
 
-function sql_in_list($list_array)
-{
-    if (empty($list_array)) {
-        return false;
-    }
-
-    $prefix = $list = '';
-
-    foreach ($list_array as $value) {
-        $list .= $prefix . "'" . $value . "'";
-        $prefix = ', ';
-    }
-
-    return $list;
-}
-
-if (! function_exists('ambilBerkas')) {
-    /**
-     * Ambil berkas arsip
-     *
-     * Method untuk mengambil berkas dari server dan menampilkan, mengunduh, atau mengembalikan sebagai base64.
-     *
-     * @param string|null $nama_berkas    Nama berkas yang ingin diambil (hanya nama, bukan lokasi berkas)
-     * @param string|null $redirect_url   URL untuk dialihkan jika terjadi error (optional)
-     * @param string|null $unique_id      ID unik jika nama file asli tidak sama dengan nama di database (optional)
-     * @param string      $lokasi         Lokasi folder berkas berada (default: LOKASI_ARSIP)
-     * @param bool        $tampil         Jika true, berkas akan ditampilkan inline di browser (default: false)
-     * @param bool        $popup          Jika true, berkas akan ditampilkan di popup (default: false)
-     * @param bool        $base64         Jika true, mengembalikan konten berkas dalam format base64 (default: false)
-     * @param string      $default        Nama berkas default jika file tidak ditemukan (default: '')
-     * @param string      $lokasi_default Lokasi folder untuk berkas default jika file tidak ditemukan (default: '')
-     *
-     * @return string|void Jika $base64 true, mengembalikan konten base64 berkas, jika tidak, akan menampilkan atau mengunduh berkas.
-     */
-    function ambilBerkas(
-        ?string $nama_berkas,
-        $redirect_url = null,
-        $unique_id = null,
-        string $lokasi = LOKASI_ARSIP,
-        $tampil = false,
-        $popup = false,
-        $base64 = false,
-        string $default = '',
-        string $lokasi_default = ''
-    ) {
-        $CI = &get_instance();
-        $CI->load->helper('download');
-
-        // Validasi nama berkas
-        if (! preg_match('/^(?:[a-z0-9_-]|\.(?!\.))+$/iD', $nama_berkas)) {
-            $pesan = 'Nama berkas tidak valid';
-            if ($redirect_url) {
-                if ($popup) {
-                    echo $pesan;
-
-                    exit;
-                }
-                session_error($pesan);
-                set_session('error', $pesan);
-                redirect($redirect_url);
-            } else {
-                show_404();
-            }
-        }
-
-        // Tentukan path berkas utama
-        $pathBerkas = FCPATH . $lokasi . $nama_berkas;
-        $pathBerkas = str_replace('/', DIRECTORY_SEPARATOR, $pathBerkas);
-
-        // Jika berkas tidak ditemukan, gunakan file default
-        if (! file_exists($pathBerkas) && ! empty($default)) {
-            $nama_berkas = $default;
-            $lokasi      = ! empty($lokasi_default) ? $lokasi_default : $lokasi;
-            $pathBerkas  = FCPATH . $lokasi . $default;
-            $pathBerkas  = str_replace('/', DIRECTORY_SEPARATOR, $pathBerkas);
-        }
-
-        // Jika tetap tidak ditemukan, tampilkan error
-        if (! file_exists($pathBerkas)) {
-            $pesan = 'Berkas tidak ditemukan';
-            if ($redirect_url) {
-                if ($popup) {
-                    echo $pesan;
-
-                    exit;
-                }
-                $_SESSION['success']   = -1;
-                $_SESSION['error_msg'] = $pesan;
-                set_session('error', $pesan);
-                redirect($redirect_url);
-            } else {
-                show_404();
-            }
-        }
-
-        // Jika unique_id diberikan, ubah nama file
-        if (null !== $unique_id) {
-            $nama_berkas_parts = explode($unique_id, $nama_berkas);
-            $namaFile          = $nama_berkas_parts[0];
-            $ekstensiFile      = explode('.', end($nama_berkas_parts));
-            $ekstensiFile      = end($ekstensiFile);
-            $nama_berkas       = $namaFile . '.' . $ekstensiFile;
-        }
-
-        // Kembalikan base64 jika $base64 true
-        if ($base64) {
-            return base64_encode(file_get_contents($pathBerkas));
-        }
-
-        // Tampilkan inline jika $tampil true
-        if ($tampil) {
-            header('Content-Type: ' . mime_content_type($pathBerkas));
-            header('Content-Disposition: inline; filename="' . $nama_berkas . '"');
-            header('Expires: 0');
-            header('Content-Transfer-Encoding: binary');
-            header('Content-Length: ' . filesize($pathBerkas));
-            header('Cache-Control: private, no-transform, no-store, must-revalidate');
-
-            return readfile($pathBerkas);
-        }
-
-        // Unduh berkas
-        force_download($nama_berkas, file_get_contents($pathBerkas));
-    }
-}
 
 /**
  * @param array 		(0 => (kolom1 => teks, kolom2 => teks, ..), 1 => (kolom1 => teks, kolom2 => teks. ..), ..)
@@ -742,29 +404,6 @@ function is_angka_romawi($roman): bool
     return preg_match($roman_regex, $roman) > 0;
 }
 
-function bulan_romawi($bulan)
-{
-    if ($bulan < 1 || $bulan > 12) {
-        return false;
-    }
-
-    $bulan_romawi = [
-        1  => 'I',
-        2  => 'II',
-        3  => 'III',
-        4  => 'IV',
-        5  => 'V',
-        6  => 'VI',
-        7  => 'VII',
-        8  => 'VIII',
-        9  => 'IX',
-        10 => 'X',
-        11 => 'XI',
-        12 => 'XII',
-    ];
-
-    return $bulan_romawi[$bulan];
-}
 
 function buang_nondigit($str)
 {
@@ -877,23 +516,9 @@ function nama_file($str): ?string
     return preg_replace('/[^a-zA-Z0-9\s]\./', '', strip_tags($str));
 }
 
-function alfanumerik($str): ?string
-{
-    return preg_replace('/[^a-zA-Z0-9]/', '', htmlentities($str));
-}
-
 function alfanumerik_spasi($str): ?string
 {
     return preg_replace('/[^a-zA-Z0-9\s\-]/', '', htmlentities($str));
-}
-
-function bilangan($str)
-{
-    if ($str == null) {
-        return null;
-    }
-
-    return preg_replace('/[^0-9]/', '', strip_tags($str));
 }
 
 function bilangan_spasi($str): ?string
@@ -917,20 +542,9 @@ function alfanumerik_titik($str): ?string
     return preg_replace('/[^a-zA-Z0-9\.]/', '', strip_tags($str));
 }
 
-function nomor_surat_keputusan($str)
-{
-    return preg_replace('/[^a-zA-Z0-9 \.\-\/,]/', '', $str);
-}
-
 function nama_peraturan_desa($str)
 {
     return preg_replace('/[^a-zA-Z0-9 \.\-\/,()]/', '', $str);
-}
-
-// Nama hanya boleh berisi karakter alpha, spasi, titik, koma, tanda petik dan strip
-function nama($str): ?string
-{
-    return preg_replace("/[^a-zA-Z '\\.,\\-]/", '', strip_tags($str));
 }
 
 function nama_desa($str): ?string
@@ -942,12 +556,6 @@ function nama_desa($str): ?string
 function cekNama($str)
 {
     return preg_match("/[^a-zA-Z '\\.,\\-]/", strip_tags($str));
-}
-
-// Nama hanya boleh berisi karakter alfanumerik, spasi, slash(/) dan strip
-function nama_terbatas($str)
-{
-    return preg_replace('/[^a-zA-Z0-9 \\/\\-]/', '', $str);
 }
 
 // Judul hanya boleh berisi a-zA-Z0-9()[]&_:=°%'".,/ \-
@@ -978,12 +586,6 @@ function koordinat($str): ?string
     return preg_replace('/[^-?(?:\\d+|\\d{1,3}(?:,\\d{3})+)(?:\\.\\d+)?$]/', '', htmlentities($str));
 }
 
-// Email hanya boleh berisi karakter alpha, numeric, titik, strip dan Tanda et,
-function email($str): ?string
-{
-    return preg_replace('/[^a-zA-Z0-9@._\\-]/', '', htmlentities($str));
-}
-
 // website hanya boleh berisi karakter alpha, numeric, titik, titik dua dan garis miring
 function alamat_web($str): ?string
 {
@@ -1001,11 +603,6 @@ if (! function_exists('warna')) {
 function buat_slug(array $data_slug): string
 {
     return sprintf('%s/%02d/%02d/%s', $data_slug['thn'], $data_slug['bln'], $data_slug['hri'], $data_slug['slug']);
-}
-
-function namafile($str): string
-{
-    return Str::slug($str, '_') . '_' . date('d_m_Y');
 }
 
 function luas($int = 0, $satuan = 'meter')
@@ -1142,16 +739,6 @@ function pre_print_r($data): void
     echo '<pre>' . print_r($data, true) . '</pre>';
 }
 
-// Kode Wilayah Dengan Titik
-// Dari 5201142005 --> 52.01.14.2005
-function kode_wilayah($kode_wilayah): string
-{
-    $kode_prov_kab_kec = str_split(substr($kode_wilayah, 0, 6), 2);
-    $kode_desa         = (strlen($kode_wilayah) > 6) ? '.' . substr($kode_wilayah, 6) : '';
-
-    return implode('.', $kode_prov_kab_kec) . $kode_desa;
-}
-
 // Dari 0892611042612 --> +6292611042612 untuk redirect WA
 function format_telpon(string $no_telpon, string $kode_negara = '+62'): string
 {
@@ -1184,41 +771,9 @@ function strReplaceArrayRecursive($replacement = [], $strArray = false, $isRepla
     return $newArr;
 }
 
-function get_domain(string $url): ?string
-{
-    $parse = parse_url($url);
-
-    return preg_replace('#^(http(s)?://)?w{3}\.#', '$1', $parse['host']);
-}
-
 function get_antrian($antrian)
 {
     return substr_replace($antrian, '-', 6, 0);
-}
-
-function get_nik($nik = '0')
-{
-    if (substr($nik, 0, 1) !== '0') {
-        return $nik;
-    }
-
-    return '0';
-}
-
-// Sama dengan nik sementara
-function get_nokk($nokk = '0')
-{
-    return get_nik($nokk);
-}
-
-// https://stackoverflow.com/questions/24043400/php-check-if-ipaddress-is-local/37725041
-function isLocalIPAddress($IPAddress): bool
-{
-    if (strpos($IPAddress, '127.0.') === 0) {
-        return true;
-    }
-
-    return ! filter_var($IPAddress, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE);
 }
 
 function unique_slug($tabel = null, $judul = null, $id = null, $field = 'slug', $separator = '-', $config_id = null)
@@ -1364,18 +919,11 @@ function getSizeDB()
 
 function idm($kode_desa, $tahun)
 {
-    $ci         = &get_instance();
-    $cache      = "idm_{$tahun}_{$kode_desa}.json";
-    $cache_path = DESAPATH . "/cache/{$cache}";
-
-    // Periksa apakah file cache ada dan tidak kadaluarsa
-    if (file_exists($cache_path)) {
-        $data = unserialize(file_get_contents($cache_path));
-        $ci->cache->save($cache, $data['data'], YEAR); // Ubah ke satu tahun
-    }
+    $cache       = "idm_{$tahun}_{$kode_desa}.json";
+    $customCache = new \App\Libraries\Cache();
 
     // Ambil cache IDM
-    if ($data = $ci->cache->get($cache)) {
+    if ($data = $customCache->get($cache)) {
         return $data;
     }
 
@@ -1399,9 +947,10 @@ function idm($kode_desa, $tahun)
 
             if (! empty($body_content)) {
                 $idm_data = json_decode($body_content, null)->mapData;
-                $ci->cache->save($cache, $idm_data, YEAR);
 
-                return $ci->cache->get($cache);
+                $customCache->put($cache, $idm_data, YEAR);
+
+                return $customCache->get($cache);
             }
         }
     } catch (Exception $e) {
@@ -1418,10 +967,9 @@ function idm($kode_desa, $tahun)
 
 function sdgs()
 {
-    $ci         = &get_instance();
-    $kode_desa  = identitas()->kode_desa_bps;
-    $cache      = "sdgs_{$kode_desa}.json";
-    $cache_path = DESAPATH . "/cache/{$cache}";
+    $kode_desa   = identitas()->kode_desa_bps;
+    $cache       = "sdgs_{$kode_desa}.json";
+    $customCache = new \App\Libraries\Cache();
 
     if (empty($kode_desa)) {
         return (object) [
@@ -1429,14 +977,8 @@ function sdgs()
         ];
     }
 
-    // Periksa apakah file cache ada dan perbaharui cache jika kadaluarsa
-    if (file_exists($cache_path)) {
-        $data = unserialize(file_get_contents($cache_path));
-        $ci->cache->save($cache, $data['data'], YEAR); // Ubah ke satu tahun
-    }
-
     // Ambil cache SDGs
-    if ($data = $ci->cache->get($cache)) {
+    if ($data = $customCache->get($cache)) {
         return $data;
     }
 
@@ -1473,9 +1015,9 @@ function sdgs()
                     })
                     ->toArray();
 
-                $ci->cache->save($cache, $data, YEAR);
+                $customCache->put($cache, $data, YEAR);
 
-                return $ci->cache->get($cache);
+                return $customCache->get($cache);
             }
         }
     } catch (Exception $e) {
@@ -1622,19 +1164,6 @@ function gelar($gelar_depan = null, $nama = null, $gelar_belakang = null)
     return $nama;
 }
 
-function default_file($new_file = null, $default = null)
-{
-    // jika $default ada kata Module/ maka diabaikan, maka langsung kembalikan $default
-    // contoh: http://opensid.test/Modules/Kehadiran/Views/assets/css/style.css
-    if (preg_match('/modules\//', $default)) {
-        $asset = $default;
-    } else {
-        $asset = asset(str_replace('assets/', '', $default));
-    }
-
-    return file_exists(FCPATH . $new_file) ? asset($new_file, false) : $asset;
-}
-
 // https://stackoverflow.com/questions/6824002/capitalize-last-letter-of-a-string
 function uclast($str): string
 {
@@ -1713,30 +1242,6 @@ if (! function_exists('form_kode_isian')) {
     }
 }
 
-if (! function_exists('kades')) {
-    /**
-     * - Fungsi untuk mengambil data jabatan kades.
-     *
-     * @return array|object
-     */
-    function kades()
-    {
-        return RefJabatan::getKades();
-    }
-}
-
-if (! function_exists('sekdes')) {
-    /**
-     * - Fungsi untuk mengambil data jabatan sekdes.
-     *
-     * @return array|object
-     */
-    function sekdes()
-    {
-        return RefJabatan::getSekdes();
-    }
-}
-
 if (! function_exists('cek_kades_sekdes')) {
     /**
      * - Fungsi untuk mengecek apakah jabatan kepala desa dan sekretaris desa sudah terisi.
@@ -1764,38 +1269,6 @@ if (! function_exists('cek_kades_sekdes')) {
     }
 }
 
-if (! function_exists('super_admin')) {
-    /**
-     * - Fungsi untuk mengambil id dengan grup superadmin.
-     *
-     * @return int
-     */
-    function super_admin()
-    {
-        return User::superAdmin()->id;
-    }
-}
-
-if (! function_exists('is_super_admin')) {
-    /**
-     * - Fungsi untuk mengecek apakah user adalah super admin.
-     */
-    function is_super_admin(): bool
-    {
-        return (int) ci_auth()->id === super_admin();
-    }
-}
-
-if (! function_exists('is_group_administrator')) {
-    /**
-     * - Fungsi untuk mengecek apakah user login dalam group administrator.
-     */
-    function is_group_administrator(): bool
-    {
-        return (int) ci_auth()->id_grup === UserGrup::getGrupId(UserGrup::ADMINISTRATOR);
-    }
-}
-
 if (! function_exists('ref')) {
     /**
      * - Fungsi untuk mengambil data tabel refrensi.
@@ -1807,152 +1280,110 @@ if (! function_exists('ref')) {
     function ref($alias)
     {
         return match ($alias) {
-            'tweb_wil_clusterdesa' => Wilayah::dusun()->get()->pluck('dusun', 'id')->map(static function ($item, $key) {
-                return (object) [
-                    'id'   => $key,
-                    'nama' => $item,
-                ];
-            })->values()->toArray(),
-
-            'tweb_penduduk_agama' => collect(AgamaEnum::all())->map(static function ($item, $key) {
-                return (object) [
-                    'id'   => $key,
-                    'nama' => $item,
-                ];
-            })->values()->toArray(),
-
-            'tweb_penduduk_sex' => collect(JenisKelaminEnum::all())->map(static function ($item, $key) {
-                return (object) [
-                    'id'   => $key,
-                    'nama' => $item,
-                ];
-            })->values()->toArray(),
-
-            'tweb_golongan_darah' => collect(GolonganDarahEnum::all())->map(static function ($item, $key) {
-                return (object) [
-                    'id'   => $key,
-                    'nama' => $item,
-                ];
-            })->values()->toArray(),
-
-            'tweb_penduduk_warganegara' => collect(WargaNegaraEnum::all())->map(static function ($item, $key) {
-                return (object) [
-                    'id'   => $key,
-                    'nama' => $item,
-                ];
-            })->values()->toArray(),
-
-            'tweb_penduduk_warganegara' => collect(WargaNegaraEnum::all())->map(static function ($item, $key) {
-                return (object) [
-                    'id'   => $key,
-                    'nama' => $item,
-                ];
-            })->values()->toArray(),
-
-            'tweb_penduduk_kawin' => collect(StatusKawinEnum::all())->map(static function ($item, $key) {
-                return (object) [
-                    'id'   => $key,
-                    'nama' => $item,
-                ];
-            })->values()->toArray(),
-
-            'tweb_penduduk_pendidikan' => collect(PendidikanSedangEnum::all())->map(static function ($item, $key) {
-                return (object) [
-                    'id'   => $key,
-                    'nama' => $item,
-                ];
-            })->values()->toArray(),
-
-            'tweb_penduduk_pekerjaan' => collect(PekerjaanEnum::all())->map(static function ($item, $key) {
-            return (object) [
+            'tweb_wil_clusterdesa' => Wilayah::dusun()->get()->pluck('dusun', 'id')->map(static fn ($item, $key) => (object) [
                 'id'   => $key,
                 'nama' => $item,
-            ];
-            })->values()->toArray(),
+            ])->values()->toArray(),
 
-            'tweb_penduduk_pendidikan_kk' => collect(PendidikanKKEnum::all())->map(static function ($item, $key) {
-                return (object) [
-                    'id'   => $key,
-                    'nama' => $item,
-                ];
-            })->values()->toArray(),
+            'tweb_penduduk_agama' => collect(AgamaEnum::all())->map(static fn ($item, $key) => (object) [
+                'id'   => $key,
+                'nama' => $item,
+            ])->values()->toArray(),
 
-            'tweb_keluarga_sejahtera' => collect(KeluargaSejahteraEnum::all())->map(static function ($item, $key) {
-                return (object) [
-                    'id'   => $key,
-                    'nama' => $item,
-                ];
-            })->values()->toArray(),
+            'tweb_penduduk_sex' => collect(JenisKelaminEnum::all())->map(static fn ($item, $key) => (object) [
+                'id'   => $key,
+                'nama' => $item,
+            ])->values()->toArray(),
 
-            'ref_penduduk_bidang' => collect(PendudukBidangEnum::all())->map(static function ($item, $key) {
-                return (object) [
-                    'id'   => $key,
-                    'nama' => $item,
-                ];
-            })->values()->toArray(),
+            'tweb_golongan_darah' => collect(GolonganDarahEnum::all())->map(static fn ($item, $key) => (object) [
+                'id'   => $key,
+                'nama' => $item,
+            ])->values()->toArray(),
 
-            'ref_penduduk_kursus' => collect(PendudukKursusEnum::all())->map(static function ($item, $key) {
-                return (object) [
-                    'id'   => $key,
-                    'nama' => $item,
-                ];
-            })->values()->toArray(),
+            'tweb_penduduk_warganegara' => collect(WargaNegaraEnum::all())->map(static fn ($item, $key) => (object) [
+                'id'   => $key,
+                'nama' => $item,
+            ])->values()->toArray(),
 
-            'analisis_ref_state' => collect(AnalisisRefStateEnum::all())->map(static function ($item, $key) {
-                return (object) [
-                    'id'   => $key,
-                    'nama' => $item,
-                ];
-            })->values()->toArray(),
+            'tweb_penduduk_warganegara' => collect(WargaNegaraEnum::all())->map(static fn ($item, $key) => (object) [
+                'id'   => $key,
+                'nama' => $item,
+            ])->values()->toArray(),
 
-            'analisis_ref_subjek' => collect(AnalisisRefSubjekEnum::all())->map(static function ($item, $key) {
-                return (object) [
-                    'id'     => $key,
-                    'subjek' => $item,
-                ];
-            })->values()->toArray(),
+            'tweb_penduduk_kawin' => collect(StatusKawinEnum::all())->map(static fn ($item, $key) => (object) [
+                'id'   => $key,
+                'nama' => $item,
+            ])->values()->toArray(),
 
-            'analisis_tipe_indikator' => collect(AnalisisTipeIndikatorEnum::all())->map(static function ($item, $key) {
-                return (object) [
-                    'id'   => $key,
-                    'tipe' => $item,
-                ];
-            })->values()->toArray(),
+            'tweb_penduduk_pendidikan' => collect(PendidikanSedangEnum::all())->map(static fn ($item, $key) => (object) [
+                'id'   => $key,
+                'nama' => $item,
+            ])->values()->toArray(),
 
-            'tweb_penduduk_asuransi' => collect(AsuransiEnum::all())->map(static function ($item, $key) {
-                return (object) [
-                    'id'   => $key,
-                    'nama' => $item,
-                ];
-            })->values()->toArray(),
+            'tweb_penduduk_pekerjaan' => collect(PekerjaanEnum::all())->map(static fn ($item, $key) => (object) [
+                'id'   => $key,
+                'nama' => $item,
+            ])->values()->toArray(),
 
-            'ref_penduduk_bahasa' => collect(BahasaEnum::all())->map(static function ($item, $key) {
-                return (object) [
-                    'id'   => $key,
-                    'nama' => $item,
-                ];
-            })->values()->toArray(),
+            'tweb_penduduk_pendidikan_kk' => collect(PendidikanKKEnum::all())->map(static fn ($item, $key) => (object) [
+                'id'   => $key,
+                'nama' => $item,
+            ])->values()->toArray(),
 
-            'ref_peristiwa' => collect(PeristiwaPendudukEnum::labels())->map(static function ($item, $key) {
-                return (object) [
-                    'id'   => $key,
-                    'nama' => $item,
-                ];
-            })->values()->toArray(),
+            'tweb_keluarga_sejahtera' => collect(KeluargaSejahteraEnum::all())->map(static fn ($item, $key) => (object) [
+                'id'   => $key,
+                'nama' => $item,
+            ])->values()->toArray(),
 
-            'tweb_status_dasar' => collect(StatusDasarEnum::all())->map(static function ($item, $key) {
-                return (object) [
-                    'id'   => $key,
-                    'nama' => $item,
-                ];
-            })->values()->toArray(),
+            'ref_penduduk_bidang' => collect(PendudukBidangEnum::all())->map(static fn ($item, $key) => (object) [
+                'id'   => $key,
+                'nama' => $item,
+            ])->values()->toArray(),
 
-            'ref_pindah' => collect(PindahEnum::all())->map(static function ($item, $key) {
-                 return (object) [
-                     'id'   => $key,
-                     'nama' => $item,
-                 ];
-            })->values()->toArray(),
+            'ref_penduduk_kursus' => collect(PendudukKursusEnum::all())->map(static fn ($item, $key) => (object) [
+                'id'   => $key,
+                'nama' => $item,
+            ])->values()->toArray(),
+
+            'analisis_ref_state' => collect(AnalisisRefStateEnum::all())->map(static fn ($item, $key) => (object) [
+                'id'   => $key,
+                'nama' => $item,
+            ])->values()->toArray(),
+
+            'analisis_ref_subjek' => collect(AnalisisRefSubjekEnum::all())->map(static fn ($item, $key) => (object) [
+                'id'     => $key,
+                'subjek' => $item,
+            ])->values()->toArray(),
+
+            'analisis_tipe_indikator' => collect(AnalisisTipeIndikatorEnum::all())->map(static fn ($item, $key) => (object) [
+                'id'   => $key,
+                'tipe' => $item,
+            ])->values()->toArray(),
+
+            'tweb_penduduk_asuransi' => collect(AsuransiEnum::all())->map(static fn ($item, $key) => (object) [
+                'id'   => $key,
+                'nama' => $item,
+            ])->values()->toArray(),
+
+            'ref_penduduk_bahasa' => collect(BahasaEnum::all())->map(static fn ($item, $key) => (object) [
+                'id'   => $key,
+                'nama' => $item,
+            ])->values()->toArray(),
+
+            'ref_peristiwa' => collect(PeristiwaPendudukEnum::labels())->map(static fn ($item, $key) => (object) [
+                'id'   => $key,
+                'nama' => $item,
+            ])->values()->toArray(),
+
+            'tweb_status_dasar' => collect(StatusDasarEnum::all())->map(static fn ($item, $key) => (object) [
+                'id'   => $key,
+                'nama' => $item,
+            ])->values()->toArray(),
+
+            'ref_pindah' => collect(PindahEnum::all())->map(static fn ($item, $key) => (object) [
+                'id'   => $key,
+                'nama' => $item,
+            ])->values()->toArray(),
 
             default => ci()->db->get($alias)->result(),
         };
@@ -2248,15 +1679,21 @@ if (! function_exists('kodeIsianTanggal')) {
     {
         try {
             $formatInput = 'd F Y';
-            $tanggal     = $tanggal ? Carbon::createFromFormat($formatInput, $tanggal) : Carbon::now();
+            
+            // Handle Carbon objects directly or parse from string
+            if ($tanggal instanceof Carbon) {
+                $carbon = $tanggal;
+            } else {
+                $carbon = $tanggal ? Carbon::createFromFormat($formatInput, $tanggal) : Carbon::now();
+            }
 
             return match ($format) {
-                'hari'        => $tanggal->translatedFormat('l'),
-                'tgl'         => $tanggal->format('d'),
-                'bulan'       => $tanggal->translatedFormat('F'),
-                'bulan_angka' => $tanggal->translatedFormat('m'),
-                'tahun'       => $tanggal->format('Y'),
-                default       => $tanggal->translatedFormat(setting('format_tanggal_surat')),
+                'hari'        => $carbon->translatedFormat('l'),
+                'tgl'         => $carbon->format('d'),
+                'bulan'       => $carbon->translatedFormat('F'),
+                'bulan_angka' => $carbon->translatedFormat('m'),
+                'tahun'       => $carbon->format('Y'),
+                default       => $carbon->translatedFormat(setting('format_tanggal_surat')),
             };
         } catch (InvalidArgumentException $e) {
             return $tanggal;
@@ -2275,7 +1712,8 @@ if (! function_exists('kodeIsianTanggal')) {
 if (! function_exists('tanggalLengkap')) {
     function tanggalLengkap($tgl = null, $prefix = '')
     {
-        $tgl = formatTanggal($tgl ?? Carbon::now());
+        $tglRaw = $tgl ?? Carbon::now();
+        $tgl = formatTanggal($tglRaw);
         if (! empty($prefix)) {
             $prefix = '_' . $prefix;
         }
@@ -2289,37 +1727,37 @@ if (! function_exists('tanggalLengkap')) {
             [
                 'judul' => 'Tanggal (Dengan Hari)',
                 'isian' => 'tgl_hari' . $prefix,
-                'data'  => kodeIsianTanggal($tgl, 'hari') . ', ' . $tgl,
+                'data'  => kodeIsianTanggal($tglRaw, 'hari') . ', ' . $tgl,
             ],
             [
                 'case_sentence' => true,
                 'judul'         => 'Tanggal (Angka)',
                 'isian'         => 'tanggal' . $prefix,
-                'data'          => kodeIsianTanggal($tgl, 'tgl'),
+                'data'          => kodeIsianTanggal($tglRaw, 'tgl'),
             ],
             [
                 'case_sentence' => false,
                 'judul'         => 'Hari',
                 'isian'         => 'hari' . $prefix,
-                'data'          => kodeIsianTanggal($tgl, 'hari'),
+                'data'          => kodeIsianTanggal($tglRaw, 'hari'),
             ],
             [
                 'case_sentence' => false,
                 'judul'         => 'Bulan',
                 'isian'         => 'bulan' . $prefix,
-                'data'          => kodeIsianTanggal($tgl, 'bulan'),
+                'data'          => kodeIsianTanggal($tglRaw, 'bulan'),
             ],
             [
                 'case_sentence' => true,
                 'judul'         => 'Bulan (Angka)',
                 'isian'         => 'bulan_angka' . $prefix,
-                'data'          => kodeIsianTanggal($tgl, 'bulan_angka'),
+                'data'          => kodeIsianTanggal($tglRaw, 'bulan_angka'),
             ],
             [
                 'case_sentence' => true,
                 'judul'         => 'Tahun',
                 'isian'         => 'tahun' . $prefix,
-                'data'          => kodeIsianTanggal($tgl, 'tahun'),
+                'data'          => kodeIsianTanggal($tglRaw, 'tahun'),
             ],
         ];
     }
@@ -2396,75 +1834,6 @@ if (! function_exists('isNestedArray')) {
         }
 
         return false;
-    }
-}
-
-if (! function_exists('getSuratBawaanTinyMCE')) {
-    function getSuratBawaanTinyMCE($url_surat = null)
-    {
-        $list_data = file_get_contents(DEFAULT_LOKASI_IMPOR . 'template-surat-tinymce.json');
-
-        return collect(json_decode($list_data, true))
-            ->when($url_surat, static fn ($collection) => $collection->where('url_surat', $url_surat))->map(static fn ($item) => collect($item)->except('id', 'config_id', 'created_at', 'updated_at', 'created_by', 'updated_by', 'deleted_at', 'margin_cm_to_mm', 'url_surat_sistem', 'url_surat_desa', 'kunci')->toArray());
-    }
-}
-
-if (! function_exists('restoreSuratBawaanTinyMCE')) {
-    function restoreSuratBawaanTinyMCE($id = null)
-    {
-        $id ??= identitas('id');
-        $suratFormats = FormatSurat::withoutConfigId($id)
-            ->where('jenis', 3)
-            ->get()->keyBy('url_surat');
-
-        $suratBawaanTinyMCE = getSuratBawaanTinyMCE();
-
-        foreach ($suratBawaanTinyMCE as $defaultSurat) {
-            $defaultSurat['config_id']  = $id;
-            $defaultSurat['form_isian'] = $defaultSurat['form_isian'] ? json_encode($defaultSurat['form_isian']) : null;
-            $defaultSurat['kode_isian'] = $defaultSurat['kode_isian'] ? json_encode($defaultSurat['kode_isian']) : null;
-            $urlSurat                   = $defaultSurat['url_surat'];
-            if (isset($suratFormats[$urlSurat])) {
-                $defaultSurat['kunci']   = $suratFormats[$urlSurat]->kunci;
-                $defaultSurat['favorit'] = $suratFormats[$urlSurat]->favorit;
-            }
-            FormatSurat::withoutConfigId($id)->upsert($defaultSurat, ['url_surat', 'config_id']);
-        }
-    }
-}
-
-if (! function_exists('getSuratBawaanDinasTinyMCE')) {
-    function getSuratBawaanDinasTinyMCE($url_surat = null)
-    {
-        $list_data = file_get_contents(DEFAULT_LOKASI_IMPOR . 'template-surat-dinas-tinymce.json');
-
-        return collect(json_decode($list_data, true))
-            ->when($url_surat, static fn ($collection) => $collection->where('url_surat', $url_surat))->map(static fn ($item) => collect($item)->except('id', 'config_id', 'created_at', 'updated_at', 'created_by', 'updated_by', 'deleted_at', 'margin_cm_to_mm', 'url_surat_sistem', 'url_surat_desa', 'kunci', 'qr_code_tte')->toArray());
-    }
-}
-
-if (! function_exists('restoreSuratBawaanDinasTinyMCE')) {
-    function restoreSuratBawaanDinasTinyMCE($id = null)
-    {
-        $id ??= identitas('id');
-
-        $suratFormats = SuratDinas::withoutConfigId($id)
-            ->where('jenis', 3)
-            ->get()->keyBy('url_surat');
-
-        $suratBawaanTinyMCE = getSuratBawaanDinasTinyMCE();
-
-        foreach ($suratBawaanTinyMCE as $defaultSurat) {
-            $defaultSurat['config_id']  = $id;
-            $defaultSurat['form_isian'] = $defaultSurat['form_isian'] ? json_encode($defaultSurat['form_isian']) : null;
-            $defaultSurat['kode_isian'] = $defaultSurat['kode_isian'] ? json_encode($defaultSurat['kode_isian']) : null;
-            $urlSurat                   = $defaultSurat['url_surat'];
-            if (isset($suratFormats[$urlSurat])) {
-                $defaultSurat['kunci']   = $suratFormats[$urlSurat]->kunci;
-                $defaultSurat['favorit'] = $suratFormats[$urlSurat]->favorit;
-            }
-            SuratDinas::withoutConfigId($id)->upsert($defaultSurat, ['url_surat', 'config_id']);
-        }
     }
 }
 
@@ -2564,7 +1933,7 @@ if (! function_exists('caseWord')) {
 if (! function_exists('caseHitung')) {
     function caseHitung($teks)
     {
-        $pola = '/\[(hitung|HiTung|Hitung|HitunG|HItung)]\[(.+?)]/';
+        $pola = '/\[(hitung|HiTung|Hitung|HitunG|HItung)]\[((?:[^\[\]]|\[[^\]]*\])*)\]/i';
         $teks = str_replace(['[Op+]', '[Op/]', '[Op*]', '[Op-]'], ['+', '/', '*', '-'], $teks);
 
         return preg_replace_callback($pola, static function (array $matches) {
@@ -2622,29 +1991,6 @@ if (! function_exists('caseReplaceFoto')) {
 
             return $allImg;
         }, $teks);
-    }
-}
-
-if (! function_exists('usia')) {
-    /**
-     * Menghitung usia berdasarkan tanggal lahir
-     *
-     * @param string $tanggal_lahir
-     * @param string $tanggal_akhir
-     * @param string $format
-     *
-     * contoh format : $y Tahun $m Bulan $d Hari
-     *
-     * return string
-     */
-    function usia($tanggal_lahir, $tanggal_akhir = null, $format = '%y Tahun'): string
-    {
-        $tanggal_akhir ??= date('Y-m-d');
-        $tanggal_lahir = Carbon::parse($tanggal_lahir);
-        $tanggal_akhir = Carbon::parse($tanggal_akhir);
-        $usia          = $tanggal_lahir->diff($tanggal_akhir);
-
-        return $usia->format($format);
     }
 }
 
@@ -2875,10 +2221,14 @@ function versiUmumSetara($version): string
 
 function copyFavicon(): void
 {
-    if (file_exists(LOKASI_LOGO_DESA . 'favicon.ico')) {
-        copy(FCPATH . LOKASI_LOGO_DESA . 'favicon.ico', FCPATH . 'favicon.ico');
+    // LOKASI_LOGO_DESA menunjuk desa/logo/ yang tetap di root proyek (FCPATH),
+    // sedangkan LOKASI_FILES_LOGO menunjuk assets/files/logo/ yang ikut pindah
+    // ke public/ (PUBLICPATH). Tujuan salinan selalu di public/ agar favicon
+    // dapat diambil browser.
+    if (file_exists(FCPATH . LOKASI_LOGO_DESA . 'favicon.ico')) {
+        copy(FCPATH . LOKASI_LOGO_DESA . 'favicon.ico', PUBLICPATH . 'favicon.ico');
     } else {
-        copy(FCPATH . LOKASI_FILES_LOGO . 'favicon.ico', FCPATH . 'favicon.ico');
+        copy(PUBLICPATH . LOKASI_FILES_LOGO . 'favicon.ico', PUBLICPATH . 'favicon.ico');
     }
 }
 
@@ -2975,4 +2325,31 @@ function cekVersiMaksimal($versiMaksimal)
     $release = new App\Libraries\Release();
 
     return $release->fixVersioning(ambilVersi()) <= $release->fixVersioning($versiMaksimal);
+}
+
+if (! function_exists('check_rate_limit')) {
+    function check_rate_limit($key, $maxAttempts = 1): bool
+    {
+        return Illuminate\Support\Facades\RateLimiter::tooManyAttempts($key, $maxAttempts);
+    }
+}
+
+if (! function_exists('increment_rate_limit')) {
+    function increment_rate_limit($key, $decaySeconds = 60): int
+    {
+        return Illuminate\Support\Facades\RateLimiter::hit($key, $decaySeconds);
+    }
+}
+
+if (! function_exists('get_client_ip')) {
+   function get_client_ip(): string
+   {
+    $ip = request()?->ip();
+
+    if (! $ip || ! filter_var($ip, FILTER_VALIDATE_IP)) {
+        throw new RuntimeException('Invalid client IP');
+    }
+
+    return $ip;
+  }
 }

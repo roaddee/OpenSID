@@ -11,7 +11,7 @@
  * Aplikasi dan source code ini dirilis berdasarkan lisensi GPL V3
  *
  * Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  *
  * Dengan ini diberikan izin, secara gratis, kepada siapa pun yang mendapatkan salinan
  * dari perangkat lunak ini dan file dokumentasi terkait ("Aplikasi Ini"), untuk diperlakukan
@@ -29,7 +29,7 @@
  * @package   OpenSID
  * @author    Tim Pengembang OpenDesa
  * @copyright Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * @copyright Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * @copyright Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  * @license   http://www.gnu.org/licenses/gpl.html GPL V3
  * @link      https://github.com/OpenSID/OpenSID
  *
@@ -37,6 +37,7 @@
 
 use App\Models\User;
 use App\Traits\Upload;
+use Illuminate\Contracts\Support\Responsable;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -55,10 +56,7 @@ class MultiDB extends Admin_Controller
      * Daftar nama tabel yang hanya disertakan jika ada di database.
      */
     protected array $existenceTableNames = [
-        'keuangan_manual_rinci',
-        'keuangan_ta_rab_rinci',
-        'keuangan_template',
-        'keuangan_manual_rinci_tpl',
+
     ];
 
     /**
@@ -100,10 +98,6 @@ class MultiDB extends Admin_Controller
         'inventaris_asset',
         'inbox',
         'point',
-        'keuangan_manual_rinci',
-        'keuangan_ta_rab_rinci',
-        'keuangan_template',
-        'keuangan_manual_rinci_tpl',
         'pemilihan',
         'polygon',
         'alias_kodeisian',
@@ -127,7 +121,6 @@ class MultiDB extends Admin_Controller
         'sys_traffic',
         'posyandu',
         'teks_berjalan',
-        // 'theme', // Tidak perlu, karena bisa lakukan scan ulang masing-masing desa
         'buku_keperluan',
         'surat_masuk',
         'urls',
@@ -268,6 +261,14 @@ class MultiDB extends Admin_Controller
         ],
     ];
 
+    /**
+     * Tabel yang primary key-nya adalah foreign key
+     * dan TIDAK BOLEH diupdate manual
+     */
+    private array $skipPrimaryShift = [
+
+    ];
+
     public function __construct()
     {
         parent::__construct();
@@ -376,6 +377,10 @@ class MultiDB extends Admin_Controller
 
             $redirctType = 'error';
             $message     = 'Proses restore dari backup gagal.';
+
+            if ($e instanceof Responsable) {
+                throw $e;
+            }
         } finally {
             DB::statement('SET FOREIGN_KEY_CHECKS=1');
         }
@@ -393,9 +398,26 @@ class MultiDB extends Admin_Controller
         $config_id   = DB::table('config')->where('app_key', get_app_key())->value('id');
         $primary_key = $this->getPrimaryKey($tableName);
 
+        if (in_array($tableName, $this->skipPrimaryShift, true)) {
+            $tableData = DB::table($tableName)
+                ->where('config_id', $config_id)
+                ->get();
+
+            return [
+                'primary_key' => null,
+                'data'        => $tableData,
+            ];
+        }
+
         if ($primary_key) {
-            if ($tableName == 'config') {
-                DB::table($tableName)->where('id', $config_id)->update(['id' => DB::raw("`id` + {$rand}")]);
+            if ($tableName === 'config') {
+                // Validasi type casting untuk $rand
+                $rand = (int) $rand;
+
+                DB::table($tableName)
+                    ->where('id', $config_id)
+                    ->update(['id' => DB::raw("`id` + {$rand}")]);
+
                 $config_id_new = DB::table('config')->where('app_key', get_app_key())->value('id');
                 $tableData     = DB::table($tableName)->where('id', $config_id_new)->get();
             } else {
@@ -475,6 +497,16 @@ class MultiDB extends Admin_Controller
 
     private function updatePrimaryKeyAndRelatedTables($tableName, $config_id, $primary_key, $rand)
     {
+        // Validasi type casting untuk $rand
+        $rand = (int) $rand;
+
+        // Validasi format nama kolom (hanya alphanumeric dan underscore)
+        if (! preg_match('/^[a-zA-Z0-9_]+$/', $primary_key)) {
+            Log::error("Invalid column name: {$primary_key}");
+
+            throw new InvalidArgumentException('Invalid column name format');
+        }
+
         $oldRows = DB::table($tableName)
             ->where('config_id', $config_id)
             ->get([$primary_key]);
@@ -520,6 +552,14 @@ class MultiDB extends Admin_Controller
 
         if (in_array($tableName, array_keys($this->tabelKhusus))) {
             $child = $this->tabelKhusus[$tableName][1];
+
+            // Validasi format nama kolom child
+            if (! preg_match('/^[a-zA-Z0-9_]+$/', $child)) {
+                Log::error("Invalid column name: {$child}");
+
+                throw new InvalidArgumentException('Invalid column name format');
+            }
+
             DB::table($tableName)->where('config_id', $config_id)->where($child, '!=', 0)->update([$child => DB::raw("`{$child}` + {$rand}")]);
         }
     }

@@ -11,7 +11,7 @@
  * Aplikasi dan source code ini dirilis berdasarkan lisensi GPL V3
  *
  * Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  *
  * Dengan ini diberikan izin, secara gratis, kepada siapa pun yang mendapatkan salinan
  * dari perangkat lunak ini dan file dokumentasi terkait ("Aplikasi Ini"), untuk diperlakukan
@@ -29,7 +29,7 @@
  * @package   OpenSID
  * @author    Tim Pengembang OpenDesa
  * @copyright Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * @copyright Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * @copyright Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  * @license   http://www.gnu.org/licenses/gpl.html GPL V3
  * @link      https://github.com/OpenSID/OpenSID
  *
@@ -40,6 +40,7 @@ namespace App\Libraries;
 use App\Enums\JenisKelaminEnum;
 use App\Enums\SasaranEnum;
 use App\Enums\Statistik\StatistikJenisBantuanEnum;
+use App\Enums\StatusEnum;
 use App\Models\Bantuan;
 use App\Models\Kelompok;
 use App\Models\KeluargaAktif;
@@ -71,7 +72,7 @@ class Statistik
         }
         // Jika $lap dianggap sebagai slug
         else {
-            $bantuanModel = Bantuan::whereSlug($lap)->first();
+            $bantuanModel = Bantuan::whereSlug($lap)->where('publikasi', StatusEnum::YA)->first();
             if ($bantuanModel) {
                 $sasaran   = $bantuanModel->sasaran;
                 $bantuanId = $bantuanModel->id;
@@ -79,7 +80,7 @@ class Statistik
             }
         }
 
-        $bantuan = Bantuan::whereSasaran($sasaran);
+        $bantuan = Bantuan::whereSasaran($sasaran)->where('publikasi', StatusEnum::YA);
         $label   = $program ? 'PESERTA' : 'PENERIMA';
 
         if (! empty($filter['tahun'])) {
@@ -87,7 +88,7 @@ class Statistik
                 ->whereYear('edate', '>=', $filter['tahun']);
         }
 
-        $bantuan->status($filter['status'] ?? null);
+        // $bantuan->status($filter['status'] ?? null);
 
         // Filter berdasarkan ID atau slug jika termasuk program
         if ($program) {
@@ -114,7 +115,7 @@ class Statistik
             'jumlah'    => $item->peserta_lakilaki_count + $item->peserta_perempuan_count,
             'persen'    => persen2($item->peserta_lakilaki_count + $item->peserta_perempuan_count, $total['lk'] + $total['pr']),
             'laki'      => $item->peserta_lakilaki_count,
-            'persen1'   => persen2($item->peserta_lakilaki_count, $item->peserta_lakilaki_count + $item->peserta_perempuan_count),
+            'persen1'   => persen2($item->peserta_lakilaki_count, $total['lk'] + $total['pr']),
             'perempuan' => $item->peserta_perempuan_count,
             'persen2'   => persen2($item->peserta_perempuan_count, $total['lk'] + $total['pr']),
         ]);
@@ -169,11 +170,7 @@ class Statistik
 
     private static function filterPesertaByGender($query, $sasaran, $gender, $cluster)
     {
-        return $query
-            ->when($sasaran == SasaranEnum::PENDUDUK, static fn ($query) => $query->whereHas('penduduk', static fn ($q) => $q->where('sex', $gender)->when($cluster, static fn ($r) => $r->whereIn('id_cluster', $cluster))))
-            ->when($sasaran == SasaranEnum::KELUARGA, static fn ($query) => $query->whereHas('keluarga', static fn ($q) => $q->whereHas('kepalaKeluarga', static fn ($t) => $t->where('sex', $gender)->when($cluster, static fn ($r) => $r->whereIn('id_cluster', $cluster)))))
-            ->when($sasaran == SasaranEnum::RUMAH_TANGGA, static fn ($query) => $query->whereHas('rtm', static fn ($q) => $q->whereHas('kepalaKeluarga', static fn ($t) => $t->where('sex', $gender)->when($cluster, static fn ($r) => $r->whereIn('id_cluster', $cluster)))))
-            ->when($sasaran == SasaranEnum::KELOMPOK, static fn ($query) => $query->whereHas('kelompok', static fn ($q) => $q->whereHas('ketua', static fn ($t) => $t->where('sex', $gender)->when($cluster, static fn ($r) => $r->whereIn('id_cluster', $cluster)))));
+        return $query->whereHas('peserta', static fn ($q) => $q->where('sex', $gender)->when($cluster, static fn ($r) => $r->whereIn('id_cluster', $cluster)));
     }
 
     private static function getTotal($sasaran, $isNotEmpty)

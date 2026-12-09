@@ -11,7 +11,7 @@
  * Aplikasi dan source code ini dirilis berdasarkan lisensi GPL V3
  *
  * Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  *
  * Dengan ini diberikan izin, secara gratis, kepada siapa pun yang mendapatkan salinan
  * dari perangkat lunak ini dan file dokumentasi terkait ("Aplikasi Ini"), untuk diperlakukan
@@ -29,7 +29,7 @@
  * @package   OpenSID
  * @author    Tim Pengembang OpenDesa
  * @copyright Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * @copyright Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * @copyright Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  * @license   http://www.gnu.org/licenses/gpl.html GPL V3
  * @link      https://github.com/OpenSID/OpenSID
  *
@@ -280,7 +280,7 @@ class Keluarga extends Admin_Controller
         $query = datatables($this->sumberData())
             ->filter(function ($query) {
                 $query->when($this->input->post('id_cb'), static function ($query, $ids) {
-                    $query->whereIn('id', json_decode($ids));
+                    $query->whereIn('tweb_keluarga.id', json_decode($ids));
                 });
             });
 
@@ -303,7 +303,7 @@ class Keluarga extends Admin_Controller
     }
 
     // Masukkan KK baru
-    public function form(): void
+    public function form()
     {
         isCan('u');
         $data['kk_baru']            = true;
@@ -330,8 +330,6 @@ class Keluarga extends Admin_Controller
         $data['penolong_kelahiran'] = array_flip(unserialize(PENOLONG_KELAHIRAN));
         $data['pilihan_asuransi']   = AsuransiEnum::all();
         $data['kehamilan']          = HamilEnum::all();
-        $data['suku']               = SukuEnum::all();
-        $data['suku_penduduk']      = Penduduk::distinct()->select('suku')->whereNotNull('suku')->whereRaw('LENGTH(suku) > 0')->pluck('suku', 'suku');
         $data['nik_sementara']      = Penduduk::nikSementara();
         $data['cek_nik']            = 1;
         $data['cek_nokk']           = 1;
@@ -350,7 +348,21 @@ class Keluarga extends Admin_Controller
             $data['no_kk']              = $originalInput['no_kk'];
 
         }
-        view('admin.penduduk.keluarga.form', $data);
+        $data['pesan_hapus']    = 'Apakah Anda yakin ingin mengembalikan foto menggunakan foto bawaan?';
+        $data['tombol_hapus']   = 'Kembalikan';
+        $data['icon_hapus']     = 'fa fa-undo';
+        $data['marga_penduduk'] = Penduduk::distinct()->select('marga')->whereNotNull('marga')->whereRaw('LENGTH(marga) > 0')->pluck('marga', 'marga');
+        $data['suku_penduduk']  = Penduduk::distinct()->select('suku')->whereNotNull('suku')->whereRaw('LENGTH(suku) > 0')->pluck('suku', 'suku');
+        $data['adat_penduduk']  = Penduduk::distinct()->select('adat')->whereNotNull('adat')->whereRaw('LENGTH(adat) > 0')->pluck('adat', 'adat');
+
+        $data['status_pantau'] = checkWebsiteAccessibility(config_item('server_pantau')) ? 1 : 0;
+        if (! $data['status_pantau']) {
+            $data['suku']                    = SukuEnum::all();
+            $data['marga']                   = ['Lainnya' => 'Lainnya'];
+            $data['pekerja_migran_penduduk'] = Penduduk::distinct()->select('pekerja_migran')->whereNotNull('pekerja_migran')->whereRaw('LENGTH(pekerja_migran) > 0')->where('pekerja_migran', '!=', 'BUKAN PEKERJA MIGRAN')->pluck('pekerja_migran', 'pekerja_migran');
+        }
+
+        return view('admin.penduduk.keluarga.form', $data);
     }
 
     public function edit_nokk($id = 0): void
@@ -371,7 +383,7 @@ class Keluarga extends Admin_Controller
     public function add_exist($id = 0): void
     {
         isCan('u');
-        $data['penduduk']       = PendudukHidup::lepas()->get();
+        $data['penduduk']       = PendudukHidup::lepasSemua()->get();
         $data['nokk_sementara'] = KeluargaModel::formatNomerKKSementara();
         $data['form_action']    = ci_route("keluarga.insert.{$id}");
         view('admin.penduduk.keluarga.modal.ajax_add_keluarga', $data);
@@ -590,7 +602,7 @@ class Keluarga extends Admin_Controller
         view('admin.penduduk.keluarga.cetak_kk_all', ['all_kk' => KeluargaModel::dataCetak($this->request['id_cb'] ?? [$id])]);
     }
 
-    public function doc_kk($id = 0): void
+    public function doc_kk($id = 0)
     {
         $datas = KeluargaModel::dataCetak($this->request['id_cb'] ?? [$id] );
 
@@ -601,12 +613,10 @@ class Keluarga extends Admin_Controller
             // Masukkan semua berkas ke dalam zip
             $berkas_kk = masukkan_zip($berkas_kk);
             // Unduh berkas zip
-            header('Content-disposition: attachment; filename=berkas_kk_' . date('d-m-Y') . '.zip');
-            header('Content-type: application/zip');
-            readfile($berkas_kk);
+            return response()->download($berkas_kk, 'berkas_kk_' . date('d-m-Y') . '.zip');
         } else {
             // Satu kk
-            ambilBerkas(basename($berkas_kk[0]));
+            return ambilBerkas(basename($berkas_kk[0]), lokasi: LOKASI_RTF_SEMENTARA);
         }
     }
 
@@ -661,12 +671,12 @@ class Keluarga extends Admin_Controller
         view('admin.penduduk.keluarga.modal.kumpulan_kk');
     }
 
-    public function ajax_cetak($aksi = ''): void
+    public function ajax_cetak($aksi = '')
     {
         $data['aksi']   = $aksi;
         $data['action'] = ci_route('keluarga.cetak', $aksi);
 
-        view('admin.penduduk.ajax_cetak_bersama', $data);
+        return view('admin.layouts.components.ajax-cetak-bersama', $data);
     }
 
     public function program_bantuan(): void
@@ -773,16 +783,16 @@ class Keluarga extends Admin_Controller
 
     private function sumberData()
     {
-        $status          = $this->input->get('status') ?? null;
-        $sex             = $this->input->get('jenis_kelamin') ?? null;
-        $dusun           = $this->input->get('dusun') ?? null;
-        $rw              = $this->input->get('rw') ?? null;
-        $rt              = $this->input->get('rt') ?? null;
-        $kumpulanKK      = $this->input->get('kumpulanKK');
-        $bantuan         = $this->input->get('bantuan');
-        $kkSementara     = $this->input->get('kk_sementara') ?? null;
-        $kelasSosial     = $this->input->get('kelas_sosial') ?? null;
-        $statistikFilter = $this->input->get('statistikfilter') ?? null;
+        $status          = $this->input->post_get('status') ?? null;
+        $sex             = $this->input->post_get('jenis_kelamin') ?? null;
+        $dusun           = $this->input->post_get('dusun') ?? null;
+        $rw              = $this->input->post_get('rw') ?? null;
+        $rt              = $this->input->post_get('rt') ?? null;
+        $kumpulanKK      = $this->input->post_get('kumpulanKK');
+        $bantuan         = $this->input->post_get('bantuan');
+        $kkSementara     = $this->input->post_get('kk_sementara') ?? null;
+        $kelasSosial     = $this->input->post_get('kelas_sosial') ?? null;
+        $statistikFilter = $this->input->post_get('statistikfilter') ?? null;
 
         if ($statistikFilter) {
             switch ($statistikFilter['tipe']) {
@@ -830,7 +840,7 @@ class Keluarga extends Admin_Controller
             }))
             ->when($status == 3, static fn ($q) => $q->orWhereNull('nik_kepala'))
             ->when($sex, static fn ($q) => $q->whereHas('kepalaKeluarga', static fn ($r) => $r->whereSex($sex)->when($status == 1, static fn ($s) => $s->where('status_dasar', 1))))
-            ->when($idCluster, static fn ($q) => $q->whereHas('kepalaKeluarga.keluarga', static fn ($r) => $r->whereIn('id_cluster', $idCluster)))
+            ->when($idCluster, static fn ($q) => $q->whereIn('tweb_keluarga.id_cluster', $idCluster))
             ->when($kumpulanKK, static fn ($q) => $q->whereIn('no_kk', $kumpulanKK))
             ->when($kkSementara, static fn ($q) => $q->where('no_kk', 'like', '0%'))
             ->when($kelasSosial, static function ($q) use ($kelasSosial) {

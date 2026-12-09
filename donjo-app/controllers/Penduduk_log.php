@@ -11,7 +11,7 @@
  * Aplikasi dan source code ini dirilis berdasarkan lisensi GPL V3
  *
  * Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  *
  * Dengan ini diberikan izin, secara gratis, kepada siapa pun yang mendapatkan salinan
  * dari perangkat lunak ini dan file dokumentasi terkait ("Aplikasi Ini"), untuk diperlakukan
@@ -29,7 +29,7 @@
  * @package   OpenSID
  * @author    Tim Pengembang OpenDesa
  * @copyright Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * @copyright Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * @copyright Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  * @license   http://www.gnu.org/licenses/gpl.html GPL V3
  * @link      https://github.com/OpenSID/OpenSID
  *
@@ -40,6 +40,7 @@ use App\Enums\JenisKelaminEnum;
 use App\Enums\PeristiwaPendudukEnum;
 use App\Enums\PindahEnum;
 use App\Enums\StatusDasarEnum;
+use App\Enums\Statistik\StatistikPendudukEnum;
 use App\Models\LogPenduduk;
 use App\Models\RentangUmur;
 use App\Models\Wilayah;
@@ -54,10 +55,12 @@ class Penduduk_log extends Admin_Controller
 {
     use Upload;
 
-    public $modul_ini     = 'kependudukan';
-    public $sub_modul_ini = 'peristiwa';
-    private $pertanyaan   = 'Apakah Anda yakin ingin mengembalikan status data penduduk ini?<br> Perubahan ini akan mempengaruhi laporan penduduk bulanan.';
+    public $modul_ini           = 'kependudukan';
+    public $sub_modul_ini       = 'peristiwa';
+    public $kategori_pengaturan = 'Catatan Peristiwa';
+    private $pertanyaan         = 'Apakah Anda yakin ingin mengembalikan status data penduduk ini?<br> Perubahan ini akan mempengaruhi laporan penduduk bulanan.';
     private $judulStatistik;
+    private $filterColumn = [];
     private $statistikFilter = [];
 
     public function __construct()
@@ -74,6 +77,15 @@ class Penduduk_log extends Admin_Controller
         if ($this->statistikFilter) {
             $defaultFilter = $this->statistikFilter;
         }
+
+        $manualFilters = ['tahun', 'dusun', 'rw', 'rt'];
+
+        foreach ($manualFilters as $filter) {
+            if ($value = $this->input->get($filter)) {
+                $this->filterColumn[$filter] = $value;
+            }
+        }
+
         $data['tahun_log_pertama']    = $tglLaporAwal ? (Carbon::createFromFormat('Y-m-d H:i:s', $tglLaporAwal))->format('Y') : date('Y');
         $data['list_jenis_peristiwa'] = LogPenduduk::kodePeristiwa();
         $data['list_sex']             = JenisKelaminEnum::all();
@@ -83,6 +95,7 @@ class Penduduk_log extends Admin_Controller
         $data['statistikFilter']      = $this->statistikFilter;
         $data['judul_statistik']      = $this->judulStatistik;
         $data['pertanyaan']           = $this->pertanyaan;
+        $data['filterColumn']         = $this->filterColumn;
 
         view('admin.penduduk_log.index', $data);
     }
@@ -134,9 +147,9 @@ class Penduduk_log extends Admin_Controller
 
                     if ($row->kode_peristiwa == PeristiwaPendudukEnum::MATI->value) {
                         $aksi .= View::make('admin.layouts.components.buttons.lihat', [
-                            'url'   => ci_route("penduduk_log.dokumen.{$row->id}"),
+                            'url'   => ci_route("penduduk_log.dokumen.{$row->id}") . '?tampil=1',
                             'blank' => true,
-                            'judul' => 'Lihat File Akta Kematian',
+                            'judul' => 'Lihat Dokumen Akta Kematian',
                         ])->render();
                     }
 
@@ -169,7 +182,7 @@ class Penduduk_log extends Admin_Controller
 
                         if ($suratTerkait) {
                             foreach ($suratTerkait as $item) {
-                                $aksi .= View::make('admin.layouts.components.buttons.btn', [
+                                $aksi .= "<div class='clearfix'>" . View::make('admin.layouts.components.buttons.btn', [
                                     'url' => ci_route("surat.form.{$item}")
                                                     . '#' . $row->penduduk->id
                                                     . '#' . $row->penduduk->nik
@@ -181,7 +194,7 @@ class Penduduk_log extends Admin_Controller
                                     'buttonOnly' => false,
                                     'modal'      => false,
                                     'slug'       => true,
-                                ])->render();
+                                ])->render() . '</div>';
                             }
                         }
                     }
@@ -201,14 +214,16 @@ class Penduduk_log extends Admin_Controller
 
     public function dokumen($id): void
     {
-        $log = LogPenduduk::findOrFail($id);
-
-        // download file
-        $this->load->helper('download');
+        $log  = LogPenduduk::findOrFail($id);
         $file = $log->file_akta_mati;
         if ($file != '') {
-            $path = LOKASI_DOKUMEN . $file;
-            force_download($path, null);
+            $tampil = (int) ($this->input->get('tampil') ?? 0);
+
+            ambilBerkas(
+                nama_berkas: $file,
+                lokasi: LOKASI_DOKUMEN,
+                tampil: $tampil === 1
+            );
         } else {
             show_404();
         }
@@ -371,29 +386,30 @@ class Penduduk_log extends Admin_Controller
             'main'  => $query->prepareQuery()->results(),
             'judul' => $this->input->post('judul'),
             'aksi'  => $aksi,
+            'file'  => 'Log Penduduk',
         ];
         if ($privasi_nik == 1) {
             $data['privasi_nik'] = true;
         }
-        if ($aksi == 'unduh') {
-            header('Content-type: application/octet-stream');
-            header('Content-Disposition: attachment; filename=Log_Penduduk_' . date('Ymd') . '.xls');
-            header('Pragma: no-cache');
-            header('Expires: 0');
-        }
+
         view('admin.penduduk_log.cetak', $data);
     }
 
-    public function ajax_cetak(string $aksi = 'cetak'): void
+    public function ajax_cetak(string $aksi = 'cetak')
     {
         $data['aksi']   = $aksi;
         $data['action'] = ci_route('penduduk_log.cetak', $aksi);
 
-        view('admin.penduduk.ajax_cetak_bersama', $data);
+        return view('admin.layouts.components.ajax-cetak-bersama', $data);
     }
 
     public function statistik($tipe = '0', $nomor = 0, $sex = null): void
     {
+        // Validasi whitelist tipe yang valid
+        if (! in_array($tipe, ['akta-kematian', 'akta-kematian-wilayah'], true)) {
+            show_404();
+        }
+
         $dusun                          = $this->input->get('dusun');
         $rw                             = $this->input->get('rw');
         $rt                             = $this->input->get('rt');
@@ -403,31 +419,36 @@ class Penduduk_log extends Admin_Controller
         $this->statistikFilter['rw']    = $rw;
         $this->statistikFilter['rt']    = $rt;
         $this->statistikFilter['value'] = $nomor;
-        if ((string) $tipe === 'akta-kematian') {
-            $kategori                                = 'AKTA KEMATIAN : ';
+
+        // Map kategori berdasarkan tipe menggunakan Enum
+        $kategori = match ($tipe) {
+            'akta-kematian'         => strtoupper(StatistikPendudukEnum::KEPEMILIKAN_AKTA_KEMATIAN['label']),
+            'akta-kematian-wilayah' => strtoupper(StatistikPendudukEnum::KEPEMILIKAN_AKTA_KEMATIAN_WILAYAH['label']),
+            default                 => '',
+        };
+
+        // Set filter untuk akta kematian
+        if (in_array($tipe, ['akta-kematian', 'akta-kematian-wilayah'])) {
             $this->statistikFilter['status_dasar']   = StatusDasarEnum::MATI;
             $this->statistikFilter['kode_peristiwa'] = PeristiwaPendudukEnum::MATI->value;
         }
 
-        switch ($nomor) {
-            case BELUM_MENGISI:
-                $this->judulStatistik = $kategori . 'BELUM MENGISI';
-                break;
+        $labelMap = [
+            BELUM_MENGISI => 'BELUM MENGISI',
+            TOTAL         => 'TOTAL',
+            JUMLAH        => 'JUMLAH',
+        ];
 
-            case TOTAL:
-                $this->judulStatistik = $kategori . 'TOTAL';
-                break;
-
-            case JUMLAH:
-                $this->judulStatistik = $kategori . 'JUMLAH';
-                break;
-
-            default:
-                $judul = RentangUmur::find($nomor);
-                if ($judul['nama']) {
-                    $this->judulStatistik = $kategori . $judul['nama'];
-                }
-                break;
+        if (array_key_exists($nomor, $labelMap)) {
+            $this->judulStatistik = $kategori . ': ' . $labelMap[$nomor];
+        } elseif ($tipe === 'akta-kematian-wilayah') {
+            $namaDusun = strip_tags((string) $nomor);
+            $this->judulStatistik = $kategori . ': ' . strtoupper($namaDusun);
+        } else {
+            $judul = RentangUmur::find($nomor);
+            if ($judul && isset($judul['nama'])) {
+                $this->judulStatistik = $kategori . ': ' . $judul['nama'];
+            }
         }
         $this->judulStatistik .= $judulJenisKelamin;
         $this->index();
@@ -435,27 +456,25 @@ class Penduduk_log extends Admin_Controller
 
     private function sumberData()
     {
-        $kodePeristiwa   = $this->input->get('kode_peristiwa') ?? null;
-        $bulan           = $this->input->get('bulan') ?? null;
-        $tahun           = $this->input->get('tahun') ?? null;
-        $sex             = $this->input->get('jenis_kelamin') ?? null;
-        $dusun           = $this->input->get('dusun') ?? null;
-        $rw              = $this->input->get('rw') ?? null;
-        $rt              = $this->input->get('rt') ?? null;
-        $agama           = $this->input->get('agama') ?? null;
-        $statistikFilter = $this->input->get('statistikfilter') ?? null;
-
-        if ($statistikFilter) {
-            $dusun  = $statistikFilter['dusun'];
-            $rw     = $statistikFilter['dusun'] . '__' . $statistikFilter['rw'];
-            $namaRw = $statistikFilter['rw'];
-            $namaRt = $statistikFilter['rt'];
-            if ($namaRt) {
-                $rt = Wilayah::whereDusun($dusun)->whereRw($namaRw)->whereRt($namaRt)->select(['id'])->first()->id;
-            }
-        }
+        $kodePeristiwa   = $this->input->post_get('kode_peristiwa') ?? null;
+        $bulan           = $this->input->post_get('bulan') ?? null;
+        $tahun           = $this->input->post_get('tahun') ?? null;
+        $sex             = $this->input->post_get('jenis_kelamin') ?? null;
+        $dusun           = $this->input->post_get('dusun') ?? null;
+        $rw              = $this->input->post_get('rw') ?? null;
+        $rt              = $this->input->post_get('rt') ?? null;
+        $agama           = $this->input->post_get('agama') ?? null;
+        $statistikFilter = $this->input->post_get('statistikfilter') ?? null;
 
         $idCluster = $rt ? [$rt] : [];
+        $clusterId = null; // Inisialisasi untuk mencegah undefined variable
+
+        if ($statistikFilter) {
+            $dusun     = $statistikFilter['dusun'] ?? $dusun;
+            $rw        = $statistikFilter['rw'] ?? $rw;
+            $rt        = $statistikFilter['rt'] ?? $rt;
+            $clusterId = $statistikFilter['idCluster'] ?? null;
+        }
 
         if (empty($idCluster) && ! empty($rw)) {
             [$namaDusun, $namaRw] = explode('__', $rw);
@@ -466,11 +485,16 @@ class Penduduk_log extends Admin_Controller
             $idCluster = Wilayah::whereDusun($dusun)->select(['id'])->get()->pluck('id')->toArray();
         }
 
+        if ($clusterId) {
+            $idCluster = $clusterId;
+        }
+
         return LogPenduduk::with([
             'penduduk.keluarga.kepalaKeluarga', // Eager load nested untuk mencegah N+1 query
             'penduduk.keluarga.wilayah',        // Eager load untuk accessor getAlamatWilayahAttribute
             'penduduk.wilayah',                 // Eager load wilayah penduduk
             'penduduk.rtm',                     // Eager load rtm untuk accessor getLokasiAttribute
+            'penduduk.logMati',                 // Eager load untuk menghindari N+1 saat akses umur penduduk mati
             'keluarga',
             'pergiTerakhir',
         ])
@@ -478,21 +502,20 @@ class Penduduk_log extends Admin_Controller
             ->when($tahun, static fn ($r) => $r->whereYear('tgl_lapor', $tahun))
             ->when($bulan, static fn ($r) => $r->whereMonth('tgl_lapor', $bulan))
             ->when($statistikFilter, static function ($q) use ($statistikFilter) {
-                $kriteria = $statistikFilter['value'];
+                $kriteria = (int) $statistikFilter['value'];
 
-                switch ($kriteria) {
-                    case TOTAL:
-                        return $q;
-
-                    case BELUM_MENGISI:
-                        return $q->whereNull('file_akta_mati');
-
-                    case JUMLAH:
-                        return $q->whereNotNull('file_akta_mati');
-
-                    default:
-                        return $q->whereNotNull('file_akta_mati');
-                }
+                return match ($kriteria) {
+                    TOTAL         => $q,
+                    BELUM_MENGISI => $q->where(static function ($sq) {
+                        $sq->whereNull('akta_mati')
+                            ->orWhere('akta_mati', '')
+                            ->orWhere('akta_mati', '-');
+                    }),
+                    JUMLAH        => $q->whereNotNull('akta_mati')
+                        ->whereNotIn('akta_mati', ['', '-']),
+                    default       => $q->whereNotNull('akta_mati')
+                        ->whereNotIn('akta_mati', ['', '-']),
+                };
             })
             ->whereHas(
                 'penduduk',
@@ -501,28 +524,21 @@ class Penduduk_log extends Admin_Controller
                         ->when($agama, static fn ($s) => $s->whereAgamaId($agama))
                         ->when($sex, static fn ($s) => $s->whereSex($sex));
 
+                    if (! $statistikFilter) {
+                        return;
+                    }
+
                     $kriteria = $statistikFilter['value'];
 
-                    switch ($kriteria) {
-                        case TOTAL:
-                        case BELUM_MENGISI:
-                        case JUMLAH:
-                            // Untuk kasus khusus ini, logika bisa kamu tambahkan sendiri
-                            break;
+                    if (in_array($kriteria, [TOTAL, BELUM_MENGISI, JUMLAH], true)) {
+                        return;
+                    }
 
-                        default:
-                            $judul = RentangUmur::find($kriteria);
-
-                            if ($judul && is_numeric($judul->dari) && is_numeric($judul->sampai)) {
-                                $dari   = $judul->dari;
-                                $sampai = $judul->sampai;
-
-                                $r->whereRaw("(
-                (DATE_FORMAT(FROM_DAYS(TO_DAYS(NOW()) - TO_DAYS(tanggallahir)), '%Y') + 0)
-                BETWEEN {$dari} AND {$sampai}
-            )");
-                            }
-                            break;
+                    $judul = RentangUmur::find($kriteria);
+                    if ($judul && is_numeric($judul->dari) && is_numeric($judul->sampai)) {
+                        $dari   = $judul->dari;
+                        $sampai = $judul->sampai;
+                        $r->whereRaw("(DATE_FORMAT(FROM_DAYS(TO_DAYS(NOW()) - TO_DAYS(tanggallahir)), '%Y') + 0) BETWEEN {$dari} AND {$sampai}");
                     }
                 }
             );

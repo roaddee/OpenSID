@@ -11,7 +11,7 @@
  * Aplikasi dan source code ini dirilis berdasarkan lisensi GPL V3
  *
  * Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  *
  * Dengan ini diberikan izin, secara gratis, kepada siapa pun yang mendapatkan salinan
  * dari perangkat lunak ini dan file dokumentasi terkait ("Aplikasi Ini"), untuk diperlakukan
@@ -29,7 +29,7 @@
  * @package   OpenSID
  * @author    Tim Pengembang OpenDesa
  * @copyright Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * @copyright Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * @copyright Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  * @license   http://www.gnu.org/licenses/gpl.html GPL V3
  * @link      https://github.com/OpenSID/OpenSID
  *
@@ -38,19 +38,108 @@
 namespace App\Models;
 
 use App\Libraries\UserAgent;
-use App\Traits\ConfigIdNull;
+use App\Traits\WilayahNull;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Spatie\Activitylog\LogOptions;
+use Spatie\Activitylog\Models\Activity;
+use Spatie\Activitylog\Traits\LogsActivity;
 
 defined('BASEPATH') || exit('No direct script access allowed');
 
+/**
+ * @property int $id
+ * @property int $config_id
+ * @property string|null $gambar
+ * @property string $isi
+ * @property int $enabled
+ * @property \Illuminate\Support\Carbon $tgl_upload
+ * @property int|null $id_kategori
+ * @property int|null $id_user
+ * @property string $judul
+ * @property int $headline
+ * @property string|null $gambar1
+ * @property string|null $gambar2
+ * @property string|null $gambar3
+ * @property string|null $dokumen
+ * @property string|null $link_dokumen
+ * @property int $boleh_komentar
+ * @property string|null $slug
+ * @property int|null $hit
+ * @property int|null $tampilan
+ * @property int $slider
+ * @property string $tipe
+ * @property int|null $urut
+ * @property int $jenis_widget
+ * @property-read \App\Models\Agenda|null $agenda
+ * @property-read \App\Models\User|null $author
+ * @property-read \App\Models\Kategori|null $category
+ * @property-read \Illuminate\Database\Eloquent\Collection<int, \App\Models\Komentar> $comments
+ * @property-read int|null $comments_count
+ * @property-read mixed $kategori
+ * @property-read mixed $perkiraan_membaca
+ * @property-read void $url_gambar1
+ * @property-read void $url_gambar2
+ * @property-read void $url_gambar3
+ * @property-read void $url_gambar
+ * @property-read string $url_slug
+ * @property-read \Illuminate\Database\Eloquent\Collection<int, \App\Models\ArtikelWilayah> $wilayah
+ * @property-read int|null $wilayah_count
+ * @method static Builder<static>|Artikel active()
+ * @method static Builder<static>|Artikel arsip()
+ * @method static Builder<static>|Artikel artikelStatis()
+ * @method static Builder<static>|Artikel berdasarkan($thn, $bln, $hr, $url)
+ * @method static Builder<static>|Artikel cari($cari)
+ * @method static Builder<static>|Artikel dinamis()
+ * @method static Builder<static>|Artikel diunggahSekarang()
+ * @method static Builder<static>|Artikel enable()
+ * @method static Builder<static>|Artikel headline()
+ * @method static Builder<static>|Artikel kategori($id)
+ * @method static Builder<static>|Artikel keuangan()
+ * @method static Builder<static>|Artikel newModelQuery()
+ * @method static Builder<static>|Artikel newQuery()
+ * @method static Builder<static>|Artikel onlyArticle()
+ * @method static Builder<static>|Artikel openKab()
+ * @method static Builder<static>|Artikel query()
+ * @method static Builder<static>|Artikel sitemap()
+ * @method static Builder<static>|Artikel slideShow($gambarUtama = false)
+ * @method static Builder<static>|Artikel statis()
+ * @method static Builder<static>|Artikel whereBolehKomentar($value)
+ * @method static Builder<static>|Artikel whereConfigId($value)
+ * @method static Builder<static>|Artikel whereDokumen($value)
+ * @method static Builder<static>|Artikel whereEnabled($value)
+ * @method static Builder<static>|Artikel whereGambar($value)
+ * @method static Builder<static>|Artikel whereGambar1($value)
+ * @method static Builder<static>|Artikel whereGambar2($value)
+ * @method static Builder<static>|Artikel whereGambar3($value)
+ * @method static Builder<static>|Artikel whereHeadline($value)
+ * @method static Builder<static>|Artikel whereHit($value)
+ * @method static Builder<static>|Artikel whereId($value)
+ * @method static Builder<static>|Artikel whereIdKategori($value)
+ * @method static Builder<static>|Artikel whereIdUser($value)
+ * @method static Builder<static>|Artikel whereIsi($value)
+ * @method static Builder<static>|Artikel whereJenisWidget($value)
+ * @method static Builder<static>|Artikel whereJudul($value)
+ * @method static Builder<static>|Artikel whereLinkDokumen($value)
+ * @method static Builder<static>|Artikel whereSlider($value)
+ * @method static Builder<static>|Artikel whereSlug($value)
+ * @method static Builder<static>|Artikel whereTampilan($value)
+ * @method static Builder<static>|Artikel whereTglUpload($value)
+ * @method static Builder<static>|Artikel whereTipe($value)
+ * @method static Builder<static>|Artikel whereUrut($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Artikel withoutConfigId($configId = '')
+ * @property-read \Illuminate\Database\Eloquent\Collection<int, \App\Models\Activity> $activities
+ * @property-read int|null $activities_count
+ * @mixin \Eloquent
+ */
 class Artikel extends BaseModel
 {
-    use ConfigIdNull;
+    use LogsActivity;
+    use WilayahNull;
 
     public const ENABLE              = 1;
     public const HEADLINE            = 1;
@@ -138,6 +227,39 @@ class Artikel extends BaseModel
             static::deleteFile($model, 'gambar2', true);
             static::deleteFile($model, 'gambar3', true);
         });
+    }
+
+    public function tapActivity(Activity $activity, string $eventName): void
+    {
+        $request = request();
+
+        $activity->properties = $activity->properties->merge([
+            'ip'         => $request->ip(),
+            'url'        => $request->fullUrl(),
+            'method'     => $request->method(),
+            'user_agent' => $request->userAgent(),
+        ]);
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    public function getActivitylogOptions(): LogOptions
+    {
+        return LogOptions::defaults()
+            ->useLogName('Artikel')
+            ->setDescriptionForEvent(fn ($event) => sprintf(
+                'Artikel dengan judul "%s" telah di%s',
+                $this->judul ?? 'tidak diketahui',
+                match ($event) {
+                    'created' => 'buat',
+                    'updated' => 'ubah',
+                    'deleted' => 'hapus',
+                    default   => $event,
+                }
+            ))
+            ->logAll()
+            ->logOnlyDirty();
     }
 
     public static function deleteFile($model, ?string $file, $deleting = false): void
@@ -302,7 +424,7 @@ class Artikel extends BaseModel
      */
     public function scopeArsip($query)
     {
-        $kategori = json_decode(preg_replace('/\\\\/', '', (string) setting('anjungan_artikel')), null);
+        $kategori = json_decode((string) preg_replace('/\\\\/', '', (string) setting('anjungan_artikel')), null);
 
         $artikel = $query->select(Artikel::raw('*, YEAR(tgl_upload) AS thn, MONTH(tgl_upload) AS bln, DAY(tgl_upload) AS hri'))
             ->where([['enabled', 1], ['tgl_upload', '<', date('Y-m-d H:i:s')]]);
@@ -327,7 +449,7 @@ class Artikel extends BaseModel
     public function author()
     {
         return $this->belongsTo(User::class, 'id_user')
-            ->withDefault(static fn () => new User(['nama' => 'ADMIN']));
+            ->withDefault(static fn (): User => new User(['nama' => 'ADMIN']));
     }
 
     /**
@@ -358,6 +480,30 @@ class Artikel extends BaseModel
     public function agenda()
     {
         return $this->hasOne(Agenda::class, 'id_artikel');
+    }
+
+    /**
+     * Relasi ke tabel jembatan artikel_wilayah.
+     */
+    public function wilayah(): HasMany
+    {
+        return $this->hasMany(ArtikelWilayah::class);
+    }
+
+    /**
+     * Nama tabel pivot wilayah untuk model ini.
+     */
+    public function wilayahPivotTable(): string
+    {
+        return 'artikel_wilayah';
+    }
+
+    /**
+     * Nama foreign key di tabel pivot wilayah.
+     */
+    public function wilayahPivotForeignKey(): string
+    {
+        return 'artikel_id';
     }
 
     public function getPerkiraanMembacaAttribute()

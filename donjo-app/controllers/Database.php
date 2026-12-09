@@ -11,7 +11,7 @@
  * Aplikasi dan source code ini dirilis berdasarkan lisensi GPL V3
  *
  * Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  *
  * Dengan ini diberikan izin, secara gratis, kepada siapa pun yang mendapatkan salinan
  * dari perangkat lunak ini dan file dokumentasi terkait ("Aplikasi Ini"), untuk diperlakukan
@@ -29,7 +29,7 @@
  * @package   OpenSID
  * @author    Tim Pengembang OpenDesa
  * @copyright Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * @copyright Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * @copyright Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  * @license   http://www.gnu.org/licenses/gpl.html GPL V3
  * @link      https://github.com/OpenSID/OpenSID
  *
@@ -37,7 +37,6 @@
 
 defined('BASEPATH') || exit('No direct script access allowed');
 
-use App\Libraries\Acak;
 use App\Libraries\Database as LibrariesDatabase;
 use App\Libraries\Ekspor;
 use App\Libraries\FlxZipArchive;
@@ -50,15 +49,15 @@ use App\Models\LogRestoreDesa;
 use App\Models\Migrasi;
 use App\Models\SettingAplikasi;
 use App\Models\User;
+use App\Services\FolderDesaCleaner\FolderDesaKeepList;
+use App\Services\FolderDesaCleaner\FolderDesaScanner;
 use App\Traits\Download;
 use Carbon\Carbon;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\View;
 use STS\ZipStream\Facades\Zip;
-use Symfony\Component\Process\Process;
 
 class Database extends Admin_Controller
 {
@@ -80,6 +79,7 @@ class Database extends Admin_Controller
 
     public function index(): void
     {
+        $kebutuhan = Sistem::cekKebutuhanSistem();
         $data = [
             'content'      => 'admin.database.backup',
             'form_action'  => setting('multi_desa') ? ci_route('multiDB.restore') : ci_route('database.restore'),
@@ -88,7 +88,9 @@ class Database extends Admin_Controller
             'act_tab'      => 1,
             'inkremental'  => LogBackup::where('status', '<', 2)->latest()->first(),
             'restore'      => LogRestoreDesa::where('status', '=', 0)->exists(),
-            'memory_limit' => Arr::get(Sistem::cekKebutuhanSistem(), 'memory_limit.result'),
+            'memory_limit' => Arr::get($kebutuhan, 'memory_limit.result'),
+            'upload_max'   => Arr::get($kebutuhan, 'upload_max_filesize.result'),
+            'post_max'     => Arr::get($kebutuhan, 'post_max_size.result'),
         ];
 
         view('admin.database.index', $data);
@@ -110,12 +112,11 @@ class Database extends Admin_Controller
         set_time_limit(0);              // making maximum execution time unlimited
         ob_implicit_flush(1);           // Send content immediately to the browser on every statement which produces output
         ob_end_flush();
-        $doesntHaveMigrasiConfigId = ! Schema::hasColumn('migrasi', 'config_id');
-        $mode                      = $this->input->get('mode');
+        $mode = $this->input->get('mode');
         if ($mode == 'all') {
-            Migrasi::when($doesntHaveMigrasiConfigId, static fn ($q) => $q->withoutConfigId())->whereNotNull('id')->delete();
+            Migrasi::whereNotNull('id')->delete();
         } else {
-            $migrasiTerakhir = Migrasi::when($doesntHaveMigrasiConfigId, static fn ($q) => $q->withoutConfigId())->orderBy('id', 'desc')->first();
+            $migrasiTerakhir = Migrasi::orderBy('id', 'desc')->first();
             if ($migrasiTerakhir) {
                 $migrasiTerakhir->delete();
             }
@@ -134,7 +135,7 @@ class Database extends Admin_Controller
             }
 
             // Parameter force_all untuk backup semua desa (hanya valid untuk super admin, bukan database gabungan)
-            $forceAll = $this->input->get('force_all') === '1' && super_admin() && ! setting('multi_desa');
+            $forceAll = $this->input->get('force_all') === '1' && is_super_admin() && ! setting('multi_desa');
 
             if ($forceAll) {
                 $dbName = (new Ekspor())->backup();
@@ -159,32 +160,61 @@ class Database extends Admin_Controller
 
     public function desa_backup()
     {
+        // Matikan semua buffer sebelum streaming
+        while (ob_get_level() > 0) {
+            ob_end_clean();
+        }
+
+        set_time_limit(0);
+        ignore_user_abort(true);
+
+        // Mapping file dengan path yang benar dan validasi symlink
+        $files = collect(Storage::disk('desa')->allFiles())
+            ->filter(static function ($file) {
+                $fullPath = Storage::disk('desa')->path($file);
+
+                // Skip symlink untuk mencegah corrupt/infinite loop
+                if (is_link($fullPath)) {
+                    return false; // Skip symbolic link
+                }
+
+                // Skip file yang tidak bisa dibaca atau tidak ada
+                return ! (! file_exists($fullPath) || ! is_readable($fullPath));
+            })
+            ->mapWithKeys(static fn ($file) => [
+                Storage::disk('desa')->path($file) => $file,
+            ])
+            ->toArray();
+
+        if (empty($files)) {
+            return redirect_with('error', 'Backup folder desa gagal: Tidak ada file dalam folder desa untuk di-backup', 'database');
+        }
+
         return Zip::create(
             name: 'backup_folder_desa_' . date('Y_m_d') . '.zip',
-            files: collect(Storage::disk('desa')->allFiles())
-                ->mapWithKeys(static fn ($file) => [base_path("desa/{$file}") => $file])
-                ->toArray()
-        )
-            ->response()
-            ->send();
+            files: $files
+        );
     }
 
     public function desa_inkremental()
     {
+        return view('admin.database.inkremental');
+    }
+
+    public function desa_inkremental_datatables()
+    {
         if ($this->input->is_ajax_request()) {
-            return datatables(LogBackup::query())
+            return datatables()->of(LogBackup::query())
                 ->addIndexColumn()
-                ->addColumn('aksi', static function ($row): string {
-                    return View::make('admin.layouts.components.buttons.hapus', [
-                        'url'           => ci_route('database.inkremental_delete', $row->id),
-                        'confirmDelete' => true,
-                    ])->render();
-                })
+                ->addColumn('aksi', static fn ($row): string => View::make('admin.layouts.components.buttons.hapus', [
+                    'url'           => ci_route('database.inkremental_delete', $row->id),
+                    'confirmDelete' => true,
+                ])->render())
                 ->rawColumns(['aksi'])
                 ->make();
         }
 
-        return view('admin.database.inkremental');
+        return show_404();
     }
 
     public function inkremental_job()
@@ -202,9 +232,9 @@ class Database extends Admin_Controller
             ]);
         }
 
-        $process = new Process(['php', '-f', FCPATH . 'index.php', 'job', 'backup_inkremental', $lokasi]);
-        $process->disableOutput()->setOptions(['create_new_console' => true]);
-        $process->start();
+        $index = escapeshellarg(PUBLICPATH . 'index.php');
+        $lok   = escapeshellarg($lokasi);
+        shell_exec('nohup ' . escapeshellarg($this->phpCliBinary()) . " -f {$index} job backup_inkremental {$lok} > /dev/null 2>&1 &");
 
         return json([
             'status'  => true,
@@ -231,58 +261,180 @@ class Database extends Admin_Controller
         redirect_with('error', 'Data gagal dihapus', 'database/desa_inkremental');
     }
 
-    public function restore(): void
+    public function restore()
     {
-        // isMultiDB();
-        // isSiapPakai();
         isCan('u', 'database', true, true);
 
-        $token   = setting('layanan_opendesa_token');
+        $token            = setting('layanan_opendesa_token');
+        $telegramSettings = SettingAplikasi::whereIn('key', ['telegram_notifikasi', 'telegram_token', 'telegram_user_id'])
+            ->pluck('value', 'key')
+            ->all();
+        $emailSettings = SettingAplikasi::whereIn('key', ['email_notifikasi', 'email_protocol', 'email_smtp_host', 'email_smtp_user', 'email_smtp_pass', 'email_smtp_port', 'email_smtp_encryption'])
+            ->pluck('value', 'key')
+            ->all();
         $pesan   = 'Proses restore database berhasil';
         $success = false;
 
         try {
             $this->session->sedang_restore = 1;
-            $filename                      = $this->file_restore();
 
-            // Validasi app_key dari file SQL.gz
-            if (! $this->validateAppKeyFromSqlFile($filename)) {
-                throw new Exception('File backup tidak dapat di-restore. File backup berasal dari instalasi OpenSID yang berbeda (App Key tidak cocok). Pastikan Anda menggunakan file backup dari instalasi yang sama.');
+            $filename     = $this->file_restore();
+            $paksaRestore = $this->input->post('paksa_restore') === 'Y';
+
+            // Saat "Pertahankan kredensial lokal" dicentang, restore dari instalasi
+            // berbeda diizinkan — lewati cek kecocokan App Key.
+            if (! $paksaRestore && ! $this->validateAppKeyFromSqlFile($filename)) {
+                throw new Exception('File backup tidak dapat di-restore. File backup berasal dari instalasi OpenSID yang berbeda (App Key tidak cocok). Centang "Pertahankan kredensial lokal" untuk tetap melanjutkan.');
             }
 
-            $connection = DB::connection();
-            $connection->statement('SET FOREIGN_KEY_CHECKS=0');
-            $success = (new Ekspor())->restore($filename);
-            $connection->statement('SET FOREIGN_KEY_CHECKS=1');
-        } catch (Exception $e) {
-            $this->session->sedang_restore = 0;
-            $pesan                         = $e->getMessage();
+            DB::statement('SET FOREIGN_KEY_CHECKS=0');
+            $success = (new Ekspor())->restore($filename, $paksaRestore);
+        } catch (Throwable $e) {
+            logger()->error($e);
+            $pesan = $e->getMessage();
         } finally {
+            // Reconnect karena koneksi PDO lama bisa stale setelah MySQLImport
+            // menimpa seluruh database via koneksi mysqli terpisah.
+            DB::reconnect();
+            DB::statement('SET FOREIGN_KEY_CHECKS=1');
+
             if ($this->input->post('hapus_token') == 'N') {
                 SettingAplikasi::where('key', 'layanan_opendesa_token')->update(['value' => $token]);
             }
-            $this->session->sedang_restore = 0;
-            if ($success) {
-                redirect_with('success', $pesan);
-            } else {
-                redirect_with('error', $pesan);
+
+            // Pertahankan kredensial lokal: kembalikan setelan notifikasi lokal agar
+            // notifikasi login tidak terkirim ke admin instalasi asal backup, dan paksa
+            // admin verifikasi ulang karena hash password bisa berubah setelah restore.
+            if ($this->input->post('paksa_restore') === 'Y') {
+                foreach ($telegramSettings as $key => $value) {
+                    SettingAplikasi::where('key', $key)->update(['value' => $value]);
+                }
+
+                if ($emailSettings !== []) {
+                    foreach ($emailSettings as $key => $value) {
+                        SettingAplikasi::where('key', $key)->update(['value' => $value]);
+                    }
+                }
+
+                // Mass update tidak memicu model events sehingga QueryCacheable tidak
+                // otomatis di-invalidate. Flush eksplisit agar request berikutnya membaca
+                // setelan notifikasi yang sudah dikembalikan dari DB.
+                (new SettingAplikasi())->flushQueryCache();
+
+                $this->session->change_password = true;
             }
+
+            $this->session->sedang_restore = 0;
+
+            if ($success) {
+                return redirect_with('success', $pesan);
+            }
+
+            return redirect_with('error', $pesan, 'database', true);
         }
     }
 
-    public function acak()
+    /**
+     * Scan folder desa/ dan tampilkan kandidat file untuk dihapus.
+     * Hanya dapat diakses oleh super admin.
+     */
+    public function bersih_folder(): void
     {
         isCan('u');
-        if (setting('penggunaan_server') != 6 && ! super_admin()) {
-            return null;
+        if (! super_admin()) {
+            redirect('database');
         }
-        $acakModel = new Acak();
-        $data      = [
-            'penduduk' => $acakModel->acakPenduduk(),
-            'keluarga' => $acakModel->acakKeluarga(),
+
+        // "Scan ulang" mengosongkan daftar file yang dipertahankan (mulai dari awal);
+        // navigasi biasa ke tab mempertahankan pilihan sebelumnya.
+        if ($this->input->get('rescan')) {
+            (new FolderDesaKeepList())->clear();
+        }
+
+        $this->tampilkanScanBersihFolder();
+    }
+
+    /**
+     * Simpan pilihan (file yang di-deselect / dipertahankan) tanpa menghapus,
+     * agar pilihan tetap berlaku saat kembali ke tab maupun saat proses Acak.
+     */
+    public function simpan_bersih_folder(): void
+    {
+        isCan('u');
+        if (! super_admin()) {
+            redirect('database');
+        }
+
+        (new FolderDesaKeepList())->set($this->keepDariRequest());
+
+        $this->tampilkanScanBersihFolder(tersimpan: true);
+    }
+
+    /**
+     * Hapus file (semua hasil scan KECUALI yang dipertahankan) dan tampilkan hasil.
+     * Pilihan file yang dipertahankan juga disimpan. Hanya untuk super admin.
+     */
+    public function hapus_bersih_folder(): void
+    {
+        isCan('u');
+        if (! super_admin()) {
+            redirect('database');
+        }
+
+        $keep = $this->keepDariRequest();
+        (new FolderDesaKeepList())->set($keep);
+
+        $scanner   = new FolderDesaScanner();
+        $partition = FolderDesaScanner::partition($scanner->scan(), $keep);
+
+        $data = [
+            'act_tab' => 3,
+            'content' => 'admin.database.bersih_folder',
+            'step'    => 'result',
+            'result'  => $scanner->delete($partition['bulkKeys'], $partition['filePaths']),
         ];
 
-        return view('admin.database.acak.index', $data);
+        view('admin.database.index', $data);
+    }
+
+    /**
+     * Render langkah scan Bersihkan Folder Desa dengan daftar file yang
+     * dipertahankan (tersimpan) diterapkan.
+     */
+    private function tampilkanScanBersihFolder(bool $tersimpan = false): void
+    {
+        $data = [
+            'act_tab'   => 3,
+            'content'   => 'admin.database.bersih_folder',
+            'step'      => 'scan',
+            'groups'    => (new FolderDesaScanner())->scan(),
+            'keep'      => (new FolderDesaKeepList())->get(),
+            'scannedAt' => Carbon::now(),
+            'tersimpan' => $tersimpan,
+        ];
+
+        view('admin.database.index', $data);
+    }
+
+    /**
+     * Path relatif yang dipertahankan (di-deselect) dari request, dikirim sebagai
+     * JSON pada field keep_json.
+     *
+     * @return list<string>
+     */
+    private function keepDariRequest(): array
+    {
+        $keep = (array) $this->input->post('keep_paths');
+
+        $json = $this->input->post('keep_json');
+        if (is_string($json) && $json !== '') {
+            $decoded = json_decode($json, true);
+            if (is_array($decoded)) {
+                $keep = array_merge($keep, $decoded);
+            }
+        }
+
+        return array_values(array_filter($keep, 'is_string'));
     }
 
     // Digunakan untuk server yg hanya digunakan untuk web publik
@@ -344,11 +496,15 @@ class Database extends Admin_Controller
             ], 400);
         }
 
-        $user = User::when($method == 'telegram', static fn ($query) => $query->whereNotNull('telegram_verified_at'))
-            ->when($method == 'email', static fn ($query) => $query->whereNotNull('email_verified_at'))
-            ->first();
+        $user = auth('admin')->user();
 
-        if ($user == null) {
+        $isVerified = $user && match ($method) {
+            'telegram' => null !== $user->telegram_verified_at,
+            'email'    => null !== $user->email_verified_at,
+            default    => false,
+        };
+
+        if (! $isVerified) {
             return json([
                 'status'  => false,
                 'message' => "{$method} belum terverifikasi",
@@ -371,9 +527,11 @@ class Database extends Admin_Controller
                 'message' => "Kode verifikasi sudah terkirim ke {$method}",
             ]);
         } catch (Exception $e) {
+            logger()->error($e);
+
             return json([
-                'status'   => false,
-                'messages' => $e->getMessage(),
+                'status'  => false,
+                'message' => 'Tidak dapat mengirim kode verifikasi saat ini. Silakan coba lagi nanti.',
             ], 400);
         }
     }
@@ -394,7 +552,7 @@ class Database extends Admin_Controller
             return json([
                 'status'  => false,
                 'message' => 'Kode OTP Salah',
-            ]);
+            ], 400);
         }
 
         show_404();
@@ -410,7 +568,7 @@ class Database extends Admin_Controller
             return json([
                 'status'  => false,
                 'message' => 'Kode OTP Salah',
-            ]);
+            ], 400);
         }
 
         $this->session->kode_otp = null;
@@ -429,30 +587,32 @@ class Database extends Admin_Controller
                 return json([
                     'status'  => false,
                     'message' => $this->upload->display_errors(null, null),
-                ]);
+                ], 400);
             }
             $uploadData = $this->upload->data();
 
             $id = LogRestoreDesa::create([
-                'ukuran'     => $uploadData['file_name'],
-                'path'       => $uploadData['full_path'],
-                'restore_at' => date('Y-m-d H:i:s'),
-                'status'     => 0,
+                'ukuran'        => $uploadData['file_name'],
+                'path'          => $uploadData['full_path'],
+                'restore_at'    => date('Y-m-d H:i:s'),
+                'status'        => 0,
+                'paksa_restore' => $this->input->post('paksa_restore_desa') === 'Y',
             ])->id;
 
-            $process = new Process(['php', '-f', FCPATH . 'index.php', 'job', 'restore_desa', $id]);
-            $process->disableOutput()->setOptions(['create_new_console' => true]);
-            $process->start();
+            $index = escapeshellarg(PUBLICPATH . 'index.php');
+            shell_exec('nohup ' . escapeshellarg($this->phpCliBinary()) . " -f {$index} job restore_desa " . (int) $id . ' > /dev/null 2>&1 &');
 
             return json([
                 'status'  => true,
-                'message' => 'upload file berhasil. restore dijalankan melalui job background',
+                'message' => 'Upload file berhasil, restore dijalankan melalui job background',
             ]);
         } catch (Exception $e) {
+            logger()->error($e);
+
             return json([
-                'status'   => false,
-                'messages' => $e->getMessage(),
-            ]);
+                'status'  => false,
+                'message' => 'Upload file gagal, silakan coba lagi nanti.',
+            ], 400);
         }
     }
 
@@ -468,6 +628,25 @@ class Database extends Admin_Controller
             $value->save();
         }
         redirect($this->controller);
+    }
+
+    /**
+     * Status restore folder desa terkini untuk polling dari frontend.
+     * Status: 0 = proses, 1 = selesai, -1 = gagal, 3 = dibatalkan.
+     */
+    public function status_restore()
+    {
+        $log = LogRestoreDesa::latest()->first();
+
+        return json([
+            'status'  => $log ? (int) $log->status : null,
+            'message' => match ($log?->status) {
+                1       => 'Restore folder desa berhasil.',
+                -1      => 'Restore folder desa gagal.',
+                3       => 'Restore dibatalkan.',
+                default => 'Sedang dalam proses...',
+            },
+        ]);
     }
 
     public function file_restore()
@@ -573,5 +752,20 @@ class Database extends Admin_Controller
             // Jika terjadi error dalam validasi, anggap valid untuk menghindari blocking
             return true;
         }
+    }
+
+    /**
+     * Temukan biner PHP CLI yang bisa dipakai untuk proses job background.
+     *
+     * PHP_BINARY pada konteks FPM adalah daemon php-fpm, bukan biner CLI. Pemetaannya
+     * berbeda-beda tergantung lingkungan:
+     *   Homebrew macOS : …/sbin/php-fpm        → …/bin/php
+     *   Docker         : /usr/local/bin/php-fpm → /usr/local/bin/php
+     *   Ubuntu/Debian  : /usr/sbin/php-fpm8.4   → /usr/bin/php8.4
+     *   Local/Laragon  : …/bin/php-fpm          → …/bin/php
+     */
+    private function phpCliBinary(): string
+    {
+        return php_cli_binary();
     }
 }

@@ -11,7 +11,7 @@
  * Aplikasi dan source code ini dirilis berdasarkan lisensi GPL V3
  *
  * Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  *
  * Dengan ini diberikan izin, secara gratis, kepada siapa pun yang mendapatkan salinan
  * dari perangkat lunak ini dan file dokumentasi terkait ("Aplikasi Ini"), untuk diperlakukan
@@ -29,7 +29,7 @@
  * @package   OpenSID
  * @author    Tim Pengembang OpenDesa
  * @copyright Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * @copyright Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * @copyright Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  * @license   http://www.gnu.org/licenses/gpl.html GPL V3
  * @link      https://github.com/OpenSID/OpenSID
  *
@@ -85,49 +85,72 @@ class MasaAktifAkunService
     }
 
     /**
-     * Menonaktifkan akun pengguna yang tidak aktif dan mengirim notifikasi.
+     * Cek apakah akun sudah melewati batas masa aktif tanpa efek samping.
      *
-     * @return array Hasil proses (jumlah akun dinonaktifkan, pesan)
+     * @param User $user Pengguna yang diperiksa.
+     *
+     * @return bool True jika akun dormant.
      */
-    public function deactivateInactiveAccounts(): array
+    public function isDormant(User $user): bool
     {
+        if (! setting('masa_akun_pengguna')) {
+            return false;
+        }
+
         $masaTidakAktifHari = (int) setting('masa_akun_tidak_aktif');
         if ($masaTidakAktifHari <= 0) {
-            return ['success' => false, 'message' => 'Pengaturan masa akun tidak aktif tidak valid.'];
+            return false;
         }
 
-        $tanggalBatas = Carbon::now()->subDays($masaTidakAktifHari);
+        if ($user->last_login === null) {
+            return false;
+        }
 
-        // Ambil pengguna yang aktif tetapi last login nya null.
-        $nullLastLoginUsers = User::where('active', AktifEnum::AKTIF) // Hanya targetkan pengguna yang masih aktif
-            ->where('id', '!=', super_admin()) // Jangan pilih super admin
-            ->whereNull('last_login')
-            ->update(['last_login' => Carbon::now()]);
+        if (! Carbon::parse($user->last_login)->lessThan(Carbon::now()->subDays($masaTidakAktifHari))) {
+            return false;
+        }
 
-        // Ambil pengguna yang aktif tetapi tidak login dalam rentang waktu yang ditentukan.
-        $inactiveUsers = User::where('active', AktifEnum::AKTIF) // Hanya targetkan pengguna yang masih aktif
-            ->where('id', '!=', super_admin()) // Jangan nonaktifkan super admin
-            ->whereNotNull('last_login')
-            ->where('last_login', '<', $tanggalBatas) // Sudah lama tidak login
-            ->get();
+        return $user->id != super_admin();
+    }
 
-        $deactivatedCount = 0;
-
-        foreach ($inactiveUsers as $user) {
-            $user->active = AktifEnum::TIDAK_AKTIF;
+    /**
+     * Memeriksa apakah akun pengguna sudah tidak aktif terlalu lama saat login.
+     * Jika ya, nonaktifkan akun dan kembalikan pesan error.
+     *
+     * @param User $user Pengguna yang sedang mencoba login.
+     *
+     * @return string|null Pesan error jika akun dinonaktifkan, null jika akun masih aktif.
+     */
+    public function checkAndDeactivateIfInactive(User $user): ?string
+    {
+        // Akun belum pernah login — set last_login ke sekarang agar timer mulai berjalan
+        if ($user->last_login === null && setting('masa_akun_pengguna') && $user->id != super_admin() && (int) setting('masa_akun_tidak_aktif') > 0) {
+            $user->last_login = Carbon::now();
             $user->save();
-            $deactivatedCount++;
 
-            $this->sendAccountActivatedNotification($user);
+            return null;
         }
 
-        if ($deactivatedCount > 0) {
-            logger()->info("Berhasil menonaktifkan {$deactivatedCount} akun tidak aktif.");
-
-            return ['success' => true, 'count' => $deactivatedCount, 'message' => "Berhasil menonaktifkan {$deactivatedCount} akun tidak aktif."];
+        if (! $this->isDormant($user)) {
+            return null;
         }
 
-        return ['success' => false, 'message' => 'Tidak ada akun yang dinonaktifkan karena semua akun aktif dalam rentang waktu yang ditentukan.'];
+        $masaTidakAktifHari = (int) setting('masa_akun_tidak_aktif');
+        $message            = "Login gagal. Akun Anda telah dinonaktifkan karena tidak digunakan selama lebih dari {$masaTidakAktifHari} hari. Silakan hubungi administrator untuk mengaktifkan kembali.";
+
+        // Akun sudah nonaktif: kembalikan pesan yang sama tanpa memproses ulang.
+        if ((int) $user->active === AktifEnum::TIDAK_AKTIF) {
+            return $message;
+        }
+
+        $user->active = AktifEnum::TIDAK_AKTIF;
+        $user->save();
+
+        $this->sendAccountActivatedNotification($user);
+
+        logger()->notice("Akun pengguna '{$user->nama}' ({$user->username}) dinonaktifkan saat login karena tidak aktif selama lebih dari {$masaTidakAktifHari} hari.");
+
+        return $message;
     }
 
     /**
@@ -177,7 +200,7 @@ class MasaAktifAkunService
 
         // TODO: Ganti dengan helper log aktivitas OpenSID jika tersedia, contoh: log_activity($message);
         activity()
-            ->causedBy(auth()->id) // Jika dijalankan oleh sistem, penyebabnya adalah user itu sendiri
+            ->causedBy(auth()->user() ?? $user) // Jika dijalankan oleh sistem, penyebabnya adalah user itu sendiri
             ->performedOn($user)
             ->inLog('Akun')
             ->event($event)

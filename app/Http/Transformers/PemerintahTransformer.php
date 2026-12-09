@@ -11,7 +11,7 @@
  * Aplikasi dan source code ini dirilis berdasarkan lisensi GPL V3
  *
  * Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  *
  * Dengan ini diberikan izin, secara gratis, kepada siapa pun yang mendapatkan salinan
  * dari perangkat lunak ini dan file dokumentasi terkait ("Aplikasi Ini"), untuk diperlakukan
@@ -29,7 +29,7 @@
  * @package   OpenSID
  * @author    Tim Pengembang OpenDesa
  * @copyright Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * @copyright Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * @copyright Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  * @license   http://www.gnu.org/licenses/gpl.html GPL V3
  * @link      https://github.com/OpenSID/OpenSID
  *
@@ -49,33 +49,66 @@ use Modules\Kehadiran\Models\Kehadiran;
 
 class PemerintahTransformer extends TransformerAbstract
 {
-    public function transform(Pamong $pemerintah)
+    public function transform(Pamong $pemerintah): array
     {
+        $today = Carbon::now()->format('Y-m-d');
+
         $kehadiran = Kehadiran::where('pamong_id', $pemerintah->pamong_id)
-            ->where('tanggal', Carbon::now()->format('Y-m-d'))
-            ->orderBy('id', 'DESC')->first();
+            ->where('tanggal', $today)
+            ->latest('id')
+            ->first();
 
         $defaultFoto = ($pemerintah->pamong_sex_id ?? 1) == 1 ? 'kuser.png' : 'wuser.png';
 
-        $tampilkanStatusKehadiran = ! JamKerja::libur()->exists() && ! HariLibur::liburNasional()->exists()
+        $isHariLiburNasional = HariLibur::liburNasional()->exists();
+        $isJamLibur          = JamKerja::libur()->exists();
+
+        $tampilkanStatusKehadiran = (! $isJamLibur && ! $isHariLiburNasional)
             || setting('tampilkan_status_kehadiran_pada_hari_libur');
 
-        $pemerintah->id               = (int) $pemerintah->pamong_id;
-        $pemerintah->nama_jabatan     = $pemerintah->status_pejabat == StatusEnum::YA ? setting('sebutan_pj_kepala_desa') . ' ' . $pemerintah->jabatan->nama : $pemerintah->jabatan->nama;
-        $pemerintah->kehadiran        = $tampilkanStatusKehadiran ? $pemerintah->kehadiran : null;
-        $pemerintah->foto             = $this->urlAsset($pemerintah->foto_staff ?? $defaultFoto, $defaultFoto);
-        $pemerintah->nama             = $pemerintah->pamong_nama;
-        $pemerintah->status_kehadiran = ! HariLibur::liburNasional()->exists() ? ucwords($kehadiran ? $kehadiran->status_kehadiran : 'Belum Rekam Kehadiran') : 'Hari Libur';
-        $pemerintah->tanggal          = $kehadiran ? $kehadiran->tanggal : null;
-        $pemerintah->hari_libur       = ! HariLibur::liburNasional()->exists();
+        return [
+            // Data utama
+            'id'           => (int) $pemerintah->pamong_id,
+            'nama'         => $pemerintah->pamong_nama,
+            'nama_jabatan' => $pemerintah->status_pejabat == StatusEnum::YA
+                ? setting('sebutan_pj_kepala_desa') . ' ' . $pemerintah->jabatan->nama
+                : $pemerintah->jabatan->nama,
+            'tupoksi' => $pemerintah->jabatan->tupoksi ?? null,
 
-        return $pemerintah->toArray();
+            // Bagan untuk organisasi charts
+            'atasan'        => $pemerintah->atasan ? (int) $pemerintah->atasan : null,
+            'bagan_tingkat' => $pemerintah->bagan_tingkat,
+            'bagan_offset'  => $pemerintah->bagan_offset,
+            'bagan_layout'  => $pemerintah->bagan_layout,
+            'bagan_warna'   => $pemerintah->bagan_warna,
+
+            // Data media sosial dan foto
+            'foto'         => $this->urlAsset($pemerintah->foto_staff ?? $defaultFoto, $defaultFoto),
+            'media_sosial' => $pemerintah->media_sosial,
+
+            // Data kehadiran
+            'status_kehadiran' => $isHariLiburNasional
+                ? 'Hari Libur'
+                : ucwords($kehadiran->status_kehadiran ?? 'Belum Rekam Kehadiran'),
+
+            'kehadiran' => $tampilkanStatusKehadiran && $kehadiran ? [
+                'status_kehadiran' => ucwords($kehadiran->status_kehadiran),
+                'jam_masuk'        => $kehadiran->jam_masuk,
+                'jam_keluar'       => $kehadiran->jam_keluar,
+                'tanggal'          => $kehadiran->tanggal,
+            ] : null,
+
+            // Informasi tambahan
+            'hari_libur' => $isHariLiburNasional,
+        ];
     }
 
     private function urlAsset(?string $foto = null, ?string $defaultFoto = null)
     {
         return URL::signedRoute('storage.desa', [
-            'path'        => (string) Str::of(LOKASI_USER_PICT)->remove('desa/')->append($foto),
+            'path' => (string) Str::of(LOKASI_USER_PICT)
+                ->remove('desa/')
+                ->append($foto),
             'default'     => "images/pengguna/{$defaultFoto}",
             'defaultDisk' => 'assets',
         ]);

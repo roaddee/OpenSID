@@ -2,16 +2,16 @@
 
 @include('admin.layouts.components.asset_datatables')
 @section('title')
-    <h1>
-        <h1>Peta Wilayah {{ $nama_wilayah }}</h1>
+    <h1 class="text-truncate" style="max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;" title="Peta Wilayah {{ $nama_wilayah }}">
+        Peta Wilayah {{ $nama_wilayah }}
     </h1>
 @endsection
 
 @section('breadcrumb')
     @foreach ($breadcrumb as $tautan)
-        <li><a href="{{ $tautan['link'] }}"> {{ $tautan['judul'] }}</a></li>
+        <li><a href="{{ $tautan['link'] }}" class="text-truncate" style="max-width: 200px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; vertical-align: middle;" title="{{ $tautan['judul'] }}"> {{ $tautan['judul'] }}</a></li>
     @endforeach
-    <li class="active">Peta Wilayah {{ $nama_wilayah }}</li>
+    <li class="active text-truncate" style="max-width: 200px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; vertical-align: middle;" title="Peta Wilayah {{ $nama_wilayah }}">Peta Wilayah {{ $nama_wilayah }}</li>
 @endsection
 
 @section('content')
@@ -21,6 +21,7 @@
         <form action="{{ $form_action }}" method="POST" enctype="multipart/form-data" class="form-horizontal">
             <div class="box-body">
                 <div id="tampil-map">
+                    @include('admin.gis.cetak_peta')
                     <input type="hidden" id="path" name="path" value="{{ $wil_ini['path'] }}">
                     <input type="hidden" name="id" id="id" value="{{ $wil_ini['id'] }}" />
                     <input type="hidden" name="zoom" id="zoom" value="{{ $wil_ini['zoom'] }}" />
@@ -59,6 +60,17 @@
                         data-body="Apakah yakin akan mengosongkan peta wilayah ini?"
                     ><i class="fa fa fa-trash-o"></i>Kosongkan</a>
                     @include('admin.layouts.components.buttons.ekspor_gpx')
+                    @if (can('u') && class_exists(\Modules\BatasWilayah\Services\BatasWilayahService::class))
+                        <a
+                            href="#"
+                            data-href="{{ ci_route('identitas_desa.generate_boundary', 'wilayah') }}"
+                            class="btn btn-social bg-olive btn-sm"
+                            title="Ambil batas wilayah dari server pantau"
+                            data-toggle="modal"
+                            data-target="#confirm-status"
+                            data-body="Ambil batas wilayah {{ $nama_wilayah }} (path/polygon) dari server pantau secara otomatis?"
+                        ><i class="fa fa-globe"></i> Ambil dari Pantau</a>
+                    @endif
                     <button type='reset' class='btn btn-social btn-danger btn-sm' id="reset-peta"><i class='fa fa-times'></i> Reset</button>
                     <button type='submit' class='btn btn-social btn-info btn-sm pull-right'><i class='fa fa-check'></i> Simpan</button>
                 </div>

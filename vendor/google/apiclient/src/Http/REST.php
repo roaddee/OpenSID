@@ -84,12 +84,11 @@ class REST
             $response = $httpHandler($request);
         } catch (RequestException $e) {
             // if Guzzle throws an exception, catch it and handle the response
-            // In Guzzle 7, the response is on RequestException, but in Guzzle 8
-            // it is only on its ResponseException subclass
-            $response = method_exists($e, 'getResponse') ? $e->getResponse() : null;
-            if (null === $response) {
+            if (!$e->hasResponse()) {
                 throw $e;
             }
+
+            $response = $e->getResponse();
         }
 
         return self::decodeHttpResponse($response, $request, $expectedClass);

@@ -11,7 +11,7 @@
  * Aplikasi dan source code ini dirilis berdasarkan lisensi GPL V3
  *
  * Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  *
  * Dengan ini diberikan izin, secara gratis, kepada siapa pun yang mendapatkan salinan
  * dari perangkat lunak ini dan file dokumentasi terkait ("Aplikasi Ini"), untuk diperlakukan
@@ -29,7 +29,7 @@
  * @package   OpenSID
  * @author    Tim Pengembang OpenDesa
  * @copyright Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * @copyright Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * @copyright Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  * @license   http://www.gnu.org/licenses/gpl.html GPL V3
  * @link      https://github.com/OpenSID/OpenSID
  *
@@ -37,6 +37,7 @@
 
 use App\Enums\SistemEnum;
 use App\Enums\StatusEnum;
+use App\Http\Middleware\SecurityHeaders;
 use App\Libraries\Keuangan;
 use App\Models\Agenda;
 use App\Models\ArsipArtikel;
@@ -51,36 +52,41 @@ use App\Models\StatistikPengunjung;
 use App\Models\TeksBerjalan;
 use App\Models\Widget;
 use App\Services\LaporanPenduduk;
-use Illuminate\Support\Facades\Schema;
+use Illuminate\Routing\Controllers\HasMiddleware;
 use Illuminate\Support\Facades\View;
 use Modules\Kehadiran\Models\HariLibur;
 use Modules\Kehadiran\Models\JamKerja;
+use App\Services\Penjaga\PenjagaPermintaan;
 use Modules\Pelanggan\Services\PelangganService;
-use Symfony\Component\HttpFoundation\Session\Session;
 
 defined('BASEPATH') || exit('No direct script access allowed');
 
-class Web_Controller extends MY_Controller
+class Web_Controller extends MY_Controller implements HasMiddleware
 {
-    public $CI;
     public $cek_anjungan;
 
     public function __construct()
     {
         parent::__construct();
-        $CI           = &get_instance();
         $this->header = identitas();
-        $this->load->helper('theme');
 
         theme_active();
 
         if (setting('offline_mode') == 2 || (setting('offline_mode') == 1 && can('b', 'web'))) {
-            $this->maintenance();
-
-            exit;
+            abort(response($this->maintenance()));
         }
 
         $this->viewShare();
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    public static function middleware(): array
+    {
+        return [
+            SecurityHeaders::class,
+        ];
     }
 
     /**
@@ -90,26 +96,23 @@ class Web_Controller extends MY_Controller
     {
         $counterVisitor = true;
 
-        if ((new Session())->has('pengunjungOnline') || identitas() === null) {
+        if (session()->has('pengunjungOnline') || identitas() === null) {
             $counterVisitor = false;
         }
         if ($counterVisitor) {
             StatistikPengunjung::counterVisitor(request()->ip());
-            (new Session())->set('pengunjungOnline', date('Y-m-d'));
+            session()->put('pengunjungOnline', date('Y-m-d'));
         }
 
         $statistik_pengunjung = StatistikPengunjung::summary();
-        $teksBerjalan         = null;
-        if (Schema::hasColumn('teks_berjalan', 'tipe')) {
-            $teksBerjalan = TeksBerjalan::with(['artikel'])->status(StatusEnum::YA)->get()->map(static function ($item, $index) {
-                $item->no            = $index + 1;
-                $item->tautan        = $item->tipe == 1 ? $item->artikel->url_slug : $item->tautan;
-                $item->tampil_tautan = $item->tipe == 1 ? tgl_indo($item->artikel->tgl_upload) . ' <br> ' . $item->artikel->judul : $item->tautan;
-                $item->tampilkan     = SistemEnum::valueOf($item->tipe);
+        $teksBerjalan         = TeksBerjalan::with(['artikel'])->status(StatusEnum::YA)->get()->map(static function ($item, $index) {
+            $item->no            = $index + 1;
+            $item->tautan        = $item->tipe == 1 ? $item->artikel->url_slug : $item->tautan;
+            $item->tampil_tautan = $item->tipe == 1 ? tgl_indo($item->artikel->tgl_upload) . ' <br> ' . $item->artikel->judul : $item->tautan;
+            $item->tampilkan     = SistemEnum::valueOf($item->tipe);
 
-                return $item;
-            })->toArray();
-        }
+            return $item;
+        })->toArray();
 
         $sumber = setting('sumber_gambar_slider');
         $limit  = setting('jumlah_gambar_slider') ?? 10;
@@ -146,23 +149,17 @@ class Web_Controller extends MY_Controller
             'tampilkan_status_kehadiran' => ! HariLibur::liburNasional()->exists(),
         ];
 
-        if (Schema::hasTable('profil_desa')) {
-            $sharedData['profil_ekologi']  = ProfilDesa::where('kategori', 'ekologi')->get();
-            $sharedData['profil_internet'] = ProfilDesa::where('kategori', 'internet')->get();
-            $sharedData['profil_status']   = ProfilDesa::whereIn('kategori', ['adat', 'lainnya'])
-                ->get()
-                ->map(static function ($item) {
-                    if (($item->key ?? null) === 'status_desa') {
-                        $item->judul = SebutanDesa('Status [Desa]');
-                    }
+        $sharedData['profil_ekologi']  = ProfilDesa::where('kategori', 'ekologi')->get();
+        $sharedData['profil_internet'] = ProfilDesa::where('kategori', 'internet')->get();
+        $sharedData['profil_status']   = ProfilDesa::whereIn('kategori', ['adat', 'lainnya'])
+            ->get()
+            ->map(static function ($item) {
+                if (($item->key ?? null) === 'status_desa') {
+                    $item->judul = SebutanDesa('Status [Desa]');
+                }
 
-                    return $item;
-                });
-        } else {
-            $sharedData['profil_ekologi']  = collect();
-            $sharedData['profil_internet'] = collect();
-            $sharedData['profil_status']   = collect();
-        }
+                return $item;
+            });
 
         if (setting('apbdes_footer') && setting('apbdes_footer_all')) {
             $sharedData['transparansi'] = (new Keuangan())->grafik_keuangan_tema(setting('apbdes_tahun'));
@@ -174,7 +171,7 @@ class Web_Controller extends MY_Controller
             }
         }
 
-        $sharedData['tema_premium'] = $this->pemesanan();
+        $this->pemesanan();
 
         View::share($sharedData);
     }
@@ -191,42 +188,39 @@ class Web_Controller extends MY_Controller
         return Menu::active()->whereLink($link)->exists();
     }
 
-    public function pemesanan()
+    public function pemesanan(): void
     {
-        $expired = 60 * 60 * 24 * 7; // 7 hari
+        if (empty($this->header['desa'])) {
+            $this->header['desa'] = collect(identitas())->toArray();
+        }
 
-        return cache()->remember('tema_premium', $expired, static function () use ($expired) {
-            $data = app('ci')->cache->file->get('status_langganan');
+        $controller = $this->controller;
 
-            // safety check kalau data kosong
-            if (empty($data->body->pemesanan)) {
-                app('ci')->header['desa']                 = collect(identitas())->toArray();
-                app('ci')->header['perbaharui_langganan'] = true;
-                PelangganService::perbaruiLangganan();
-                $data = app('ci')->cache->file->get('status_langganan');
+        $pemesanan = cache()->remember('tema_premium', 60 * 60 * 24 * 7, function () use ($controller) {
+            $data = cache()->store('subscription')->get('status_langganan');
+
+            if (empty($data) || empty($data->body)) {
+                $this->header['perbaharui_langganan'] = true;
+                app(\App\Services\Kapabilitas\PerbaruiLangganan::class)->refresh();
+                $data = cache()->store('subscription')->get('status_langganan');
             }
 
-            $pemesanan = collect($data->body->pemesanan)
+            if (empty($data->body->pemesanan)) {
+                return [];
+            }
+
+            return collect($data->body->pemesanan)
                 ->pluck('layanan')
                 ->flatten(1)
-                ->filter(static fn ($layanan) => isset($layanan->nama_kategori) && $layanan->nama_kategori === 'Tema')
+                ->filter(static fn ($l) => isset($l->nama_kategori) && $l->nama_kategori === 'Tema')
                 ->pluck('product_key')
                 ->filter()
                 ->values()
                 ->toArray();
-
-            setcookie(
-                'pemesanan-tema',
-                json_encode($pemesanan),
-                time() + $expired,
-                '/',
-                '',
-                false,
-                false
-            );
-
-            return $pemesanan;
         });
+
+        $this->setCookieIfChanged('pemesanan-tema', json_encode($pemesanan));
+        $this->setCookieIfChanged('langganan-premium', json_encode(app(PenjagaPermintaan::class)->izinkanMigrasi(false)));
     }
 
     /**
@@ -240,9 +234,16 @@ class Web_Controller extends MY_Controller
     {
         $menuAktif = $this->menuAktif($link);
         if (! $menuAktif) {
-            view('theme::menu_not_active');
+            abort(response(view('theme::menu_not_active')));
+        }
+    }
 
-            exit;
+    private function setCookieIfChanged(string $name, string $value): void
+    {
+        if (($_COOKIE[$name] ?? null) !== $value) {
+            if (! setcookie($name, $value, ['expires' => 0, 'path' => '/', 'httponly' => false, 'samesite' => 'Lax'])) {
+                log_message('error', "Gagal menetapkan cookie: {$name}");
+            }
         }
     }
 

@@ -11,7 +11,7 @@
  * Aplikasi dan source code ini dirilis berdasarkan lisensi GPL V3
  *
  * Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  *
  * Dengan ini diberikan izin, secara gratis, kepada siapa pun yang mendapatkan salinan
  * dari perangkat lunak ini dan file dokumentasi terkait ("Aplikasi Ini"), untuk diperlakukan
@@ -29,21 +29,24 @@
  * @package   OpenSID
  * @author    Tim Pengembang OpenDesa
  * @copyright Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * @copyright Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * @copyright Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  * @license   http://www.gnu.org/licenses/gpl.html GPL V3
  * @link      https://github.com/OpenSID/OpenSID
  *
  */
 
+use App\Enums\AktifEnum;
 use App\Models\User;
 use App\Rules\CaptchaRule;
 use App\Rules\SecretCodeRule;
 use App\Services\Auth\Traits\LoginRequest;
+use App\Services\MasaAktifAkunService;
 use App\Services\OtpService;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 
 class AuthenticatedSessionController extends MY_Controller
 {
@@ -143,19 +146,25 @@ class AuthenticatedSessionController extends MY_Controller
         $genericMessage = 'Jika akun terdaftar, aktif, dan OTP diaktivasi, kode OTP telah dikirim ke saluran notifikasi Anda.';
 
         if (! $user) {
-            redirect_with('notif', $genericMessage, ci_route('siteman.otp.form_login_otp'));
+            return redirect_with('notif', $genericMessage, ci_route('siteman.otp.form_login_otp'));
+        }
+
+        // Lazy check: periksa masa aktif akun setelah user ditemukan dan aktif
+        $message = (new MasaAktifAkunService())->checkAndDeactivateIfInactive($user);
+        if ($message) {
+            return redirect_with('notif', $genericMessage, ci_route('siteman.otp.form_login_otp'));
         }
 
         if (! $user->otp_enabled) {
-            redirect_with('notif', $genericMessage, ci_route('siteman.otp.form_login_otp'));
+            return redirect_with('notif', $genericMessage, ci_route('siteman.otp.form_login_otp'));
         }
 
         // Periksa apakah saluran notifikasi yang digunakan pengguna aktif
         if ($user->otp_channel === 'email' && ! setting('email_notifikasi')) {
-            redirect_with('notif', $genericMessage, ci_route('siteman.otp.form_login_otp'));
+            return redirect_with('notif', $genericMessage, ci_route('siteman.otp.form_login_otp'));
         }
         if ($user->otp_channel === 'telegram' && ! setting('telegram_notifikasi')) {
-            redirect_with('notif', $genericMessage, ci_route('siteman.otp.form_login_otp'));
+            return redirect_with('notif', $genericMessage, ci_route('siteman.otp.form_login_otp'));
         }
 
         // Generate and send OTP
@@ -168,7 +177,7 @@ class AuthenticatedSessionController extends MY_Controller
 
         // Tetap gunakan pesan generik untuk menghindari kebocoran informasi.
         if (! $result['sent']) {
-            redirect_with('notif', 'Gagal mengirim kode OTP. Silakan coba lagi.', ci_route('siteman.otp.form_login_otp'));
+            return redirect_with('notif', $genericMessage, ci_route('siteman.otp.form_login_otp'));
         }
 
         // Store login attempt in session
@@ -181,7 +190,7 @@ class AuthenticatedSessionController extends MY_Controller
 
         // Hanya kasus ini yang benar-benar mengirim OTP; response message tetap identik.
         return redirect_with('notif', $genericMessage, ci_route('siteman.otp.verify_login'));
-}
+    }
 
     public function verify_login()
     {
@@ -244,6 +253,13 @@ class AuthenticatedSessionController extends MY_Controller
             redirect_with('notif', $result['message'], ci_route('siteman.otp.verify_login'));
         }
 
+        // Lazy check: periksa masa aktif akun sebelum login menggunakan OTP
+        $message = (new MasaAktifAkunService())->checkAndDeactivateIfInactive($user);
+        if ($message) {
+            $this->session->unset_userdata('otp_login');
+            redirect_with('notif', $message, ci_route('siteman.otp.form_login_otp'));
+        }
+
         // Simpan URL tujuan sebelum login, karena listener akan menghapus session 'intended'
         $redirectUrl = $this->session->intended ?? 'beranda';
 
@@ -285,17 +301,34 @@ class AuthenticatedSessionController extends MY_Controller
         $requestUsername = request('username');
         $requestPassword = request('password');
 
+        $masaAktifService = new MasaAktifAkunService();
+
         if ($isDemoMode && $requestUsername == $demoUser['username'] && $requestPassword == $demoUser['password']) {
             $this->validated(request(), $this->rules());
-
             $user = User::superAdmin()->first();
             Auth::guard($this->guard)->login($user);
         } else {
-            $this->authenticate(['active' => 1]);
+            // Lazy check: periksa masa aktif akun setelah kredensial terverifikasi.
+            // Tanpa filter status aktif agar pesan penonaktifan tetap konsisten
+            // pada setiap percobaan login.
+            $this->authenticate([], function ($user) use ($masaAktifService) {
+                $message = $masaAktifService->checkAndDeactivateIfInactive($user);
+
+                if ($message) {
+                    Auth::guard($this->guard)->logout();
+                    redirect_with('notif', $message, 'siteman');
+                }
+
+                // Tolak akun nonaktif lainnya seperti kredensial salah.
+                if ((int) $user->active === AktifEnum::TIDAK_AKTIF) {
+                    Auth::guard($this->guard)->logout();
+
+                    throw ValidationException::withMessages(['email' => trans('auth.failed')]);
+                }
+            });
         }
 
         $this->session->sess_regenerate();
-
         $user = Auth::guard($this->guard)->user();
 
         if ($user->two_factor_enabled) {
@@ -308,7 +341,9 @@ class AuthenticatedSessionController extends MY_Controller
             return redirect('pengguna#sandi');
         }
 
-        return redirect($this->session->intended ?? 'main');
+        $path = session()->pull('url.intended', 'main');
+
+        return redirect($path);
     }
 
     public function destroy()

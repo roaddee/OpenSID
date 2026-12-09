@@ -11,7 +11,7 @@
  * Aplikasi dan source code ini dirilis berdasarkan lisensi GPL V3
  *
  * Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  *
  * Dengan ini diberikan izin, secara gratis, kepada siapa pun yang mendapatkan salinan
  * dari perangkat lunak ini dan file dokumentasi terkait ("Aplikasi Ini"), untuk diperlakukan
@@ -29,7 +29,7 @@
  * @package   OpenSID
  * @author    Tim Pengembang OpenDesa
  * @copyright Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * @copyright Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * @copyright Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  * @license   http://www.gnu.org/licenses/gpl.html GPL V3
  * @link      https://github.com/OpenSID/OpenSID
  *
@@ -39,6 +39,7 @@ use App\Enums\JenisKelaminEnum;
 use App\Enums\SHDKEnum;
 use App\Enums\StatusDasarEnum;
 use App\Enums\StatusEnum;
+use App\Enums\StatusValidasiEnum;
 use App\Exports\SuratLayananExport;
 use App\Libraries\TinyMCE;
 use App\Libraries\TinyMCE\KodeIsianPendudukLuar;
@@ -49,6 +50,8 @@ use App\Models\LogSurat;
 use App\Models\SettingAplikasi;
 use App\Models\SyaratSurat;
 use App\Models\User;
+use App\Services\Surat\StatusValidasiTemplateSurat;
+use App\Services\Surat\ValidatorTemplateSurat;
 use App\Traits\Upload;
 use Illuminate\Support\Facades\URL;
 use Illuminate\Support\Facades\View;
@@ -79,6 +82,7 @@ class Surat_master extends Admin_Controller
         $validasi = [
             'tinggi_header'                  => (float) $request['tinggi_header'],
             'header_surat'                   => $request['header_surat'],
+            'header_surat_dispenduk'         => $request['header_surat_dispenduk'],
             'tinggi_footer'                  => (float) $request['tinggi_footer'],
             'verifikasi_sekdes'              => (int) $request['verifikasi_sekdes'],
             'verifikasi_kades'               => ((int) $request['tte'] == StatusEnum::YA) ? StatusEnum::YA : (int) $request['verifikasi_kades'],
@@ -128,8 +132,8 @@ class Surat_master extends Admin_Controller
     public function datatables()
     {
         if ($this->input->is_ajax_request()) {
-            $kunci = $this->input->get('status');
-            $jenis = $this->input->get('jenis');
+            $kunci = $this->input->post_get('status');
+            $jenis = $this->input->post_get('jenis');
 
             return datatables((new FormatSurat())->jenis($jenis)->kunci($kunci))
                 ->addIndexColumn()
@@ -163,6 +167,8 @@ class Surat_master extends Admin_Controller
                     ])->render();
 
                     if ($row->jenis === FormatSurat::TINYMCE_DESA) {
+                        $aksi .= '<a href="javascript:void(0)" onclick="validasiTemplateSurat(\'' . ci_route('surat_master/validasi', $row->id) . '\', this)" class="btn bg-maroon btn-sm" title="Validasi Template"><i class="fa fa-check-square-o"></i></a> ';
+
                         $aksi .= View::make('admin.layouts.components.buttons.hapus', [
                             'url'           => ci_route('surat_master.delete', $row->id),
                             'confirmDelete' => true,
@@ -171,8 +177,18 @@ class Surat_master extends Admin_Controller
 
                     return $aksi;
                 })
+                ->addColumn('status_validasi', static function ($row): string {
+                    if (in_array($row->jenis, FormatSurat::SISTEM)) {
+                        return '<span class="label label-success">Valid</span>';
+                    }
+
+                    $label = StatusValidasiEnum::label()[$row->status_validasi] ?? 'label-default';
+                    $nama  = StatusValidasiEnum::all()[$row->status_validasi] ?? 'Belum Divalidasi';
+
+                    return "<span class=\"label {$label}\">{$nama}</span>";
+                })
                 ->editColumn('lampiran', static fn ($row): string => kode_format($row->lampiran))
-                ->rawColumns(['ceklist', 'aksi', 'template_surat'])
+                ->rawColumns(['ceklist', 'aksi', 'status_validasi', 'template_surat'])
                 ->make();
         }
 
@@ -188,7 +204,6 @@ class Surat_master extends Admin_Controller
     public function form($id = null)
     {
         isCan('u');
-        $this->set_hak_akses_rfm();
 
         $data['action']     = $id ? 'Ubah' : 'Tambah';
         $data['formAction'] = $id ? ci_route('surat_master.update', $id) : ci_route('surat_master.insert');
@@ -310,7 +325,7 @@ class Surat_master extends Admin_Controller
         }
 
         if (FormatSurat::create($validasi)) {
-            return json(['success' => true, 'message' => 'Berhasil Tambah Data'], 200);
+            return json(['success' => true, 'message' => 'Berhasil Tambah Data', 'redirect' => site_url('surat_master')], 200);
         }
 
         return json(['success' => false, 'message' => 'Gagal Tambah Data'], 500);
@@ -328,15 +343,24 @@ class Surat_master extends Admin_Controller
             return redirect_with('error', 'Surat bawaan sistem tidak dapat diubah');
         }
 
-        $validasi = static::validate($this->request, $cek_surat->jenis ?? 4);
+        $validasi = static::validate($this->request, $cek_surat->jenis ?? 4, $id);
 
         if ($validasi['success'] === false) {
             return json(['success' => false, 'message' => $validasi['message']], 500);
         }
 
+        $isUpdate = $cek_surat !== null;
+
         $surat = FormatSurat::updateOrCreate(['id' => $id, 'config_id' => identitas('id')], $validasi, $id);
+
         if ($surat) {
-            return json(['success' => true, 'message' => 'Berhasil Tambah Data', 'redirect' => site_url('surat_master/form/' . $surat->id)], 200);
+            return json([
+                'success' => true,
+                'message' => $isUpdate
+                    ? 'Berhasil Ubah Data'
+                    : 'Berhasil Tambah Data',
+                'redirect' => site_url('surat_master/form/' . $surat->id),
+            ], 200);
         }
 
         return json(['success' => false, 'message' => 'Gagal Tambah Data'], 500);
@@ -369,10 +393,10 @@ class Surat_master extends Admin_Controller
         }
 
         if ($data->update($validasi)) {
-            return json(['success' => true, 'message' => 'Berhasil Tambah Data', 'redirect' => site_url('surat_master')], 200);
+            return json(['success' => true, 'message' => 'Berhasil Ubah Data', 'redirect' => site_url('surat_master')], 200);
         }
 
-        return json(['success' => false, 'message' => 'Gagal Tambah Data'], 500);
+        return json(['success' => false, 'message' => 'Gagal Ubah Data'], 500);
     }
 
     public function kodeIsian($id = null)
@@ -404,6 +428,31 @@ class Surat_master extends Admin_Controller
         redirect_with('error', 'Gagal Ubah Data');
     }
 
+    public function validasi($id = null)
+    {
+        isCan('u');
+
+        $surat = FormatSurat::findOrFail($id);
+
+        if ($surat->isBawaan()) {
+            return json(['success' => true, 'status' => FormatSurat::VALIDASI_VALID, 'temuan' => []]);
+        }
+
+        $hasil = ValidatorTemplateSurat::validasi($surat);
+
+        $surat->update([
+            'status_validasi' => $hasil['status'],
+            'pesan_validasi'  => json_encode($hasil['temuan'], JSON_THROW_ON_ERROR),
+            'divalidasi_pada' => now(),
+        ]);
+
+        return json([
+            'success' => $hasil['status'] === FormatSurat::VALIDASI_VALID,
+            'status'  => $hasil['status'],
+            'temuan'  => $hasil['temuan'],
+        ]);
+    }
+
     public function delete($id = null): void
     {
         isCan('h');
@@ -429,7 +478,6 @@ class Surat_master extends Admin_Controller
 
     public function pengaturan()
     {
-        $this->set_hak_akses_rfm();
         $data['font_option']     = SettingAplikasi::where('key', '=', 'font_surat')->first()->option;
         $data['penomoran_surat'] = SettingAplikasi::where('key', '=', 'penomoran_surat')->first();
         $data['tte_demo']        = empty(setting('tte_api')) || get_domain(setting('tte_api')) === get_domain(APP_URL);
@@ -666,7 +714,7 @@ class Surat_master extends Admin_Controller
         redirect_with('success', 'Berhasil Impor Data');
     }
 
-    public function impor(): void
+    public function impor()
     {
         isCan('u');
         $config['upload_path']   = sys_get_temp_dir();
@@ -680,11 +728,11 @@ class Surat_master extends Admin_Controller
         if ($this->upload->do_upload('userfile')) {
             $list_data = $this->formatImport(file_get_contents($this->upload->data()['full_path']));
             if ($list_data) {
-                $this->impor_filter($list_data);
+                return $this->impor_filter($list_data);
             }
         }
 
-        redirect_with('error', 'Gagal Impor Data<br/>' . $this->upload->display_errors());
+        return redirect_with('error', 'Gagal Impor Data<br/>' . $this->upload->display_errors());
     }
 
     public function bawaan(): void
@@ -746,7 +794,7 @@ class Surat_master extends Admin_Controller
             }
             $kodeIsian[] = [
                 'tipe'         => $request['tipe_kode'][$i],
-                'kode'         => form_kode_isian($request['nama_kode'][$i]),
+                'kode'         => ! empty($request['kode_kode'][$i]) ? $request['kode_kode'][$i] : form_kode_isian($request['nama_kode'][$i]),
                 'nama'         => $request['nama_kode'][$i],
                 'deskripsi'    => $request['deskripsi_kode'][$i],
                 'required'     => $request['required_kode'][$i] ?? '0',
@@ -826,7 +874,7 @@ class Surat_master extends Admin_Controller
                     $kategori_isian = [
                         'kategori'     => $kategori,
                         'tipe'         => $request['kategori_tipe_kode'][$kategori][$i],
-                        'kode'         => form_kode_isian($request['kategori_nama_kode'][$kategori][$i], "_{$kategori}"),
+                        'kode'         => ! empty($request['kategori_kode_kode'][$kategori][$i]) ? $request['kategori_kode_kode'][$kategori][$i] : form_kode_isian($request['kategori_nama_kode'][$kategori][$i], "_{$kategori}"),
                         'nama'         => $request['kategori_nama_kode'][$kategori][$i],
                         'deskripsi'    => $request['kategori_deskripsi_kode'][$kategori][$i],
                         'required'     => $request['kategori_required_kode'][$kategori][$i] ?? '0',
@@ -890,6 +938,14 @@ class Surat_master extends Admin_Controller
             'format_nomor_global'      => (int) $request['format_nomor_global'],
             'sumber_penduduk_berulang' => $request['sumber_penduduk_berulang'],
         ];
+
+        // #11920: Simpan pengaturan surat hanya mereset status validasi kalau bagian yang
+        // memengaruhi hasil render surat berubah; kalau tidak, hasil "Valid" dari tombol
+        // "Validasi Template" dipertahankan supaya tidak hilang begitu user klik "Simpan".
+        $data = array_merge($data, StatusValidasiTemplateSurat::untukSimpan(
+            null === $id ? null : FormatSurat::find($id),
+            $data
+        ));
 
         if (null === $id) {
             $data['url_surat'] = unique_slug('tweb_surat_format', "surat-{$data['nama']}", $id, 'url_surat', '-');

@@ -11,7 +11,7 @@
  * Aplikasi dan source code ini dirilis berdasarkan lisensi GPL V3
  *
  * Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  *
  * Dengan ini diberikan izin, secara gratis, kepada siapa pun yang mendapatkan salinan
  * dari perangkat lunak ini dan file dokumentasi terkait ("Aplikasi Ini"), untuk diperlakukan
@@ -29,13 +29,11 @@
  * @package   OpenSID
  * @author    Tim Pengembang OpenDesa
  * @copyright Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * @copyright Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * @copyright Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  * @license   http://www.gnu.org/licenses/gpl.html GPL V3
  * @link      https://github.com/OpenSID/OpenSID
  *
  */
-
-defined('BASEPATH') || exit('No direct script access allowed');
 
 return [
 
@@ -46,35 +44,22 @@ return [
     |
     | Here you may specify the default filesystem disk that should be used
     | by the framework. The "local" disk, as well as a variety of cloud
-    | based disks are available to your application. Just store away!
+    | based disks are available to your application for file storage.
     |
     */
 
-    'default' => 'local',
-
-    /*
-    |--------------------------------------------------------------------------
-    | Default Cloud Filesystem Disk
-    |--------------------------------------------------------------------------
-    |
-    | Many applications store files both locally and in the cloud. For this
-    | reason, you may specify a default "cloud" driver here. This driver
-    | will be bound as the Cloud disk implementation in the container.
-    |
-    */
-
-    'cloud' => 's3',
+    'default' => env('FILESYSTEM_DISK', 'local'),
 
     /*
     |--------------------------------------------------------------------------
     | Filesystem Disks
     |--------------------------------------------------------------------------
     |
-    | Here you may configure as many filesystem "disks" as you wish, and you
-    | may even configure multiple disks of the same driver. Defaults have
-    | been setup for each driver as an example of the required options.
+    | Below you may configure as many filesystem disks as necessary, and you
+    | may even configure multiple disks for the same driver. Examples for
+    | most supported storage drivers are configured here for reference.
     |
-    | Supported Drivers: "local", "ftp", "sftp", "s3", "rackspace"
+    | Supported drivers: "local", "ftp", "sftp", "s3"
     |
     */
 
@@ -82,7 +67,9 @@ return [
 
         'assets' => [
             'driver' => 'local',
-            'root'   => base_path('assets'),
+            // Ikut pindah ke public/ bersama index.php. Folder desa/ tetap di
+            // root proyek, karena itu disk 'desa' di bawah tetap base_path().
+            'root'   => public_path('assets'),
             'links'  => 'skip',
         ],
 
@@ -98,28 +85,94 @@ return [
             'links'  => 'skip',
         ],
 
+        'filemanager' => [
+            'driver' => 'local',
+            'root' => base_path('desa/upload/media'),
+            'url' => rtrim(env('APP_URL', 'http://localhost'), '/') . '/desa/upload/media',
+            'visibility' => 'public',
+            'throw' => false,
+            'report' => false,
+        ],
+
+        'filemanager_thumbs' => [
+            'driver' => 'local',
+            'root' => base_path('desa/upload/thumbs'),
+            'url' => rtrim(env('APP_URL', 'http://localhost'), '/') . '/desa/upload/thumbs',
+            'visibility' => 'public',
+            'throw' => false,
+            'report' => false,
+        ],
+
         'local' => [
             'driver' => 'local',
-            'root'   => storage_path('app'),
+            'root' => storage_path('app/private'),
+            'serve' => true,
+            'throw' => false,
+            'report' => false,
         ],
 
         'public' => [
-            'driver'     => 'local',
-            'root'       => storage_path('app/public'),
-            'url'        => '/storage',
+            'driver' => 'local',
+            'root' => storage_path('app/public'),
+            'url' => rtrim(env('APP_URL', 'http://localhost'), '/').'/storage',
             'visibility' => 'public',
+            'throw' => false,
+            'report' => false,
         ],
 
         's3' => [
-            'driver'   => 's3',
-            'key'      => 'AWS_ACCESS_KEY_ID',
-            'secret'   => 'AWS_SECRET_ACCESS_KEY',
-            'region'   => 'AWS_DEFAULT_REGION',
-            'bucket'   => 'AWS_BUCKET',
-            'url'      => 'AWS_URL',
-            'endpoint' => 'AWS_ENDPOINT',
+            'driver' => 's3',
+            'key' => env('AWS_ACCESS_KEY_ID'),
+            'secret' => env('AWS_SECRET_ACCESS_KEY'),
+            'region' => env('AWS_DEFAULT_REGION'),
+            'bucket' => env('AWS_BUCKET'),
+            'url' => env('AWS_URL'),
+            'endpoint' => env('AWS_ENDPOINT'),
+            'use_path_style_endpoint' => env('AWS_USE_PATH_STYLE_ENDPOINT', false),
+            'throw' => false,
+            'report' => false,
         ],
 
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
+    | Symbolic Links
+    |--------------------------------------------------------------------------
+    |
+    | Here you may configure the symbolic links that will be created when the
+    | `storage:link` Artisan command is executed. The array keys should be
+    | the locations of the links and the values should be their targets.
+    |
+    */
+
+    /*
+     * Folder desa/ sengaja TIDAK dipindah ke public/ karena merupakan data milik
+     * desa: di-gitignore penuh dan tidak boleh tersentuh saat update aplikasi.
+     * Symlink membuat URL lama seperti desa/upload/artikel/foto.jpg tetap valid
+     * tanpa memindahkan satu berkas pun.
+     *
+     * Hanya folder yang memang perlu diakses browser yang didaftarkan di sini.
+     * desa/config, desa/app_key, desa/cache, desa/arsip, desa/template-surat,
+     * dan desa/widgets sengaja TIDAK disertakan — justru itulah berkas yang
+     * selama ini terekspos dan menjadi alasan pemindahan ke public/.
+     *
+     * desa/themes juga TIDAK disymlink. Folder tema berisi kode sumber —
+     * berkas .blade.php, config.json, dan composer.json — yang tidak boleh
+     * terbaca dari internet. Aset tema disajikan lewat route theme_asset,
+     * yang membaca dari <path tema>/assets saja, sehingga berlaku sama untuk
+     * tema desa (desa/themes) maupun tema sistem (storage/app/themes).
+     * Seluruh tema memakai helper theme_asset(); tidak ada yang menuliskan
+     * URL desa/themes secara langsung.
+     *
+     * Dibuat dengan `php artisan storage:link --relative` agar target bersifat
+     * relatif sehingga tetap valid bila folder proyek dipindahkan.
+     */
+    'links' => [
+        public_path('desa/upload')     => base_path('desa/upload'),
+        public_path('desa/logo')       => base_path('desa/logo'),
+        public_path('desa/pengaturan') => base_path('desa/pengaturan'),
+        public_path('desa/anjungan')   => base_path('desa/anjungan'),
     ],
 
 ];

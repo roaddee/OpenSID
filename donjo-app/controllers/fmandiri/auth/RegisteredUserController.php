@@ -11,7 +11,7 @@
  * Aplikasi dan source code ini dirilis berdasarkan lisensi GPL V3
  *
  * Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  *
  * Dengan ini diberikan izin, secara gratis, kepada siapa pun yang mendapatkan salinan
  * dari perangkat lunak ini dan file dokumentasi terkait ("Aplikasi Ini"), untuk diperlakukan
@@ -29,7 +29,7 @@
  * @package   OpenSID
  * @author    Tim Pengembang OpenDesa
  * @copyright Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * @copyright Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * @copyright Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  * @license   http://www.gnu.org/licenses/gpl.html GPL V3
  * @link      https://github.com/OpenSID/OpenSID
  *
@@ -39,6 +39,7 @@ use App\Models\Penduduk;
 use Illuminate\Auth\Events\Registered;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Validation\Rule;
 
 class RegisteredUserController extends Web_Controller
 {
@@ -82,8 +83,8 @@ class RegisteredUserController extends Web_Controller
             'tanggallahir' => ['required', 'date_format:Y-m-d'],
             'nik'          => ['required', 'digits:16', 'regex:/^\d{16}$/'],
             'no_kk'        => ['required', 'digits:16', 'regex:/^\d{16}$/'],
-            'email'        => ['required', 'email', "unique:penduduk_hidup,email,{$request->email},email"],
-            'telegram'     => ['required', 'regex:/^[0-9]{1,20}$/', "unique:penduduk_hidup,telegram,{$request->telegram},telegram"],
+            'email'        => ['required', 'email'],
+            'telegram'     => ['required', 'regex:/^[0-9]{1,20}$/'],
             'password'     => ['required', 'digits:6', 'regex:/^\d{6}$/', 'confirmed'],
             'scan_1'       => 'required|image|mimes:gif,jpeg,jpg,png|max:1024',
             'scan_2'       => 'required|image|mimes:gif,jpeg,jpg,png|max:1024',
@@ -104,11 +105,17 @@ class RegisteredUserController extends Web_Controller
             return redirect('layanan-mandiri/daftar');
         }
 
+        // Validate unique email and telegram excluding the current Penduduk
+        $this->validated($request, [
+            'email'    => [Rule::unique(Penduduk::class, 'email')->ignore($penduduk->id)],
+            'telegram' => [Rule::unique(Penduduk::class, 'telegram')->ignore($penduduk->id)],
+        ]);
+
         // Insert / update email and telegram if not verified
         if (null === $penduduk->tgl_verifikasi_email) {
             $penduduk->email = $data['email'];
         }
-        if ($penduduk->tgl_verifikasi_telegram == null) {
+        if (null === $penduduk->tgl_verifikasi_telegram) {
             $penduduk->telegram = $data['telegram'];
         }
         $penduduk->save();

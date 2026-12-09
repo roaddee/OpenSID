@@ -1,126 +1,107 @@
 <?php
 
-/*
- *
- * File ini bagian dari:
- *
- * OpenSID
- *
- * Sistem informasi desa sumber terbuka untuk memajukan desa
- *
- * Aplikasi dan source code ini dirilis berdasarkan lisensi GPL V3
- *
- * Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
- *
- * Dengan ini diberikan izin, secara gratis, kepada siapa pun yang mendapatkan salinan
- * dari perangkat lunak ini dan file dokumentasi terkait ("Aplikasi Ini"), untuk diperlakukan
- * tanpa batasan, termasuk hak untuk menggunakan, menyalin, mengubah dan/atau mendistribusikan,
- * asal tunduk pada syarat berikut:
- *
- * Pemberitahuan hak cipta di atas dan pemberitahuan izin ini harus disertakan dalam
- * setiap salinan atau bagian penting Aplikasi Ini. Barang siapa yang menghapus atau menghilangkan
- * pemberitahuan ini melanggar ketentuan lisensi Aplikasi Ini.
- *
- * PERANGKAT LUNAK INI DISEDIAKAN "SEBAGAIMANA ADANYA", TANPA JAMINAN APA PUN, BAIK TERSURAT MAUPUN
- * TERSIRAT. PENULIS ATAU PEMEGANG HAK CIPTA SAMA SEKALI TIDAK BERTANGGUNG JAWAB ATAS KLAIM, KERUSAKAN ATAU
- * KEWAJIBAN APAPUN ATAS PENGGUNAAN ATAU LAINNYA TERKAIT APLIKASI INI.
- *
- * @package   OpenSID
- * @author    Tim Pengembang OpenDesa
- * @copyright Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * @copyright Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
- * @license   http://www.gnu.org/licenses/gpl.html GPL V3
- * @link      https://github.com/OpenSID/OpenSID
- *
- */
+// bootstrap/app.php
+use Illuminate\Foundation\Application;
+use Illuminate\Foundation\Configuration\ApplicationBuilder;
+use Illuminate\Foundation\Configuration\Exceptions;
+use Illuminate\Foundation\Configuration\Middleware;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Route;
 
-/*
-|--------------------------------------------------------------------------
-| Create The Application
-|--------------------------------------------------------------------------
-|
-| Here we will load the environment and create the application instance
-| that serves as the central piece of this framework. We'll use this
-| application as an "IoC" container and router for this framework.
-|
-*/
-
-$app = new App\Services\Laravel(FCPATH);
-
-$app->withFacades();
-
-$app->withEloquent();
-
-/*
-|--------------------------------------------------------------------------
-| Register Container Bindings
-|--------------------------------------------------------------------------
-|
-| Now we will register a few bindings in the service container. We will
-| register the exception handler and the console kernel. You may add
-| your own bindings here if you like or you can make another file.
-|
-*/
+$builder = new ApplicationBuilder(new Application(dirname(__DIR__)));
+$app = $builder->create();
 
 $app->singleton(
-    Illuminate\Contracts\Debug\ExceptionHandler::class,
-    App\Exceptions\Handler::class
+    \Illuminate\Contracts\Http\Kernel::class,
+    \App\Http\Kernel::class,
 );
 
 $app->singleton(
-    Illuminate\Contracts\Console\Kernel::class,
-    App\Console\Kernel::class
+    \Illuminate\Contracts\Console\Kernel::class,
+    \App\Console\Kernel::class,
 );
 
-/*
-|--------------------------------------------------------------------------
-| Register Config Files
-|--------------------------------------------------------------------------
-|
-| Now we will register the "app" configuration file. If the file exists in
-| your configuration directory it will be loaded; otherwise, we'll load
-| the default version. You may register other files below as needed.
-|
-*/
-$app->configure('app');
-$app->configure('datatables');
-$app->configure('mail');
-$app->configure('notifications');
-$app->configure('user_agents');
-$app->configure('security');
+return $builder
+    ->withEvents(discover: false)
+    ->withCommands()
+    ->withProviders()
+    ->withRouting(
+        api: __DIR__.'/../routes/api.php',
+        web: __DIR__.'/../routes/web.php',
+        commands: __DIR__.'/../routes/console.php',
+        health: '/up',
+        then: function () {
+            // Load internal API routes from a separate file
+            Route::middleware('api')
+                ->prefix('internal_api')
+                ->group(base_path('routes/internal-api.php'));
+        },
+    )
+    ->withMiddleware(function (Middleware $middleware): void {
+        $middleware->throttleApi();
 
-/*
-|--------------------------------------------------------------------------
-| Register Service Providers
-|--------------------------------------------------------------------------
-|
-| Here we will register all of the application's service providers which
-| are used to bind services into the container. Service providers are
-| totally optional, so you are not required to uncomment this line.
-|
-*/
+        $middleware->remove(\Illuminate\Foundation\Http\Middleware\ConvertEmptyStringsToNull::class);
 
-$app->register(App\Providers\AppServiceProvider::class);
-$app->register(App\Providers\AuthServiceProvider::class);
-$app->register(App\Providers\CarbonServiceProvider::class);
-$app->register(App\Providers\EventServiceProvider::class);
-$app->register(App\Providers\DataTablesServiceProvider::class);
-$app->register(App\Providers\NoCaptchaServiceProvider::class);
-$app->register(App\Providers\TelegramNotificationServiceProvider::class);
-$app->register(App\Providers\ZipStreamServiceProvider::class);
+        $middleware->web(
+            append: [
+                \Illuminate\Foundation\Http\Middleware\ConvertEmptyStringsToNull::class,
+            ],
+            replace: [
+                \Illuminate\Cookie\Middleware\EncryptCookies::class => \App\Http\Middleware\EncryptCookies::class,
+                \Illuminate\Foundation\Http\Middleware\PreventRequestForgery::class => \App\Http\Middleware\VerifyCsrfToken::class,
+            ],
+        );
+        $middleware->api(
+            append: [
+                \Illuminate\Foundation\Http\Middleware\ConvertEmptyStringsToNull::class,
+            ],
+        );
 
-$app->register(Cviebrock\EloquentSluggable\ServiceProvider::class);
-$app->register(Illuminate\Auth\Passwords\PasswordResetServiceProvider::class);
-$app->register(Illuminate\Mail\MailServiceProvider::class);
-$app->register(App\Providers\JsonApiPaginateServiceProvider::class);
-$app->register(App\Providers\ActivitylogServiceProvider::class);
-$app->register(App\Providers\OneTimePasswordsServiceProvider::class);
+        $middleware->alias([
+            'auth'   => \App\Http\Middleware\Authenticate::class,
+            'guest'  => \App\Http\Middleware\RedirectIfAuthenticated::class,
+            'signed' => \App\Http\Middleware\ValidateSignature::class,
+            'can'    => \App\Http\Middleware\Authorize::class,
+        ]);
 
-$app->alias('mail.manager', Illuminate\Mail\MailManager::class);
-$app->alias('mail.manager', Illuminate\Contracts\Mail\Factory::class);
-$app->alias('mailer', Illuminate\Mail\Mailer::class);
-$app->alias('mailer', Illuminate\Contracts\Mail\Mailer::class);
-$app->alias('mailer', Illuminate\Contracts\Mail\MailQueue::class);
+        $middleware->group('admin', [
+            'auth:admin',
+            \App\Http\Middleware\EnsureDesaInstalled::class,
+            \App\Http\Middleware\CheckDesaSetupCompletion::class,
+            \App\Http\Middleware\ShareAnjungan::class,
+            \App\Http\Middleware\ShareAdminModul::class,
+            \App\Http\Middleware\ShareDesaData::class,
+            \App\Http\Middleware\CheckDatabaseMigrations::class,
+            \App\Http\Middleware\TrackDesaActivity::class,
+        ]);
 
-return $app;
+        $middleware->group('codeigniter', [
+            \App\Http\Middleware\EncryptCookies::class,
+            \Illuminate\Cookie\Middleware\AddQueuedCookiesToResponse::class,
+            \Illuminate\Session\Middleware\StartSession::class,
+            \Illuminate\View\Middleware\ShareErrorsFromSession::class,
+            \Illuminate\Routing\Middleware\SubstituteBindings::class,
+            \App\Http\Middleware\AuthenticateSession::class,
+            \App\Http\Middleware\CodeIgniterResponseMiddleware::class,
+        ]);
+    })
+    ->withExceptions(function (Exceptions $exceptions): void {
+        $exceptions->shouldRenderJsonWhen(
+            fn (Request $request) => $request->is('api/*') || $request->expectsJson(),
+        );
+
+        $exceptions->renderable(function (\PDOException $e, Request $request) {
+            $code = (int) $e->getCode();
+            if (in_array($code, [1049, 2002, 2006]) || $e->getCode() === 'HY000') {
+                logger()->error('Database connection error: ' . $e->getMessage());
+                session(['db_error' => ['code' => 1049, 'message' => $e->getMessage()]]);
+
+                if (str_contains($request->getRequestUri(), 'koneksi_database')) {
+                    return null;
+                }
+
+                return redirect(url('koneksi_database'));
+            }
+        });
+    })
+    ->create();

@@ -11,7 +11,7 @@
  * Aplikasi dan source code ini dirilis berdasarkan lisensi GPL V3
  *
  * Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  *
  * Dengan ini diberikan izin, secara gratis, kepada siapa pun yang mendapatkan salinan
  * dari perangkat lunak ini dan file dokumentasi terkait ("Aplikasi Ini"), untuk diperlakukan
@@ -29,7 +29,7 @@
  * @package   OpenSID
  * @author    Tim Pengembang OpenDesa
  * @copyright Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * @copyright Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * @copyright Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  * @license   http://www.gnu.org/licenses/gpl.html GPL V3
  * @link      https://github.com/OpenSID/OpenSID
  *
@@ -75,6 +75,248 @@ use Spatie\Activitylog\Traits\LogsActivity;
 
 defined('BASEPATH') || exit('No direct script access allowed');
 
+/**
+ * @property int $id
+ * @property int $config_id
+ * @property string $nama
+ * @property string $nik
+ * @property int|null $id_kk
+ * @property int $kk_level
+ * @property string|null $id_rtm
+ * @property int|null $rtm_level
+ * @property int $sex
+ * @property string $tempatlahir
+ * @property \Illuminate\Support\Carbon $tanggallahir
+ * @property int $agama_id
+ * @property int $pendidikan_kk_id
+ * @property int|null $pendidikan_sedang_id
+ * @property int $pekerjaan_id
+ * @property int $status_kawin
+ * @property int $warganegara_id
+ * @property string $dokumen_pasport
+ * @property string $dokumen_kitas
+ * @property string|null $ayah_nik
+ * @property string|null $ibu_nik
+ * @property string $nama_ayah
+ * @property string $nama_ibu
+ * @property string|null $foto
+ * @property string $golongan_darah_id
+ * @property int|null $id_cluster
+ * @property int|null $status
+ * @property string|null $alamat_sebelumnya
+ * @property string|null $alamat_sekarang
+ * @property int $status_dasar
+ * @property int|null $hamil
+ * @property int|null $cacat_id
+ * @property int|null $sakit_menahun_id
+ * @property string|null $akta_lahir
+ * @property string|null $akta_perkawinan
+ * @property string|null $tanggalperkawinan
+ * @property string|null $akta_perceraian
+ * @property string|null $tanggalperceraian
+ * @property int|null $cara_kb_id
+ * @property string|null $telepon
+ * @property string|null $tanggal_akhir_paspor
+ * @property string|null $no_kk_sebelumnya
+ * @property int|null $ktp_el
+ * @property int|null $status_rekam
+ * @property string|null $waktu_lahir
+ * @property int|null $tempat_dilahirkan
+ * @property int|null $jenis_kelahiran
+ * @property int|null $kelahiran_anak_ke
+ * @property int|null $penolong_kelahiran
+ * @property int|null $berat_lahir
+ * @property string|null $panjang_lahir
+ * @property string|null $tag_id_card
+ * @property int|null $id_asuransi
+ * @property string|null $no_asuransi
+ * @property int|null $status_asuransi
+ * @property string|null $email
+ * @property string|null $email_token
+ * @property string|null $email_tgl_kadaluarsa
+ * @property string|null $email_tgl_verifikasi
+ * @property string|null $telegram
+ * @property string|null $telegram_token
+ * @property string|null $telegram_tgl_kadaluarsa
+ * @property string|null $telegram_tgl_verifikasi
+ * @property int|null $bahasa_id
+ * @property string|null $ket
+ * @property bool $is_historical
+ * @property string|null $negara_asal
+ * @property string|null $tempat_cetak_ktp
+ * @property string|null $tanggal_cetak_ktp
+ * @property string|null $suku
+ * @property string|null $marga
+ * @property string|null $adat
+ * @property string|null $pekerja_migran
+ * @property string|null $bpjs_ketenagakerjaan
+ * @property string|null $hubung_warga
+ * @property \Illuminate\Support\Carbon|null $created_at
+ * @property int|null $created_by
+ * @property \Illuminate\Support\Carbon|null $updated_at
+ * @property int|null $updated_by
+ * @property-read \App\Models\Wilayah|null $Wilayah
+ * @property-read \Illuminate\Database\Eloquent\Collection<int, \App\Models\Activity> $activities
+ * @property-read int|null $activities_count
+ * @property-read \Illuminate\Database\Eloquent\Collection<int, \App\Models\Bantuan> $bantuan
+ * @property-read int|null $bantuan_count
+ * @property-read \Illuminate\Database\Eloquent\Collection<int, \App\Models\Dokumen> $dokumen
+ * @property-read int|null $dokumen_count
+ * @property-read string $agama
+ * @property-read mixed $alamat_wilayah
+ * @property-read mixed $alamat_wilayah_kartu_keluarga
+ * @property-read string $asuransi
+ * @property-read string $bahasa
+ * @property-read string $cacat
+ * @property-read string $cara_kb
+ * @property-read string $di_lahirkan
+ * @property-read string $golongan_darah
+ * @property-read string $jenis_kelamin
+ * @property-read mixed $jenis_kelamin_id
+ * @property-read string $jenis_kelamin_inisial
+ * @property-read string $jenis_lahir
+ * @property-read string $jml_anak
+ * @property-read mixed $lokasi
+ * @property-read string $nama_asuransi
+ * @property-read string $pekerjaan
+ * @property-read mixed $pendidikan
+ * @property-read mixed $pendidikan_k_k
+ * @property-read mixed $pendidikan_sedang
+ * @property-read string $penduduk_hubungan
+ * @property-read string $penduduk_status
+ * @property-read string $penolong_lahir
+ * @property-read mixed $sakit_menahun
+ * @property-read string $status_hamil
+ * @property-read string $status_perkawinan
+ * @property-read mixed $umur
+ * @property-read string $url_foto
+ * @property-read string $usia
+ * @property-read string $wajib_k_t_p
+ * @property-read string $warganegara
+ * @property-read \App\Models\Keluarga|null $keluarga
+ * @property-read \App\Models\KIA|null $kia_anak
+ * @property-read \App\Models\KIA|null $kia_ibu
+ * @property-read \Illuminate\Database\Eloquent\Collection<int, \App\Models\LogPenduduk> $log
+ * @property-read int|null $log_count
+ * @property-read \Illuminate\Database\Eloquent\Collection<int, \App\Models\LogSurat> $logSurat
+ * @property-read int|null $log_surat_count
+ * @property-read \App\Models\LogPenduduk|null $log_latest
+ * @property-read \App\Models\LogPenduduk|null $logMati
+ * @property-read \App\Models\PendudukMandiri|null $mandiri
+ * @property-read \App\Models\PendudukMap|null $map
+ * @property-read \Illuminate\Notifications\DatabaseNotificationCollection<int, \Illuminate\Notifications\DatabaseNotification> $notifications
+ * @property-read int|null $notifications_count
+ * @property-read \App\Models\Pamong|null $pamong
+ * @property-read \App\Models\Pamong|null $pamongUser
+ * @property-read \App\Models\User|null $pembuat
+ * @property-read \App\Models\User|null $pengubah
+ * @property-read \Illuminate\Database\Eloquent\Collection<int, \App\Models\PesanMandiri> $pesan
+ * @property-read int|null $pesan_count
+ * @property-read \Illuminate\Database\Eloquent\Collection<int, \App\Models\BantuanPeserta> $pesertaBantuan
+ * @property-read int|null $peserta_bantuan_count
+ * @property-read \App\Models\Rtm|null $rtm
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Penduduk ayah($idKk)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Penduduk batasiUmur($tglPemilihan, $umurObj = [])
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Penduduk dpt($tglPemilihan = null)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Penduduk dusun($dusun = null)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Penduduk eksporData()
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Penduduk filterLog(array $filters)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Penduduk filters(array $filters = [], array $allowedFilters = [])
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Penduduk hidup(int $value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Penduduk hubungWarga()
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Penduduk ibu($idKk)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Penduduk kepalaKeluarga()
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Penduduk newModelQuery()
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Penduduk newQuery()
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Penduduk orderKeluarga()
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Penduduk query()
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Penduduk status($value = 1)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Penduduk statusDasar(array $value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Penduduk statusPenduduk($value = 1)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Penduduk urut()
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Penduduk wajibKtp()
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Penduduk whereAdat($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Penduduk whereAgamaId($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Penduduk whereAktaLahir($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Penduduk whereAktaPerceraian($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Penduduk whereAktaPerkawinan($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Penduduk whereAlamatSebelumnya($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Penduduk whereAlamatSekarang($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Penduduk whereAyahNik($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Penduduk whereBahasaId($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Penduduk whereBeratLahir($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Penduduk whereBpjsKetenagakerjaan($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Penduduk whereCacatId($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Penduduk whereCaraKbId($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Penduduk whereConfigId($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Penduduk whereCreatedAt($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Penduduk whereCreatedBy($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Penduduk whereDokumenKitas($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Penduduk whereDokumenPasport($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Penduduk whereEmail($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Penduduk whereEmailTglKadaluarsa($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Penduduk whereEmailTglVerifikasi($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Penduduk whereEmailToken($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Penduduk whereFoto($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Penduduk whereGolonganDarahId($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Penduduk whereHamil($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Penduduk whereHubungWarga($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Penduduk whereIbuNik($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Penduduk whereId($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Penduduk whereIdAsuransi($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Penduduk whereIdCluster($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Penduduk whereIdKk($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Penduduk whereIdRtm($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Penduduk whereIsHistorical($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Penduduk whereJenisKelahiran($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Penduduk whereKelahiranAnakKe($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Penduduk whereKet($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Penduduk whereKkLevel($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Penduduk whereKtpEl($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Penduduk whereMarga($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Penduduk whereNama($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Penduduk whereNamaAyah($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Penduduk whereNamaIbu($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Penduduk whereNegaraAsal($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Penduduk whereNik($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Penduduk whereNoAsuransi($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Penduduk whereNoKkSebelumnya($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Penduduk wherePanjangLahir($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Penduduk wherePekerjaMigran($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Penduduk wherePekerjaanId($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Penduduk wherePendidikanKkId($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Penduduk wherePendidikanSedangId($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Penduduk wherePenolongKelahiran($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Penduduk whereRtmLevel($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Penduduk whereSakitMenahunId($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Penduduk whereSex($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Penduduk whereStatus($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Penduduk whereStatusAsuransi($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Penduduk whereStatusDasar($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Penduduk whereStatusKawin($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Penduduk whereStatusRekam($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Penduduk whereSuku($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Penduduk whereTagIdCard($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Penduduk whereTanggalAkhirPaspor($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Penduduk whereTanggalCetakKtp($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Penduduk whereTanggallahir($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Penduduk whereTanggalperceraian($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Penduduk whereTanggalperkawinan($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Penduduk whereTelegram($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Penduduk whereTelegramTglKadaluarsa($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Penduduk whereTelegramTglVerifikasi($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Penduduk whereTelegramToken($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Penduduk whereTelepon($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Penduduk whereTempatCetakKtp($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Penduduk whereTempatDilahirkan($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Penduduk whereTempatlahir($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Penduduk whereUpdatedAt($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Penduduk whereUpdatedBy($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Penduduk whereWaktuLahir($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Penduduk whereWarganegaraId($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Penduduk withoutConfigId($configId = '')
+ * @mixin \Eloquent
+ */
 class Penduduk extends BaseModel implements AuthenticatableContract
 {
     use Author;
@@ -198,6 +440,7 @@ class Penduduk extends BaseModel implements AuthenticatableContract
         'telegram_tgl_verifikasi',
         'bahasa_id',
         'ket',
+        'is_historical',
         'negara_asal',
         'tempat_cetak_ktp',
         'tanggal_cetak_ktp',
@@ -253,7 +496,8 @@ class Penduduk extends BaseModel implements AuthenticatableContract
      * {@inheritDoc}
      */
     protected $casts = [
-        'tanggallahir' => 'datetime:Y-m-d',
+        'tanggallahir'  => 'datetime:Y-m-d',
+        'is_historical' => 'boolean',
     ];
 
     /**
@@ -441,8 +685,17 @@ class Penduduk extends BaseModel implements AuthenticatableContract
             $data['tanggal_cetak_ktp'] = date('Y-m-d');
         }
 
+        // Validasi otomatis Jenis Kelamin berdasarkan Hubungan Keluarga
+        // SUAMI = 2, ISTRI = 3
+        // LAKI-LAKI = 1, PEREMPUAN = 2
+        if ($data['kk_level'] == SHDKEnum::SUAMI && $data['sex'] != JenisKelaminEnum::LAKI_LAKI) {
+            $data['sex'] = JenisKelaminEnum::LAKI_LAKI;
+        } elseif ($data['kk_level'] == SHDKEnum::ISTRI && $data['sex'] != JenisKelaminEnum::PEREMPUAN) {
+            $data['sex'] = JenisKelaminEnum::PEREMPUAN;
+        }
+
         switch ($data['status_kawin']) {
-            case 1:
+            case StatusKawinEnum::BELUMKAWIN:
                 // Status 'belum kawin' tidak berlaku akta perkawinan dan perceraian
                 $data['akta_perkawinan']   = '';
                 $data['akta_perceraian']   = '';
@@ -450,14 +703,16 @@ class Penduduk extends BaseModel implements AuthenticatableContract
                 $data['tanggalperceraian'] = null;
                 break;
 
-            case 2:
+            case StatusKawinEnum::KAWIN:
                 // Status 'kawin' tidak berlaku akta perceraian
                 $data['akta_perceraian']   = '';
                 $data['tanggalperceraian'] = null;
                 break;
 
-            case 3:
-            case 4:
+            case StatusKawinEnum::CERAIHIDUP:
+            case StatusKawinEnum::CERAIMATI:
+                // Sesuai permintaan: jika status kawin ≠ kawin → tanggal kawin otomatis kosong/null
+                $data['tanggalperkawinan'] = null;
                 break;
         }
 
@@ -485,9 +740,17 @@ class Penduduk extends BaseModel implements AuthenticatableContract
         $data['status_asuransi'] = ($data['status_asuransi'] === '') ? null : $data['status_asuransi'];
 
         $valid = [];
-        if (preg_match("/[^a-zA-Z '\\.,\\-]/", $data['nama'])) {
-            $valid[] = 'Nama hanya boleh berisi karakter alpha, spasi, titik, koma, tanda petik dan strip';
+
+        if ($data['jenis_peristiwa'] == 1) {
+            if (preg_match('/[^a-zA-Z \\.,\\-]/', $data['nama'])) {
+                $valid[] = 'Nama hanya boleh berisi karakter alpha, spasi, titik, koma, dan strip (tanpa tanda petik)';
+            }
+        } else {
+            if (preg_match("/[^a-zA-Z '\\.,\\-]/", $data['nama'])) {
+                $valid[] = 'Nama hanya boleh berisi karakter alpha, spasi, titik, koma, tanda petik dan strip';
+            }
         }
+
         if (isset($data['nik'])) {
             $errorNik = self::nik_error($data['nik'], 'NIK');
             if ($errorNik) {
@@ -600,6 +863,12 @@ class Penduduk extends BaseModel implements AuthenticatableContract
         // hapus agar tidak terkirim ke query insert self::create($data)
         unset($data['foto']);
 
+        // Set is_historical untuk penduduk meninggal historis
+        if ($data['jenis_peristiwa'] == PeristiwaPendudukEnum::MATI->value) {
+            $data['is_historical'] = true;
+            $data['status_dasar']  = StatusDasarEnum::MATI;
+        }
+
         $penduduk = self::create($data);
 
         $data['foto'] = $fotoClone;
@@ -620,6 +889,26 @@ class Penduduk extends BaseModel implements AuthenticatableContract
             'tgl_lapor'                => $data['tgl_lapor'],
             'maksud_tujuan_kedatangan' => $maksud_tujuan,
         ];
+
+        // Tambahkan data kematian jika peristiwa mati
+        if ($data['jenis_peristiwa'] == PeristiwaPendudukEnum::MATI->value) {
+            $logPenduduk['meninggal_di']  = $data['meninggal_di'] ?? '';
+            $logPenduduk['jam_mati']      = $data['jam_mati'] ?? '';
+            $logPenduduk['sebab']         = $data['sebab'] ?? '';
+            $logPenduduk['penolong_mati'] = $data['penolong_mati'] ?? '';
+            $logPenduduk['akta_mati']     = $data['akta_mati'] ?? '';
+            $logPenduduk['catatan']       = $data['catatan'] ?? '';
+
+            $tgl_mentah = ltrim($data['tgl_peristiwa'], '- ');
+
+            $logPenduduk['tgl_peristiwa'] = Carbon::parse($tgl_mentah)->format('Y-m-d') . ' 00:00:00';
+            $logPenduduk['tgl_lapor']     = Carbon::parse($data['tgl_lapor'])->format('Y-m-d');
+
+            // Upload file akta kematian jika dipilih pada form.
+            if (! empty($_FILES['nama_file']['name'])) {
+                $logPenduduk['file_akta_mati'] = (new self())->uploadAktaMati($penduduk->id);
+            }
+        }
 
         LogPenduduk::create($logPenduduk);
 
@@ -655,6 +944,7 @@ class Penduduk extends BaseModel implements AuthenticatableContract
             'warganegara_id',
         ])
             ->withOnly([]) // Tidak ambil relasi lain (supaya query lebih ringan)
+            ->where('is_historical', false) // Mengecualikan data historis
             ->whereHas('log', static function ($q) use ($akhirBulan, $listKodePeristiwa) {
 
                 // Ambil log terakhir penduduk sampai dengan akhir bulan
@@ -723,7 +1013,7 @@ class Penduduk extends BaseModel implements AuthenticatableContract
      */
     public function mandiri()
     {
-        return $this->hasOne(PendudukMandiri::class, 'id_pend')->withoutGlobalScope(\App\Scopes\ConfigIdScope::class);
+        return $this->hasOne(PendudukMandiri::class, 'id_pend');
     }
 
     /**
@@ -733,7 +1023,7 @@ class Penduduk extends BaseModel implements AuthenticatableContract
      */
     public function kia_ibu()
     {
-        return $this->hasOne(KIA::class, 'ibu_id')->withoutGlobalScope(\App\Scopes\ConfigIdScope::class);
+        return $this->hasOne(KIA::class, 'ibu_id');
     }
 
     /**
@@ -743,7 +1033,7 @@ class Penduduk extends BaseModel implements AuthenticatableContract
      */
     public function kia_anak()
     {
-        return $this->hasOne(KIA::class, 'anak_id')->withoutGlobalScope(\App\Scopes\ConfigIdScope::class);
+        return $this->hasOne(KIA::class, 'anak_id');
     }
 
     public function getPendidikanAttribute()
@@ -841,7 +1131,7 @@ class Penduduk extends BaseModel implements AuthenticatableContract
 
     public function keluarga()
     {
-        return $this->belongsTo(Keluarga::class, 'id_kk')->withDefault()->withoutGlobalScope(\App\Scopes\ConfigIdScope::class);
+        return $this->belongsTo(Keluarga::class, 'id_kk')->withDefault();
     }
 
     /**
@@ -851,7 +1141,7 @@ class Penduduk extends BaseModel implements AuthenticatableContract
      */
     public function rtm()
     {
-        return $this->belongsTo(Rtm::class, 'id_rtm', 'no_kk')->withDefault()->withoutGlobalScope(\App\Scopes\ConfigIdScope::class);
+        return $this->belongsTo(Rtm::class, 'id_rtm', 'no_kk')->withDefault();
     }
 
     /**
@@ -861,7 +1151,7 @@ class Penduduk extends BaseModel implements AuthenticatableContract
      */
     public function Wilayah()
     {
-        return $this->belongsTo(Wilayah::class, 'id_cluster')->withoutGlobalScope(\App\Scopes\ConfigIdScope::class);
+        return $this->belongsTo(Wilayah::class, 'id_cluster');
     }
 
     /**
@@ -875,7 +1165,7 @@ class Penduduk extends BaseModel implements AuthenticatableContract
     }
 
     /**
-     * Define a one-to-many relationship.
+     * Define a one-to-many relationship for latest log record.
      *
      * @return HasOne
      */
@@ -892,6 +1182,17 @@ class Penduduk extends BaseModel implements AuthenticatableContract
     public function log()
     {
         return $this->hasMany(LogPenduduk::class, 'id_pend');
+    }
+
+    /**
+     * Get the death log (kode_peristiwa = MATI).
+     *
+     * @return HasOne
+     */
+    public function logMati()
+    {
+        return $this->hasOne(LogPenduduk::class, 'id_pend')
+            ->where('kode_peristiwa', PeristiwaPendudukEnum::MATI->value);
     }
 
     /**
@@ -1084,7 +1385,17 @@ class Penduduk extends BaseModel implements AuthenticatableContract
 
     public function getUmurAttribute()
     {
-        return usia($this->tanggallahir, null, '%y');
+        $tanggalAkhir = null;
+
+        if ($this->status_dasar == StatusDasarEnum::MATI) {
+            $logMati = $this->logMati;
+
+            if ($logMati && $logMati->tgl_peristiwa) {
+                $tanggalAkhir = $logMati->tgl_peristiwa->format('Y-m-d');
+            }
+        }
+
+        return usia($this->tanggallahir, $tanggalAkhir, '%y');
     }
 
     public function getAlamatWilayahAttribute()
@@ -1158,19 +1469,19 @@ class Penduduk extends BaseModel implements AuthenticatableContract
                 $tahun_bulan = str_pad($bulan, 2, '0', STR_PAD_LEFT);
 
                 return $query->whereHas('log_latest', static function ($query) use ($tahun, $tahun_bulan) {
-                    $query->whereRaw("date_format(tgl_lapor, '%Y-%m') <= '{$tahun}-{$tahun_bulan}'");
+                    $query->whereRaw("date_format(log_penduduk.tgl_lapor, '%Y-%m') <= '{$tahun}-{$tahun_bulan}'");
                 });
                 break;
 
             case $tahun:
                 return $query->whereHas('log_latest', static function ($query) use ($tahun) {
-                    $query->whereYear('tgl_lapor', '<=', $tahun);
+                    $query->whereYear('log_penduduk.tgl_lapor', '<=', $tahun);
                 });
                 break;
 
             case $bulan:
                 return $query->whereHas('log_latest', static function ($query) use ($bulan) {
-                    $query->whereMonth('tgl_lapor', '<=', $bulan);
+                    $query->whereMonth('log_penduduk.tgl_lapor', '<=', $bulan);
                 });
                 break;
 
@@ -1258,10 +1569,10 @@ class Penduduk extends BaseModel implements AuthenticatableContract
         // Untuk anggota keluarga
         if ($this->id_kk && $keluarga = Keluarga::find($this->id_kk)) {
             // Ganti alamat KK
-            $keluarga->update(['alamat' => $alamat]);
-            if ($clusterLama != $data['id_cluster']) {
-                $keluarga->pindah($data['id_cluster']);
-            }
+            // $keluarga->update(['alamat' => $alamat]);
+            // if ($clusterLama != $data['id_cluster']) {
+            //     $keluarga->pindah($data['id_cluster']);
+            // }
         }
 
         if ($foto = $this->uploadFotoPenduduk(nama_file: time() . '-' . $this->id . '-' . random_int(10000, 999999))) {
@@ -1284,7 +1595,27 @@ class Penduduk extends BaseModel implements AuthenticatableContract
             $data['maksud_tujuan_kedatangan'] = null;
         }
         unset($data['maksud_tujuan_kedatangan']);
-        $this->update($data);
+        $nikLama = $this->nik;
+
+        DB::transaction(function () use ($data, $nikLama): void {
+            $this->update($data);
+
+            // Jika NIK berubah, sinkronkan kolom peserta & kartu_nik agar data peserta program
+            // bantuan penduduk tidak nyangkut/hilang. Dicocokkan lewat kartu_id_pend (lebih presisi)
+            // dengan fallback ke NIK lama untuk data lama yang belum punya kartu_id_pend.
+            if ($nikLama !== $this->nik) {
+                BantuanPeserta::where(function ($q) use ($nikLama): void {
+                    $q->where('kartu_id_pend', $this->id)->orWhere('peserta', $nikLama);
+                })
+                    ->whereExists(static function ($q): void {
+                        $q->select(DB::raw(1))
+                            ->from('program')
+                            ->whereColumn('program.id', 'program_peserta.program_id')
+                            ->where('program.sasaran', SasaranEnum::PENDUDUK);
+                    })
+                    ->update(['peserta' => $this->nik, 'kartu_nik' => $this->nik]);
+            }
+        });
 
         // Perbarui data log, mengecek status dasar dari penduduk, jika status dasar adalah hidup
         // maka akan menupdate data dengan kode_peristiwa 1/5
@@ -1422,12 +1753,10 @@ class Penduduk extends BaseModel implements AuthenticatableContract
         $tglPemilihan ??= date('d-m-Y');
 
         return $query->where(['status_dasar' => 1, 'status' => 1, 'warganegara_id' => 1])
-            ->where(static function ($q) use ($tglPemilihan) {
-                return $q->whereRaw(
-                    "(DATE_FORMAT(FROM_DAYS(TO_DAYS(STR_TO_DATE(?,'%d-%m-%Y'))-TO_DAYS(`tanggallahir`)), '%Y')+0 ) >= 17",
-                    [$tglPemilihan]
-                )->orWhereIn('status_kawin', [2, 3, 4]);
-            })->whereNotIn('pekerjaan_id', ['6', '7']);
+            ->where(static fn ($q) => $q->whereRaw(
+                "(DATE_FORMAT(FROM_DAYS(TO_DAYS(STR_TO_DATE(?,'%d-%m-%Y'))-TO_DAYS(`tanggallahir`)), '%Y')+0 ) >= 17",
+                [$tglPemilihan]
+            )->orWhereIn('status_kawin', [2, 3, 4]))->whereNotIn('pekerjaan_id', ['6', '7']);
     }
 
     protected function scopeDusun($query, $dusun = null)
@@ -1469,6 +1798,17 @@ class Penduduk extends BaseModel implements AuthenticatableContract
     protected function scopeWajibKtp($query)
     {
         return $query->batasiUmur(date('d-m-Y'), ['satuan' => 'tahun', 'min' => 17, 'max' => 9999])->orwhereIn('status_kawin', [StatusKawinEnum::KAWIN, StatusKawinEnum::CERAIHIDUP, StatusKawinEnum::CERAIMATI]);
+    }
+
+    private function uploadAktaMati($idPenduduk)
+    {
+        $config['upload_path']   = LOKASI_DOKUMEN;
+        $config['allowed_types'] = 'jpg|jpeg|png|pdf';
+        $config['max_size']      = 1024 * 10;
+        $config['file_name']     = 'akta_mati_' . $idPenduduk . '_' . time();
+        $config['overwrite']     = true;
+
+        return $this->upload('nama_file', $config);
     }
 
     private function isBelumTercatat($akta, $tanggal): bool

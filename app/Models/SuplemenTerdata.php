@@ -11,7 +11,7 @@
  * Aplikasi dan source code ini dirilis berdasarkan lisensi GPL V3
  *
  * Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  *
  * Dengan ini diberikan izin, secara gratis, kepada siapa pun yang mendapatkan salinan
  * dari perangkat lunak ini dan file dokumentasi terkait ("Aplikasi Ini"), untuk diperlakukan
@@ -29,7 +29,7 @@
  * @package   OpenSID
  * @author    Tim Pengembang OpenDesa
  * @copyright Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * @copyright Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * @copyright Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  * @license   http://www.gnu.org/licenses/gpl.html GPL V3
  * @link      https://github.com/OpenSID/OpenSID
  *
@@ -41,6 +41,38 @@ use App\Traits\ConfigId;
 
 defined('BASEPATH') || exit('No direct script access allowed');
 
+/**
+ * @property int $id
+ * @property int $config_id
+ * @property int|null $id_suplemen
+ * @property string|null $id_terdata
+ * @property int|null $keluarga_id
+ * @property int|null $penduduk_id
+ * @property int|null $sasaran
+ * @property string|null $keterangan
+ * @property array<array-key, mixed>|null $data_form_isian Menyimpan data dinamis sebagai JSON atau teks
+ * @property-read \App\Models\Keluarga|null $keluarga
+ * @property-read \App\Models\Penduduk|null $penduduk
+ * @property-read \App\Models\Suplemen|null $suplemen
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|SuplemenTerdata anggota($sasaran, $suplemen)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|SuplemenTerdata filter(array $filters)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|SuplemenTerdata newModelQuery()
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|SuplemenTerdata newQuery()
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|SuplemenTerdata query()
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|SuplemenTerdata sasaranKeluarga()
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|SuplemenTerdata sasaranPenduduk()
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|SuplemenTerdata whereConfigId($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|SuplemenTerdata whereDataFormIsian($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|SuplemenTerdata whereId($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|SuplemenTerdata whereIdSuplemen($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|SuplemenTerdata whereIdTerdata($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|SuplemenTerdata whereKeluargaId($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|SuplemenTerdata whereKeterangan($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|SuplemenTerdata wherePendudukId($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|SuplemenTerdata whereSasaran($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|SuplemenTerdata withoutConfigId($configId = '')
+ * @mixin \Eloquent
+ */
 class SuplemenTerdata extends BaseModel
 {
     use ConfigId;
@@ -117,6 +149,11 @@ class SuplemenTerdata extends BaseModel
                 ->selectRaw('nama as terdata_nama');
         }
 
+        // Catatan keamanan (#6999): scope ini dipakai bersama oleh sisi admin
+        // (donjo-app/controllers/Suplemen.php: datatables_terdata, form edit, ekspor Excel)
+        // yang MEMBUTUHKAN tempatlahir/tanggallahir/alamat. Pembatasan untuk endpoint
+        // publik internal_api/suplemen dilakukan di SuplemenTerdataTransformer
+        // (tempatlahir tidak dikirim, alamat hanya RT/RW + dusun).
         $query->join('tweb_wil_clusterdesa', 'tweb_wil_clusterdesa.id', '=', 'tweb_penduduk.id_cluster', 'left')
             ->selectRaw('suplemen_terdata.*, tweb_penduduk.nik, tweb_penduduk.nama, tweb_penduduk.tempatlahir, tweb_penduduk.tanggallahir, tweb_penduduk.sex, tweb_keluarga.no_kk, tweb_wil_clusterdesa.rt, tweb_wil_clusterdesa.rw, tweb_wil_clusterdesa.dusun')
             ->selectRaw('(case when (tweb_penduduk.id_kk is null) then tweb_penduduk.alamat_sekarang else tweb_keluarga.alamat end) AS alamat')

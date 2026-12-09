@@ -71,7 +71,6 @@
             </div>
         </div>
     </div>
-    @include('admin.pengaturan.modul.acak_modal')
 @endsection
 
 @push('scripts')
@@ -84,6 +83,7 @@
                 serverSide: true,
                 ajax: {
                     url: "{{ ci_route('modul.datatables') }}?parent={{ $parent }}",
+                    method: 'POST',
                 },
                 columns: [{
                         data: 'DT_RowIndex',

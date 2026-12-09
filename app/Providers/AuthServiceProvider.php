@@ -11,7 +11,7 @@
  * Aplikasi dan source code ini dirilis berdasarkan lisensi GPL V3
  *
  * Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  *
  * Dengan ini diberikan izin, secara gratis, kepada siapa pun yang mendapatkan salinan
  * dari perangkat lunak ini dan file dokumentasi terkait ("Aplikasi Ini"), untuk diperlakukan
@@ -29,7 +29,7 @@
  * @package   OpenSID
  * @author    Tim Pengembang OpenDesa
  * @copyright Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * @copyright Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * @copyright Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  * @license   http://www.gnu.org/licenses/gpl.html GPL V3
  * @link      https://github.com/OpenSID/OpenSID
  *
@@ -40,7 +40,6 @@ namespace App\Providers;
 use App\Models\GrupAkses;
 use App\Models\Modul;
 use App\Services\Auth\PendudukMandiriProvider;
-use App\Services\Auth\SessionGuard;
 use Exception;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\ServiceProvider;
@@ -62,9 +61,10 @@ class AuthServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
-        $this->bootExtendGuard();
         $this->bootPendudukMandiriProvider();
+        $this->registerMd5Hasher();
         $this->bootGateAccess();
+
         $this->registerPolicies();
     }
 
@@ -76,8 +76,6 @@ class AuthServiceProvider extends ServiceProvider
         $this->booting(function (): void {
             $this->registerPolicies();
         });
-
-        $this->registerMd5Hasher();
     }
 
     /**
@@ -100,43 +98,9 @@ class AuthServiceProvider extends ServiceProvider
         return $this->policies;
     }
 
-    protected function bootExtendGuard()
-    {
-        $this->app['auth']->extend('session', function ($app, $name, $config): SessionGuard {
-            $provider = $app['auth']->createUserProvider($config['provider'] ?? null);
-
-            $guard = new SessionGuard(
-                name: $name,
-                provider: $provider,
-                session: $app['session.store'],
-            );
-
-            // When using the remember me functionality of the authentication services we
-            // will need to be set the encryption instance of the guard, which allows
-            // secure, encrypted cookie values to get generated for those cookies.
-            if (method_exists($guard, 'setCookieJar')) {
-                $guard->setCookieJar($this->app['cookie']);
-            }
-
-            if (method_exists($guard, 'setDispatcher')) {
-                $guard->setDispatcher($this->app['events']);
-            }
-
-            if (method_exists($guard, 'setRequest')) {
-                $guard->setRequest($app->refresh('request', $guard, 'setRequest'));
-            }
-
-            if (isset($config['remember'])) {
-                $guard->setRememberDuration($config['remember']);
-            }
-
-            return $guard;
-        });
-    }
-
     protected function bootPendudukMandiriProvider()
     {
-        $this->app['auth']->provider(PendudukMandiriProvider::class, static fn ($app, $config): \App\Services\Auth\PendudukMandiriProvider => new PendudukMandiriProvider(
+        $this->app['auth']->provider(PendudukMandiriProvider::class, static fn ($app, $config): PendudukMandiriProvider => new PendudukMandiriProvider(
             $app['hash'],
             $config['model'],
             $config['belongsTo']
@@ -145,7 +109,7 @@ class AuthServiceProvider extends ServiceProvider
 
     protected function registerMd5Hasher()
     {
-        $this->app['hash']->extend('md5', fn (): \Illuminate\Contracts\Hashing\Hasher => new class () implements \Illuminate\Contracts\Hashing\Hasher {
+        $this->app['hash']->extend('md5', static fn (): \Illuminate\Contracts\Hashing\Hasher => new class () implements \Illuminate\Contracts\Hashing\Hasher {
             /**
              * {@inheritDoc}
              */
@@ -219,8 +183,8 @@ class AuthServiceProvider extends ServiceProvider
 
             // If called from native Laravel method (empty arguments)
             // Extract ability name: 'dashboard:baca' → slugModul='dashboard', akses='baca'
-            if (! is_array($arguments) || empty($arguments)) {
-                if (strpos($ability, ':') !== false) {
+            if (! is_array($arguments) || $arguments === []) {
+                if (str_contains($ability, ':')) {
                     [$slugModul, $akses] = explode(':', $ability, 2);
                 } else {
                     return null; // Invalid ability format

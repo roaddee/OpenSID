@@ -2,9 +2,12 @@
 
 namespace Spatie\QueryBuilder\Database\Factories;
 
-use Spatie\QueryBuilder\Tests\TestClasses\Models\AppendModel;
 use Illuminate\Database\Eloquent\Factories\Factory;
+use Spatie\QueryBuilder\Tests\TestClasses\Models\AppendModel;
 
+/**
+ * @extends Factory<AppendModel>
+ */
 class AppendModelFactory extends Factory
 {
     protected $model = AppendModel::class;

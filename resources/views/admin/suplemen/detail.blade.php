@@ -92,8 +92,6 @@
     @include('admin.layouts.components.konfirmasi_hapus')
 @endsection
 
-@include('admin.layouts.components.filter_wilayah')
-
 @push('scripts')
     <script>
         $(document).ready(function() {
@@ -103,6 +101,7 @@
                 serverSide: true,
                 ajax: {
                     url: "{{ ci_route('suplemen.datatables_terdata') }}",
+                    method: 'POST',
                     data: function(req) {
                         req.id = {{ $suplemen->id }};
                         req.sasaran = {{ $suplemen->sasaran }};

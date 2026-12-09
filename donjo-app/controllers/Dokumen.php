@@ -11,7 +11,7 @@
  * Aplikasi dan source code ini dirilis berdasarkan lisensi GPL V3
  *
  * Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  *
  * Dengan ini diberikan izin, secara gratis, kepada siapa pun yang mendapatkan salinan
  * dari perangkat lunak ini dan file dokumentasi terkait ("Aplikasi Ini"), untuk diperlakukan
@@ -29,7 +29,7 @@
  * @package   OpenSID
  * @author    Tim Pengembang OpenDesa
  * @copyright Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * @copyright Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * @copyright Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  * @license   http://www.gnu.org/licenses/gpl.html GPL V3
  * @link      https://github.com/OpenSID/OpenSID
  *
@@ -81,7 +81,7 @@ class Dokumen extends Admin_Controller
     public function datatables()
     {
         if ($this->input->is_ajax_request()) {
-        $status    = $this->input->get('status') ?? null;
+        $status    = $this->input->post_get('status') ?? null;
         $canUpdate = can('u');
         $canDelete = can('h');
 
@@ -134,7 +134,7 @@ class Dokumen extends Admin_Controller
                 return '<span class="label ' . $badgeClass . '">' . $statusLabel . '</span>';
             })
             ->editColumn('keterangan', static fn ($row) => empty($row->keterangan) ? '-' : $row->keterangan)
-            ->addColumn('tanggal_terbit', static fn ($row) => Carbon::createFromFormat('Y-m-d', $row->published_at)->translatedFormat('d F Y'))
+            ->addColumn('tanggal_terbit', static fn ($row) => $row->published_at ? Carbon::parse($row->published_at)->translatedFormat('d F Y') : '-')
             ->addColumn('retensi', static fn ($row) => $row->expired_at_formatted)
             ->rawColumns(['ceklist', 'aksi', 'status'])
             ->make();
@@ -283,7 +283,7 @@ class Dokumen extends Admin_Controller
         $data['log_semua']     = LogEkspor::where(['kode_ekspor' => 'informasi_publik', 'semua' => 1])->orderByDesc('tgl_ekspor')->first();
         $data['log_perubahan'] = LogEkspor::where(['kode_ekspor' => 'informasi_publik', 'semua' => 2])->orderByDesc('tgl_ekspor')->first();
 
-        view('admin.dokumen.informasi_publik.ekspor', $data);
+        return view('admin.dokumen.informasi_publik.ekspor', $data);
     }
 
     public function ekspor_csv()
@@ -311,6 +311,14 @@ class Dokumen extends Admin_Controller
         if ($tipeEkspor == 1) {
             $data = DokumenHidup::informasiPublik()->selectRaw("id, 0 as aksi,'{$kodeDesa}' as kode_desa, satuan, nama, tgl_upload, updated_at, enabled, kategori_info_publik as kategori, tahun")->get()->toArray();
         } else {
+            if (! empty($tglDari) && ! validate_date($tglDari)) {
+                fclose($file);
+                @unlink($tmpfname);
+                redirect_with('error', 'tgl_dari harus tanggal dalam format d-m-Y.');
+
+                return;
+            }
+
             $data = DokumenHidup::informasiPublik()->selectRaw("id,
 			(CASE when deleted = 1
 				then '3'
@@ -321,6 +329,15 @@ class Dokumen extends Admin_Controller
 					end
 				end) as aksi
 		,'{$kodeDesa}' as kode_desa, satuan, nama, tgl_upload, updated_at, enabled, kategori_info_publik as kategori, tahun")->whereRaw(DB::raw("DATE(updated_at) > STR_TO_DATE('{$tglDari}', '%d-%m-%Y')"))->get()->toArray();
+        }
+
+        // Handle case when no data available
+        if (empty($data)) {
+            fclose($file);
+            @unlink($tmpfname);
+            redirect_with('error', 'Tidak ada data yang ditemukan untuk diekspor.');
+
+            return;
         }
 
         $header = array_keys($data[0]);

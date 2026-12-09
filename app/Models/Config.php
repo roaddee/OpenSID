@@ -11,7 +11,7 @@
  * Aplikasi dan source code ini dirilis berdasarkan lisensi GPL V3
  *
  * Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  *
  * Dengan ini diberikan izin, secara gratis, kepada siapa pun yang mendapatkan salinan
  * dari perangkat lunak ini dan file dokumentasi terkait ("Aplikasi Ini"), untuk diperlakukan
@@ -29,7 +29,7 @@
  * @package   OpenSID
  * @author    Tim Pengembang OpenDesa
  * @copyright Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * @copyright Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * @copyright Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  * @license   http://www.gnu.org/licenses/gpl.html GPL V3
  * @link      https://github.com/OpenSID/OpenSID
  *
@@ -37,16 +37,106 @@
 
 namespace App\Models;
 
+use App\Casts\NamaWilayahCast;
 use App\Casts\Path;
 use App\Traits\Author;
 use Rennokki\QueryCache\Traits\QueryCacheable;
 
 defined('BASEPATH') || exit('No direct script access allowed');
 
+/**
+ * @property int $id
+ * @property string $app_key
+ * @property string|null $nama_desa
+ * @property string|null $kode_desa
+ * @property string|null $kode_desa_bps
+ * @property int|null $kode_pos
+ * @property string|null $nama_kecamatan
+ * @property string|null $kode_kecamatan
+ * @property string $nama_kepala_camat
+ * @property string $nip_kepala_camat
+ * @property string|null $nama_kabupaten
+ * @property string|null $kode_kabupaten
+ * @property string|null $nama_propinsi
+ * @property string|null $kode_propinsi
+ * @property string|null $logo
+ * @property string|null $lat
+ * @property string|null $lng
+ * @property int|null $zoom
+ * @property string|null $map_tipe
+ * @property mixed|null $path
+ * @property string|null $alamat_kantor
+ * @property string|null $email_desa
+ * @property string|null $telepon
+ * @property string|null $nomor_operator
+ * @property string|null $website
+ * @property string|null $kantor_desa
+ * @property string|null $warna
+ * @property string|null $border
+ * @property \Illuminate\Support\Carbon|null $created_at
+ * @property int|null $created_by
+ * @property \Illuminate\Support\Carbon|null $updated_at
+ * @property int|null $updated_by
+ * @property string|null $nama_kontak
+ * @property string|null $hp_kontak
+ * @property string|null $jabatan_kontak
+ * @property-read string $nama_kepala_desa
+ * @property-read string $nip_kepala_desa
+ * @property-read mixed $path_kantor_desa
+ * @property-read mixed $path_logo
+ * @property-read string $url_kantor_desa
+ * @property-read string $url_logo
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Config appKey($appKey = null)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Config newModelQuery()
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Config newQuery()
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Config query()
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Config whereAlamatKantor($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Config whereAppKey($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Config whereBorder($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Config whereCreatedAt($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Config whereCreatedBy($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Config whereEmailDesa($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Config whereHpKontak($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Config whereId($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Config whereJabatanKontak($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Config whereKantorDesa($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Config whereKodeDesa($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Config whereKodeDesaBps($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Config whereKodeKabupaten($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Config whereKodeKecamatan($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Config whereKodePos($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Config whereKodePropinsi($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Config whereLat($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Config whereLng($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Config whereLogo($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Config whereMapTipe($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Config whereNamaDesa($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Config whereNamaKabupaten($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Config whereNamaKecamatan($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Config whereNamaKepalaCamat($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Config whereNamaKontak($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Config whereNamaPropinsi($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Config whereNipKepalaCamat($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Config whereNomorOperator($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Config wherePath($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Config whereTelepon($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Config whereUpdatedAt($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Config whereUpdatedBy($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Config whereWarna($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Config whereWebsite($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Config whereZoom($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Config withoutConfigId($configId = '')
+ * @mixin \Eloquent
+ */
 class Config extends BaseModel
 {
     use Author;
     use QueryCacheable;
+
+    /**
+     * Path upload file config
+     */
+    public const UPLOAD_PATH = LOKASI_LOGO_DESA;
 
     // forever remember cache
     public $cacheFor = -1;
@@ -120,8 +210,8 @@ class Config extends BaseModel
     protected $appends = [
         'nip_kepala_desa',
         'nama_kepala_desa',
-        'path_logo',
-        'path_kantor_desa',
+        'url_logo',
+        'url_kantor_desa',
     ];
 
     /**
@@ -142,7 +232,11 @@ class Config extends BaseModel
      * @var array
      */
     protected $casts = [
-        'path' => Path::class,
+        'path'           => Path::class,
+        'nama_desa'      => NamaWilayahCast::class,
+        'nama_kecamatan' => NamaWilayahCast::class,
+        'nama_kabupaten' => NamaWilayahCast::class,
+        'nama_propinsi'  => NamaWilayahCast::class,
     ];
 
     /**
@@ -154,9 +248,14 @@ class Config extends BaseModel
 
         static::creating(static function ($model): void {
             $model->app_key = get_app_key();
+            static::updateOtomatisKelurahan($model);
         });
 
         static::updating(static function ($model): void {
+            // Only update sebutan_desa otomatis jika kode_desa berubah
+            if ($model->isDirty('kode_desa')) {
+                static::updateOtomatisKelurahan($model);
+            }
             static::deleteFile($model, 'logo');
             static::deleteFile($model, 'kantor_desa');
             static::clearCache();
@@ -166,21 +265,37 @@ class Config extends BaseModel
     // Hapus cache config dan modul
     public static function clearCache(): void
     {
-        cache()->forget('identitas_desa');
-        // hapus_cache('status_langganan');
-        cache()->forget('siappakai');
-        // hapus_cache('_cache_modul');
-        cache()->forget('anjungan_aktif');
+        // cache()->forget('identitas_desa');
+        // // hapus_cache('status_langganan');
+        // cache()->forget('siappakai');
+        // // hapus_cache('_cache_modul');
+        // cache()->forget('anjungan_aktif');
+        cache()->flush();
     }
 
     public static function deleteFile($model, ?string $file): void
     {
         if ($model->isDirty($file)) {
-            $logo = LOKASI_LOGO_DESA . $model->getOriginal($file);
+            $logo = base_path(static::UPLOAD_PATH . $model->getOriginal($file));
             if (file_exists($logo)) {
                 unlink($logo);
             }
         }
+    }
+
+    private static function updateOtomatisKelurahan($model = null): void
+    {
+        $sebutanDesa  = 'Desa';
+        $sebutanKades = 'Kepala Desa';
+
+        if (isKelurahan($model ? $model->kode_desa : null)) {
+            $sebutanDesa  = 'Kelurahan';
+            $sebutanKades = 'Lurah';
+        }
+
+        SettingAplikasi::where('key', 'sebutan_desa')->update(['value' => $sebutanDesa]);
+        RefJabatan::whereJenis(RefJabatan::KADES)->update(['nama' => $sebutanKades]);
+        RefJabatan::whereJenis(RefJabatan::SEKDES)->update(['nama' => 'Sekretaris ' . $sebutanKades]);
     }
 
     /**
@@ -216,39 +331,61 @@ class Config extends BaseModel
     }
 
     /**
-     * Getter untuk path + logo desa
+     * Getter untuk url logo desa
      *
      * @return string
      */
-    public function getPathLogoAttribute()
+    public function getUrlLogoAttribute()
     {
-        $logo = LOKASI_LOGO_DESA . $this->attributes['logo'];
+        $logo = static::UPLOAD_PATH . $this->attributes['logo'];
 
-        if (empty($this->attributes['logo']) || ! file_exists(FCPATH . $logo)) {
-            return 'assets/files/logo/opensid_logo.png';
+        if (empty($this->attributes['logo']) || ! file_exists(base_path($logo))) {
+            return preg_replace('#/index\.php(?=/|$)#i', '', asset('files/logo/opensid_logo.png'));
         }
 
-        return $this->attributes['logo'];
+        return preg_replace('#/index\.php(?=/|$)#i', '', url($logo));
     }
 
     /**
-     * Getter untuk path + kantor desa
+     * Getter untuk url kantor desa
      *
      * @return string
      */
-    public function getPathKantorDesaAttribute()
+    public function getUrlKantorDesaAttribute()
     {
-        $kantor_desa = LOKASI_LOGO_DESA . $this->attributes['kantor_desa'];
+        $kantor_desa = static::UPLOAD_PATH . $this->attributes['kantor_desa'];
 
-        if (empty($this->attributes['kantor_desa']) || ! file_exists(FCPATH . $kantor_desa)) {
-            return 'assets/files/logo/opensid_kantor.jpg';
+        if (empty($this->attributes['kantor_desa']) || ! file_exists(base_path($kantor_desa))) {
+            return preg_replace('#/index\.php(?=/|$)#i', '', asset('files/logo/opensid_kantor.jpg'));
         }
 
-        return $this->attributes['kantor_desa'];
+        return preg_replace('#/index\.php(?=/|$)#i', '', url($kantor_desa));
+    }
+
+    /**
+     * Accessor untuk website desa.
+     * Mengembalikan URL website saat ini (url('/')) jika kolom website kosong.
+     *
+     * @return string
+     */
+    public function getWebsiteAttribute()
+    {
+        return empty($this->attributes['website']) ? preg_replace('#/index\.php(?=/|$)#i', '', url('/')) : $this->attributes['website'];
     }
 
     public function scopeAppKey($query, $appKey = null)
     {
         return $query->where('app_key', $appKey ?? get_app_key());
+    }
+
+    // Tidak digunakan, tapi untuk mencegah error saat transisi dari path ke url
+    public function getPathLogoAttribute()
+    {
+        return null;
+    }
+
+    public function getPathKantorDesaAttribute()
+    {
+        return null;
     }
 }

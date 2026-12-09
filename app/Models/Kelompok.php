@@ -11,7 +11,7 @@
  * Aplikasi dan source code ini dirilis berdasarkan lisensi GPL V3
  *
  * Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  *
  * Dengan ini diberikan izin, secara gratis, kepada siapa pun yang mendapatkan salinan
  * dari perangkat lunak ini dan file dokumentasi terkait ("Aplikasi Ini"), untuk diperlakukan
@@ -29,7 +29,7 @@
  * @package   OpenSID
  * @author    Tim Pengembang OpenDesa
  * @copyright Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * @copyright Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * @copyright Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  * @license   http://www.gnu.org/licenses/gpl.html GPL V3
  * @link      https://github.com/OpenSID/OpenSID
  *
@@ -45,11 +45,64 @@ use Illuminate\Support\Facades\DB;
 
 defined('BASEPATH') || exit('No direct script access allowed');
 
+/**
+ * @property int $id
+ * @property int $config_id
+ * @property int $id_master
+ * @property int|null $id_ketua
+ * @property string $nama
+ * @property string|null $slug
+ * @property string|null $keterangan
+ * @property string $kode
+ * @property string|null $logo
+ * @property string|null $no_sk_pendirian
+ * @property string|null $tipe
+ * @property-read mixed $kategori
+ * @property-read mixed $nama_ketua
+ * @property-read mixed $url_logo
+ * @property-read \Illuminate\Database\Eloquent\Collection<int, \App\Models\KelompokAnggota> $kelompokAnggota
+ * @property-read int|null $kelompok_anggota_count
+ * @property-read \App\Models\KelompokMaster|null $kelompokMaster
+ * @property-read \App\Models\Penduduk|null $ketua
+ * @property-read \Illuminate\Database\Eloquent\Collection<int, \App\Models\KelompokAnggota> $pengurus
+ * @property-read int|null $pengurus_count
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Kelompok findSimilarSlugs(string $attribute, array $config, string $slug)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Kelompok inListPenduduk(?mixed $kelompok, ?mixed $pendId)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Kelompok jenisKelaminKetua(?mixed $session = '')
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Kelompok listJabatan($id_kelompok = 0)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Kelompok listPenduduk(?mixed $exKelompok = 0, ?mixed $pendId = 0)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Kelompok newModelQuery()
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Kelompok newQuery()
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Kelompok penerimaBantuan()
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Kelompok query()
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Kelompok slug(?mixed $slug)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Kelompok status(?mixed $status = 1)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Kelompok tipe(?mixed $tipe = 'kelompok')
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Kelompok whereConfigId($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Kelompok whereId($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Kelompok whereIdKetua($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Kelompok whereIdMaster($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Kelompok whereKeterangan($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Kelompok whereKode($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Kelompok whereLogo($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Kelompok whereNama($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Kelompok whereNoSkPendirian($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Kelompok whereSlug($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Kelompok whereTipe($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Kelompok withUniqueSlugConstraints(\Illuminate\Database\Eloquent\Model $model, string $attribute, array $config, string $slug)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Kelompok withoutConfigId($configId = '')
+ * @mixin \Eloquent
+ */
 class Kelompok extends BaseModel
 {
     use ConfigId;
     use ShortcutCache;
     use Sluggable;
+
+    /**
+     * Path upload file Kelompok
+     */
+    public const UPLOAD_PATH = LOKASI_LOGO_DESA;
 
     /**
      * The timestamps for the model.
@@ -70,9 +123,15 @@ class Kelompok extends BaseModel
      *
      * @var array
      */
-    protected $guarded = ['id'];
+    protected $guarded = [
+        'id',
+    ];
 
-    protected $append = ['kategori', 'nama_ketua'];
+    protected $appends = [
+        'kategori',
+        'nama_ketua',
+        'url_logo',
+    ];
 
     public static function boot(): void
     {
@@ -90,9 +149,10 @@ class Kelompok extends BaseModel
     public static function deleteFile($model, ?string $file, $deleting = false): void
     {
         if ($model->isDirty($file) || $deleting) {
-            $logo = LOKASI_LOGO_DESA . $model->getOriginal($file);
-            if (file_exists($logo)) {
-                unlink($logo);
+            $path = $model::UPLOAD_PATH . $model->getOriginal($file);
+
+            if (file_exists($path)) {
+                unlink($path);
             }
         }
     }
@@ -134,7 +194,18 @@ class Kelompok extends BaseModel
 
     public function getKategoriAttribute()
     {
-        return $this->kelompokMaster->kelompok;
+        return $this->kelompokMaster?->kelompok ?? '-';
+    }
+
+    public function getUrlLogoAttribute()
+    {
+        $logo = static::UPLOAD_PATH . ($this->attributes['logo'] ?? '');
+
+        if (empty($this->attributes['logo']) || ! file_exists(FCPATH . $logo)) {
+            return gambar_desa(identitas('logo'));
+        }
+
+        return base_url($logo);
     }
 
     public function getNamaKetuaAttribute()

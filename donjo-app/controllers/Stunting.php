@@ -11,7 +11,7 @@
  * Aplikasi dan source code ini dirilis berdasarkan lisensi GPL V3
  *
  * Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  *
  * Dengan ini diberikan izin, secara gratis, kepada siapa pun yang mendapatkan salinan
  * dari perangkat lunak ini dan file dokumentasi terkait ("Aplikasi Ini"), untuk diperlakukan
@@ -29,7 +29,7 @@
  * @package   OpenSID
  * @author    Tim Pengembang OpenDesa
  * @copyright Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * @copyright Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * @copyright Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  * @license   http://www.gnu.org/licenses/gpl.html GPL V3
  * @link      https://github.com/OpenSID/OpenSID
  *
@@ -39,6 +39,7 @@ defined('BASEPATH') || exit('No direct script access allowed');
 
 use App\Enums\JenisKelaminEnum;
 use App\Enums\SHDKEnum;
+use App\Enums\StatusDasarEnum;
 use App\Libraries\Rekap;
 use App\Models\Anak;
 use App\Models\IbuHamil;
@@ -91,7 +92,7 @@ class Stunting extends Admin_Controller
             'no_kia'               => $request['no_kia'],
             'ibu_id'               => $request['id_ibu'],
             'anak_id'              => empty($request['id_anak']) ? null : $request['id_anak'],
-            'hari_perkiraan_lahir' => empty($request['perkiraan_lahir']) ? null : date('Y-m-d', strtotime((string) $request['perkiraan_lahir'])),
+            'hari_perkiraan_lahir' => parseDate($request['perkiraan_lahir']),
         ];
     }
 
@@ -100,10 +101,10 @@ class Stunting extends Admin_Controller
         return [
             'posyandu_id'           => $request['id_posyandu'],
             'kia_id'                => $request['id_kia'],
-            'created_at'            => date('Y-m-d', strtotime((string) $request['tanggal_periksa'])),
+            'created_at'            => parseDate($request['tanggal_periksa']),
             'status_kehamilan'      => $request['status_kehamilan'],
             'usia_kehamilan'        => $request['usia_kehamilan'],
-            'tanggal_melahirkan'    => empty($request['tanggal_melahirkan']) ? null : date('Y-m-d', strtotime((string) $request['tanggal_melahirkan'])),
+            'tanggal_melahirkan'    => parseDate($request['tanggal_melahirkan']),
             'pemeriksaan_kehamilan' => $request['pemeriksaan_kehamilan'],
             'konsumsi_pil_fe'       => $request['konsumsi_pil_fe'],
             'butir_pil_fe'          => $request['butir_pil_fe'] ?? 0,
@@ -121,7 +122,7 @@ class Stunting extends Admin_Controller
         return [
             'posyandu_id'                => $request['id_posyandu'],
             'kia_id'                     => $request['id_kia'],
-            'created_at'                 => date('Y-m-d', strtotime((string) $request['tanggal_periksa'])),
+            'tanggal_periksa'            => parseDate($request['tanggal_periksa']),
             'status_gizi'                => $request['status_gizi'],
             'umur_bulan'                 => $request['umur_bulan'],
             'status_tikar'               => $request['status_tikar'],
@@ -148,7 +149,7 @@ class Stunting extends Admin_Controller
         return [
             'posyandu_id'   => $request['id_posyandu'],
             'kia_id'        => $request['id_kia'],
-            'created_at'    => date('Y-m-d', strtotime((string) $request['tanggal_periksa'])),
+            'created_at'    => parseDate($request['tanggal_periksa']),
             'kategori_usia' => $request['kategori_usia'],
             'januari'       => $request['januari'],
             'februari'      => $request['februari'],
@@ -364,10 +365,12 @@ class Stunting extends Admin_Controller
         if ($this->input->is_ajax_request()) {
             $cari = $this->input->get('q');
 
-            $penduduk = Penduduk::select(['id', 'nik', 'nama', 'id_cluster'])
-                ->when($cari, static function ($query) use ($cari): void {
-                    $query->orWhere('nik', 'like', "%{$cari}%")
-                        ->orWhere('nama', 'like', "%{$cari}%");
+            $penduduk = Penduduk::select(['id', 'nik', 'nama', 'id_cluster', 'status_dasar'])
+                ->when($cari, static function ($query) use ($cari) {
+                    $query->where(static function ($q) use ($cari) {
+                        $q->where('nik', 'like', "%{$cari}%")
+                            ->orWhere('nama', 'like', "%{$cari}%");
+                    });
                 })
                 ->where(static function ($query): void {
                     $query->where('kk_level', SHDKEnum::KEPALA_KELUARGA)
@@ -376,6 +379,7 @@ class Stunting extends Admin_Controller
                         ->orWhere('kk_level', SHDKEnum::MENANTU);
                 })
                 ->where('sex', JenisKelaminEnum::PEREMPUAN)
+                ->where('status_dasar', StatusDasarEnum::HIDUP)
                 ->paginate(10);
 
             return json([
@@ -402,7 +406,7 @@ class Stunting extends Admin_Controller
         }
 
         if ($this->input->is_ajax_request()) {
-            $ibu      = $this->input->get('ibu');
+            $ibu      = $this->input->post('ibu');
             $penduduk = Penduduk::find($ibu);
             if ($penduduk) {
                 $anak = Penduduk::where('id_kk', $penduduk->id_kk)
@@ -491,9 +495,9 @@ class Stunting extends Admin_Controller
     {
         if ($this->input->is_ajax_request()) {
             $filters = [
-                'bulan'    => $this->input->get('bulan'),
-                'tahun'    => $this->input->get('tahun'),
-                'posyandu' => $this->input->get('posyandu'),
+                'bulan'    => $this->input->post_get('bulan'),
+                'tahun'    => $this->input->post_get('tahun'),
+                'posyandu' => $this->input->post_get('posyandu'),
             ];
 
             return datatables()->of(IbuHamil::select('ibu_hamil.created_at as tanggal_periksa', 'ibu_hamil.*')->with(['kia', 'kia.ibu'])->filter($filters))
@@ -539,7 +543,7 @@ class Stunting extends Admin_Controller
         if ($this->input->is_ajax_request()) {
             $hamil = KIA::find($this->input->get('kia'));
 
-            return json($hamil->anak_id ?? 0);
+            return json($hamil->anak_id ?? '0');
         }
 
         if ($id) {
@@ -615,9 +619,9 @@ class Stunting extends Admin_Controller
     public function eksporIbuHamil(): void
     {
         $filters = [
-            'bulan'    => $this->input->get('bulan'),
-            'tahun'    => $this->input->get('tahun'),
-            'posyandu' => $this->input->get('posyandu'),
+            'bulan'    => $this->input->post('bulan'),
+            'tahun'    => $this->input->post('tahun'),
+            'posyandu' => $this->input->post('posyandu'),
         ];
 
         $judul = [
@@ -670,7 +674,7 @@ class Stunting extends Admin_Controller
         $data             = $this->widget();
         $data['navigasi'] = 'pemantauan-bulanan-anak';
         $data['bulan']    = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
-        $data['tahun']    = Anak::select(Anak::raw('YEAR(created_at) tahun'))->groupBy('tahun')->get();
+        $data['tahun']    = Anak::select(Anak::raw('YEAR(tanggal_periksa) tahun'))->groupBy('tahun')->get();
         $data['posyandu'] = Posyandu::all();
 
         return view('admin.stunting.pemantauan_anak', $data);
@@ -680,12 +684,12 @@ class Stunting extends Admin_Controller
     {
         if ($this->input->is_ajax_request()) {
             $filters = [
-                'bulan'    => $this->input->get('bulan'),
-                'tahun'    => $this->input->get('tahun'),
-                'posyandu' => $this->input->get('posyandu'),
+                'bulan'    => $this->input->post_get('bulan'),
+                'tahun'    => $this->input->post_get('tahun'),
+                'posyandu' => $this->input->post_get('posyandu'),
             ];
 
-            return datatables()->of(Anak::select('bulanan_anak.created_at as tanggal_periksa', 'bulanan_anak.*')->with(['kia', 'kia.anak'])->filter($filters))
+            return datatables()->of(Anak::select('bulanan_anak.*')->with(['kia', 'kia.anak'])->filter($filters))
                 ->addColumn('ceklist', static function ($row) {
                     if (can('h')) {
                         return '<input type="checkbox" name="id_cb[]" value="' . $row->id_bulanan_anak . '"/>';
@@ -734,26 +738,37 @@ class Stunting extends Admin_Controller
         $data['status_imunisasi_campak'] = Anak::STATUS_IMUNISASI_CAMPAK;
 
         if ($this->input->is_ajax_request()) {
-            $kia     = KIA::find($this->input->get('kia'));
-            $data    = Penduduk::find($kia->anak_id);
-            $tanggal = Carbon::create($data->tanggallahir);
+            $kia = KIA::find($this->input->post('kia'));
+            if (! $kia) {
+                return json(null);
+            }
+            $anak                = Penduduk::find($kia->anak_id);
+            $tanggalLahir        = Carbon::create($anak->tanggallahir);
+            $tanggalPeriksaInput = $this->input->post('tanggal_periksa');
+            $tanggalPeriksa      = $tanggalPeriksaInput ? Carbon::parse($tanggalPeriksaInput) : Carbon::now();
+            $diff                = $tanggalLahir->diff($tanggalPeriksa);
 
-            return json($tanggal->diff(Carbon::now()));
+            return json($diff);
         }
 
         if ($id) {
-            $kia          = KIA::find($id);
-            $anak         = Penduduk::find($kia->anak_id);
-            $tanggal      = Carbon::create($anak->tanggallahir);
-            $data['umur'] = $tanggal->diff(Carbon::now());
+            $bulanan = Anak::findOrFail($id);
+            $kia = KIA::findOrFail($bulanan->kia_id);
+            $anak = Penduduk::findOrFail($kia->anak_id);
+
+            $tanggalLahir   = Carbon::create($anak->tanggallahir);
+            $tanggalPeriksa = Carbon::parse($bulanan->tanggal_periksa);
+            $data['umur']   = $tanggalLahir->diff($tanggalPeriksa);
 
             $data['action']     = 'Ubah';
             $data['formAction'] = ci_route('stunting.updateAnak', $id);
-            $data['anak']       = Anak::findOrFail($id);
+            $data['anak']       = $bulanan;
         } else {
             $data['action']     = 'Tambah';
             $data['formAction'] = ci_route('stunting.insertAnak');
-            $data['anak']       = null;
+            $data['anak']                  = new Anak();
+            $data['anak']->tanggal_periksa = date('Y-m-d');
+            $data['umur'] = null;
         }
 
         return view('admin.stunting.pemantauan_anak_form', $data);
@@ -766,7 +781,7 @@ class Stunting extends Admin_Controller
         $bulan = date('m', strtotime((string) $this->request['tanggal_periksa']));
         $tahun = date('Y', strtotime((string) $this->request['tanggal_periksa']));
 
-        $data = Anak::where('kia_id', $this->request['id_kia'])->whereMonth('created_at', $bulan)->whereYear('created_at', $tahun)->first();
+        $data = Anak::where('kia_id', $this->request['id_kia'])->whereMonth('tanggal_periksa', $bulan)->whereYear('tanggal_periksa', $tahun)->first();
 
         if ($data) {
             redirect_with('error', 'Data telah ditambahkan', 'stunting/pemantauan_anak');
@@ -817,9 +832,9 @@ class Stunting extends Admin_Controller
     public function eksporAnak(): void
     {
         $filters = [
-            'bulan'    => $this->input->get('bulan'),
-            'tahun'    => $this->input->get('tahun'),
-            'posyandu' => $this->input->get('posyandu'),
+            'bulan'    => $this->input->post('bulan'),
+            'tahun'    => $this->input->post('tahun'),
+            'posyandu' => $this->input->post('posyandu'),
         ];
 
         $judul = [
@@ -903,9 +918,9 @@ class Stunting extends Admin_Controller
     {
         if ($this->input->is_ajax_request()) {
             $filters = [
-                'bulan'    => $this->input->get('bulan'),
-                'tahun'    => $this->input->get('tahun'),
-                'posyandu' => $this->input->get('posyandu'),
+                'bulan'    => $this->input->post_get('bulan'),
+                'tahun'    => $this->input->post_get('tahun'),
+                'posyandu' => $this->input->post_get('posyandu'),
             ];
 
             return datatables()->of(Paud::select('sasaran_paud.created_at as tanggal_periksa', 'sasaran_paud.*')->with(['kia', 'kia.anak'])->filter($filters))
@@ -921,7 +936,7 @@ class Stunting extends Admin_Controller
                     $aksi = '';
 
                     $aksi .= View::make('admin.layouts.components.buttons.edit', [
-                        'url' => 'stunting/deletePaud/' . $row->id_sasaran_paud,
+                        'url' => 'stunting/formPaud/' . $row->id_sasaran_paud,
                     ])->render();
 
                     $aksi .= View::make('admin.layouts.components.buttons.hapus', [
@@ -1022,8 +1037,8 @@ class Stunting extends Admin_Controller
     public function eksporPaud(): void
     {
         $filters = [
-            'tahun'    => $this->input->get('tahun'),
-            'posyandu' => $this->input->get('posyandu'),
+            'tahun'    => $this->input->post('tahun'),
+            'posyandu' => $this->input->post('posyandu'),
         ];
 
         $judul = [
@@ -1120,7 +1135,7 @@ class Stunting extends Admin_Controller
     {
         return [
             'bulanIniIbuHamil' => IbuHamil::whereMonth('created_at', date('m'))->count(),
-            'bulanIniAnak'     => Anak::whereMonth('created_at', date('m'))->count(),
+            'bulanIniAnak'     => Anak::whereMonth('tanggal_periksa', date('m'))->count(),
             'totalIbuHamil'    => IbuHamil::count(),
             'totalAnak'        => Anak::count(),
         ];
@@ -1175,9 +1190,9 @@ class Stunting extends Admin_Controller
         $kiaIdsBulananAnak = Anak::query()
             ->distinct()
             ->join('kia', 'bulanan_anak.kia_id', '=', 'kia.id')
-            ->whereMonth('bulanan_anak.created_at', '>=', $batasBulanBawah)
-            ->whereMonth('bulanan_anak.created_at', '<=', $batasBulanAtas)
-            ->whereYear('bulanan_anak.created_at', $tahun)
+            ->whereMonth('bulanan_anak.tanggal_periksa', '>=', $batasBulanBawah)
+            ->whereMonth('bulanan_anak.tanggal_periksa', '<=', $batasBulanAtas)
+            ->whereYear('bulanan_anak.tanggal_periksa', $tahun)
             ->pluck('bulanan_anak.kia_id')
             ->toArray();
 

@@ -11,7 +11,7 @@
  * Aplikasi dan source code ini dirilis berdasarkan lisensi GPL V3
  *
  * Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  *
  * Dengan ini diberikan izin, secara gratis, kepada siapa pun yang mendapatkan salinan
  * dari perangkat lunak ini dan file dokumentasi terkait ("Aplikasi Ini"), untuk diperlakukan
@@ -29,7 +29,7 @@
  * @package   OpenSID
  * @author    Tim Pengembang OpenDesa
  * @copyright Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * @copyright Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * @copyright Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  * @license   http://www.gnu.org/licenses/gpl.html GPL V3
  * @link      https://github.com/OpenSID/OpenSID
  *
@@ -63,13 +63,14 @@ use App\Models\SettingAplikasi;
 use App\Models\Simbol;
 use App\Models\SinergiProgram;
 use App\Models\Widget;
-use App\Services\Security\FileIntegrityService;
+use App\Services\Security\FileIntegrityDefaultService;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use League\Flysystem\PathTraversalDetected;
 use Modules\Analisis\Models\AnalisisResponBukti;
 use Modules\Anjungan\Models\AnjunganMenu;
 use Modules\BukuTamu\Models\TamuModel;
+use Modules\Keamanan\Services\Security\FileIntegrityService;
 
 defined('BASEPATH') || exit('No direct script access allowed');
 
@@ -112,10 +113,19 @@ class Info_sistem extends Admin_Controller
 
         // Security Scanner Info
         try {
-            $integrityService = new FileIntegrityService();
+            // Gunakan string penuh, bukan ::class
+            if (class_exists(FileIntegrityService::class)) {
+                $integrityService = app(FileIntegrityService::class);
+                $view             = 'keamanan::backend.index';
+            } else {
+                $integrityService = new FileIntegrityDefaultService();
+                $view             = 'admin.setting.info_sistem.keamanan_default';
+            }
+
             $data['security'] = [
                 'baseline'      => $integrityService->getBaselineInfo(),
                 'pattern_stats' => $integrityService->getPatternStats(),
+                'view'          => $view,
             ];
         } catch (Exception $e) {
             logger()->error($e);
@@ -215,6 +225,51 @@ class Info_sistem extends Admin_Controller
             ->set_output(json_encode($result, JSON_THROW_ON_ERROR));
     }
 
+    /**
+     * Get Select Options for Log Aktivitas (Lazy Loading)
+     */
+    public function get_select_options()
+    {
+        $nama_log = Activity::select('log_name')->distinct()->get()->pluck('log_name', 'log_name');
+
+        $peristiwaLog = Activity::select('event')->distinct()->get()->pluck('event', 'event')
+            ->map(static function ($event) {
+                return match ($event) {
+                    'created' => 'Dibuat',
+                    'updated' => 'Diubah',
+                    'deleted' => 'Dihapus',
+                    default   => $event,
+                };
+            });
+
+        $pengguna_log = Activity::select('causer_type', 'causer_id')->distinct()->has('causer')->with('causer')->get()
+            ->pluck('causer.nama', 'causer_id');
+
+        $log_names_options = '';
+
+        foreach ($nama_log as $name) {
+            $log_names_options .= "<option value=\"{$name}\">{$name}</option>";
+        }
+
+        $events_options = '';
+
+        foreach ($peristiwaLog as $key => $value) {
+            $events_options .= "<option value=\"{$key}\">{$value}</option>";
+        }
+
+        $users_options = '';
+
+        foreach ($pengguna_log as $id => $name) {
+            $users_options .= "<option value=\"{$id}\">{$name}</option>";
+        }
+
+        return json([
+            'log_names' => $log_names_options,
+            'events'    => $events_options,
+            'users'     => $users_options,
+        ]);
+    }
+
     public function datatablesLogAktifitas()
     {
         if ($this->input->is_ajax_request()) {
@@ -226,13 +281,13 @@ class Info_sistem extends Admin_Controller
                     ]);
                 },
             ])
-                ->when($this->input->get('log_name'), static function ($query, $log_name) {
+                ->when($this->input->post_get('log_name'), static function ($query, $log_name) {
                     $query->where('log_name', $log_name);
                 })
-                ->when($this->input->get('log_event'), static function ($query, $event) {
+                ->when($this->input->post_get('log_event'), static function ($query, $event) {
                     $query->where('event', $event);
                 })
-                ->when($this->input->get('username'), static function ($query, $username) {
+                ->when($this->input->post_get('username'), static function ($query, $username) {
                     $query->where('causer_id', $username);
                 });
 
@@ -257,6 +312,17 @@ class Info_sistem extends Admin_Controller
 
                     return "{$username} ({$userGrup})";
                 })
+                ->addColumn('event_label', static function ($row) {
+                    $event = htmlspecialchars((string) $row->event, ENT_QUOTES, 'UTF-8');
+
+                    return match ($row->event) {
+                        'created' => '<h6><span class="label label-success">Dibuat</span></h6>',
+                        'updated' => '<h6><span class="label label-warning">Diubah</span></h6>',
+                        'deleted' => '<h6><span class="label label-danger">Dihapus</span></h6>',
+                        'Gagal'   => "<h6><span class=\"label label-danger\">{$event}</span></h6>",
+                        default   => "<h6><span class=\"label label-info\">{$event}</span></h6>",
+                    };
+                })
                 ->filterColumn('username', static function ($query, $keyword) {
                     $query->whereHasMorph(
                         'causer',
@@ -279,8 +345,10 @@ class Info_sistem extends Admin_Controller
                         }
                     );
                 })
-                ->editColumn('created_at', static fn ($row) => tgl_indo2($row->created_at))
-                ->rawColumns(['aksi'])
+                ->editColumn('created_at', static fn ($row) => $row->created_at
+                        ? $row->created_at->translatedFormat('d F Y H:i:s')
+                        : '')
+                ->rawColumns(['aksi', 'event_label'])
                 ->make();
         }
 
@@ -392,153 +460,143 @@ class Info_sistem extends Admin_Controller
     }
 
     /**
-     * Generate baseline untuk file integrity monitoring
+     * Menjalankan scan keamanan, membuat baseline jika belum ada.
+     * Mengembalikan daftar file yang dikarantina (asing/modifikasi).
      */
-    public function security_generate_baseline()
+    public function security_default_scan()
     {
         isCan('u');
 
         if ($this->input->is_ajax_request()) {
             try {
-                $integrityService = new FileIntegrityService();
+                $integrityService = new FileIntegrityDefaultService();
+                $result           = $integrityService->runScan();
 
-                // Generate baseline (akan replace yang lama otomatis)
-                $result = $integrityService->generateBaseline();
+                if (isset($result['error'])) {
+                    return json([
+                        'success' => false,
+                        'message' => $result['error'],
+                    ]);
+                }
 
                 return json([
                     'success' => true,
-                    'message' => 'Baseline berhasil dibuat/diperbarui',
+                    'message' => 'Scan selesai.',
                     'data'    => $result,
+                ]);
+            } catch (Exception $e) {
+                log_message('error', 'Security Scan Error: ' . $e->getMessage());
+
+                return json([
+                    'success' => false,
+                    'message' => 'Error: ' . $e->getMessage(),
+                ]);
+            }
+        }
+        redirect('info_sistem#keamanan');
+    }
+
+    public function security_default_generate_baseline()
+    {
+        isCan('u');
+
+        if ($this->input->is_ajax_request()) {
+            try {
+                $integrityService = new FileIntegrityDefaultService();
+                $result           = $integrityService->generateBaseline();
+
+                if (! empty($result['success'])) {
+                    return json([
+                        'success' => true,
+                        'message' => 'Baseline keamanan berhasil dibuat.',
+                        'data'    => $result,
+                    ]);
+                }
+
+                return json([
+                    'success' => false,
+                    'message' => 'Gagal membuat baseline karena alasan yang tidak diketahui.',
                 ]);
             } catch (Exception $e) {
                 log_message('error', 'Generate Baseline Error: ' . $e->getMessage());
 
                 return json([
                     'success' => false,
-                    'message' => 'Error: ' . $e->getMessage(),
+                    'message' => 'Terjadi Error: ' . $e->getMessage(),
                 ]);
             }
         }
-
         redirect('info_sistem#keamanan');
     }
 
     /**
-     * Check integrity (compare dengan baseline)
+     * Menghapus file yang dianggap "asing".
      */
-    public function security_check_integrity()
+    public function security_default_delete_file()
+    {
+        isCan('h'); // Hanya admin dengan hak hapus
+
+        if (! $this->input->is_ajax_request()) {
+            show_404();
+        }
+
+        try {
+            $filePath = $this->input->post('file_path');
+            logger()->info($filePath);
+
+            if (empty($filePath)) {
+                throw new Exception('Path file tidak boleh kosong.');
+            }
+
+            $integrityService = new FileIntegrityDefaultService();
+            $integrityService->deleteFile($filePath);
+
+            return json([
+                'success' => true,
+                'message' => 'File berhasil dihapus: ' . $filePath,
+            ]);
+        } catch (Exception $e) {
+            log_message('error', 'Delete File Error: ' . $e->getMessage());
+
+            return json(['success' => false, 'message' => $e->getMessage()]);
+        }
+    }
+
+    /**
+     * Mengembalikan file yang "dimodifikasi" ke versi asli.
+     */
+    public function security_default_restore_file()
     {
         isCan('u');
 
-        if ($this->input->is_ajax_request()) {
-            try {
-                $integrityService = new FileIntegrityService();
-                $report           = $integrityService->checkIntegrity();
-
-                if (isset($report['error'])) {
-                    return json([
-                        'success' => false,
-                        'message' => $report['error'],
-                    ]);
-                }
-
-                // Save report
-                $reportFile = $integrityService->exportReport($report, 'integrity');
-
-                return json([
-                    'success'     => true,
-                    'message'     => 'Integrity check selesai',
-                    'data'        => $report,
-                    'report_file' => basename($reportFile),
-                ]);
-            } catch (Exception $e) {
-                log_message('error', 'Check Integrity Error: ' . $e->getMessage());
-
-                return json([
-                    'success' => false,
-                    'message' => 'Error: ' . $e->getMessage(),
-                ]);
-            }
+        if (! $this->input->is_ajax_request()) {
+            show_404();
         }
 
-        redirect('info_sistem#keamanan');
-    }
-
-    /**
-     * Full scan folder desa/ untuk suspicious files
-     */
-    public function security_full_scan()
-    {
-        isCan('u');
-
-        if ($this->input->is_ajax_request()) {
-            try {
-                $integrityService = new FileIntegrityService();
-                $results          = $integrityService->fullScan();
-
-                // Save report
-                $reportFile = $integrityService->exportReport($results, 'scan');
-
-                return json([
-                    'success'     => true,
-                    'message'     => 'Scan selesai',
-                    'data'        => $results,
-                    'report_file' => basename($reportFile),
-                ]);
-            } catch (Exception $e) {
-                log_message('error', 'Full Scan Error: ' . $e->getMessage());
-
-                return json([
-                    'success' => false,
-                    'message' => 'Error: ' . $e->getMessage(),
-                ]);
+        try {
+            $filePath = $this->input->post('file_path');
+            if (empty($filePath)) {
+                throw new Exception('Path file tidak boleh kosong.');
             }
+
+            $integrityService = new FileIntegrityDefaultService();
+            $integrityService->restoreFile($filePath);
+
+            return json([
+                'success' => true,
+                'message' => 'File berhasil dikembalikan ke versi asli: ' . $filePath,
+            ]);
+        } catch (Exception $e) {
+            log_message('error', 'Restore File Error: ' . $e->getMessage());
+
+            return json(['success' => false, 'message' => $e->getMessage()]);
         }
-
-        redirect('info_sistem#keamanan');
-    }
-
-    /**
-     * Delete baseline
-     */
-    public function security_delete_baseline()
-    {
-        isCan('h');
-
-        if ($this->input->is_ajax_request()) {
-            try {
-                $integrityService = new FileIntegrityService();
-                $result           = $integrityService->deleteBaseline();
-
-                if ($result) {
-                    return json([
-                        'success' => true,
-                        'message' => 'Baseline berhasil dihapus',
-                    ]);
-                }
-
-                    return json([
-                        'success' => false,
-                        'message' => 'Baseline tidak ditemukan atau gagal dihapus',
-                    ]);
-
-            } catch (Exception $e) {
-                log_message('error', 'Delete Baseline Error: ' . $e->getMessage());
-
-                return json([
-                    'success' => false,
-                    'message' => 'Error: ' . $e->getMessage(),
-                ]);
-            }
-        }
-
-        redirect('info_sistem#keamanan');
     }
 
     /**
      * List security reports (using DataTables with database)
      */
-    public function security_reports()
+    public function security_default_reports()
     {
         isCan('b');
         if ($this->input->is_ajax_request()) {
@@ -595,12 +653,13 @@ class Info_sistem extends Admin_Controller
      *
      * @param mixed $filename
      */
-    public function security_view_report($filename)
+    public function security_default_view_report($filename)
     {
+        $filename = str_replace('~', '.', $filename);
         isCan('b');
 
         try {
-            $integrityService = new FileIntegrityService();
+            $integrityService = new FileIntegrityDefaultService();
             $report           = $integrityService->getReport($filename);
 
             if (! $report) {
@@ -651,13 +710,14 @@ class Info_sistem extends Admin_Controller
      *
      * @param mixed $filename
      */
-    public function security_delete_report($filename)
+    public function security_default_delete_report($filename)
     {
+        $filename = str_replace('~', '.', $filename);
         isCan('h');
 
         if ($this->input->is_ajax_request()) {
             try {
-                $integrityService = new FileIntegrityService();
+                $integrityService = new FileIntegrityDefaultService();
                 $result           = $integrityService->deleteReport($filename);
 
                 if ($result) {
@@ -683,6 +743,90 @@ class Info_sistem extends Admin_Controller
         }
 
         redirect('info_sistem#keamanan');
+    }
+
+    /**
+     * Load Ekstensi Tab Content (Lazy Loading)
+     */
+    public function load_ekstensi()
+    {
+        isCan('b');
+
+        $data['ekstensi']          = Sistem::cekEkstensi();
+        $data['kebutuhan_sistem']  = Sistem::cekKebutuhanSistem();
+        $data['php']               = Sistem::cekPhp();
+        $data['mysql']             = Sistem::cekDatabase();
+        $data['disable_functions'] = Sistem::disableFunctions();
+
+        return view('admin.setting.info_sistem.load_ekstensi', $data);
+    }
+
+    /**
+     * Load Info Sistem (PHP Info) Tab Content (Lazy Loading)
+     */
+    public function load_phpinfo()
+    {
+        isCan('b');
+
+        if (ci_auth()->id != super_admin()) {
+            return '';
+        }
+
+        ob_start();
+        if (ENVIRONMENT === 'production') {
+            phpinfo(INFO_ALL & ~INFO_GENERAL & ~INFO_MODULES & ~INFO_ENVIRONMENT & ~INFO_VARIABLES);
+        } else {
+            phpinfo();
+        }
+
+        $phpinfo = ['phpinfo' => []];
+
+        if (preg_match_all('#(?:<h2>(?:<a name=".*?">)?(.*?)(?:</a>)?</h2>)|(?:<tr(?: class=".*?")?><t[hd](?: class=".*?")?>(.*?)\s*</t[hd]>(?:<t[hd](?: class=".*?")?>(.*?)\s*</t[hd]>(?:<t[hd](?: class=".*?")?>(.*?)\s*</t[hd]>)?)?</tr>)#s', ob_get_clean(), $matches, PREG_SET_ORDER)) {
+            foreach ($matches as $match) {
+                if ($match[1] !== '') {
+                    $phpinfo[$match[1]] = [];
+                } elseif (isset($match[3])) {
+                    $phpinfo[end(array_keys($phpinfo))][$match[2]] = isset($match[4]) ? [$match[3], $match[4]] : $match[3];
+                } else {
+                    $phpinfo[end(array_keys($phpinfo))][] = $match[2];
+                }
+            }
+        }
+
+        return view('admin.setting.info_sistem.load_phpinfo', ['phpinfo' => $phpinfo]);
+    }
+
+    /**
+     * Load Folder Desa Tab Content (Lazy Loading)
+     */
+    public function load_folder_desa()
+    {
+        isCan('b');
+
+        $data['check_permission'] = (strtoupper(substr(PHP_OS, 0, 3)) === 'WIN') ? 0 : 1;
+
+        return view('admin.setting.info_sistem.load_folder_desa', $data);
+    }
+
+    /**
+     * Load Security Reports Tab Content (Lazy Loading)
+     */
+    public function load_security_reports()
+    {
+        isCan('b');
+
+        try {
+            $integrityService = new FileIntegrityService();
+            $data['security'] = [
+                'baseline'      => $integrityService->getBaselineInfo(),
+                'pattern_stats' => $integrityService->getPatternStats(),
+            ];
+        } catch (Exception $e) {
+            logger()->error($e);
+            $data['security'] = null;
+        }
+
+        return view('admin.setting.info_sistem.load_security_reports', $data);
     }
 
     private function listInvalidFile()

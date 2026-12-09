@@ -1,5 +1,6 @@
 @extends('admin.layouts.index')
 @include('admin.layouts.components.asset_validasi')
+@php filemanager_authorize('galeri'); @endphp
 @section('title')
     <h1>
         <h1>{{ $parent ? 'Rincian Album' : 'Daftar Album' }}</h1>
@@ -49,7 +50,7 @@
                     <div class="form-group">
                         <label class="control-label col-sm-4" for="nama"></label>
                         <div class="col-sm-6">
-                            <img class="attachment-img img-responsive img-circle" src="{{ AmbilGaleri($gallery['gambar'], 'sedang') }}" alt="Gambar Album">
+                            <img class="attachment-img img-responsive img-circle" src="{{ $gallery['jenis'] == 2 ? $gallery['gambar'] : AmbilGaleri($gallery['gambar'], 'sedang') }}" alt="Gambar Album">
                         </div>
                     </div>
                 @endif
@@ -96,22 +97,46 @@
                     <h4 class='modal-title' id='FileManagerLabel'>File Manager</h4>
                 </div>
                 <div class="modal-body">
-                    <iframe width="100%" height="400px" src="{{ base_url('rfm/dialog.php?type=1&lang=id&field_id=url&fldr=&akey=' . $session->fm_key) }}" frameborder="0" style="overflow: scroll; overflow-x: hidden; overflow-y: scroll; "></iframe>
+                    <iframe width="100%" height="400px" src="{{ route('filemanager.dialog', ['type' => 1, 'lang' => app()->getLocale(), 'field_id' => 'url']) }}" frameborder="0" style="overflow: scroll; overflow-x: hidden; overflow-y: scroll; "></iframe>
                 </div>
             </div>
         </div>
     </div>
 @endsection
-
 @push('scripts')
     <script>
         $(document).ready(function() {
             const file_path_required = {{ $file_path_required ? 1 : 0 }}
+
             $('#jenis').on('change', function() {
                 jenis(this.value);
             });
 
             $('#jenis').trigger('change')
+
+            $('#file').on('change', function () {
+                const file = this.files[0];
+                if (!file) return;
+
+                const MAX_SIZE = 2 * 1024 * 1024;
+                if (file.size > MAX_SIZE) {
+                    alert('Ukuran file melebihi batas 2 MB.');
+                    this.value = '';
+                    $('#file_path').val('');
+                    return;
+                }
+
+                const allowedExt = ['jpg', 'jpeg', 'png', 'gif', 'webp'];
+                const ext = file.name.split('.').pop().toLowerCase();
+                if (!allowedExt.includes(ext)) {
+                    alert('Tipe file tidak diizinkan. Gunakan: JPG, PNG, GIF, atau WebP.');
+                    this.value = '';
+                    $('#file_path').val('');
+                    return;
+                }
+
+                $('#file_path').val($('<div>').text(file.name).html());
+            });
 
             function jenis(params) {
                 if (params == 1) {
@@ -132,6 +157,14 @@
 
             $('#kosongkan').on('click', function() {
                 $('#url').val('');
+            });
+
+            $('#url').on('blur', function () {
+                const val = this.value.trim().toLowerCase();
+                if (val && !val.startsWith('http://') && !val.startsWith('https://')) {
+                    alert('URL hanya boleh menggunakan protokol http:// atau https://');
+                    this.value = '';
+                }
             });
         });
     </script>

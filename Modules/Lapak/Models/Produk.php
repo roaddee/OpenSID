@@ -11,7 +11,7 @@
  * Aplikasi dan source code ini dirilis berdasarkan lisensi GPL V3
  *
  * Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  *
  * Dengan ini diberikan izin, secara gratis, kepada siapa pun yang mendapatkan salinan
  * dari perangkat lunak ini dan file dokumentasi terkait ("Aplikasi Ini"), untuk diperlakukan
@@ -29,7 +29,7 @@
  * @package   OpenSID
  * @author    Tim Pengembang OpenDesa
  * @copyright Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * @copyright Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * @copyright Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  * @license   http://www.gnu.org/licenses/gpl.html GPL V3
  * @link      https://github.com/OpenSID/OpenSID
  *
@@ -44,7 +44,6 @@ use App\Traits\ConfigId;
 use App\Traits\ShortcutCache;
 use Illuminate\Support\Facades\DB;
 use Spatie\Image\Image;
-use Spatie\Image\Manipulations;
 
 class Produk extends BaseModel
 {
@@ -143,12 +142,24 @@ class Produk extends BaseModel
     {
         $data = $this->produkValidasi($post);
 
+        if (isset($data['msg'])) {
+            set_session('error', $data['msg']);
+
+            return false;
+        }
+
         return $this->create($data);
     }
 
     public function produkUpdate($id = null, array $post = [])
     {
         $data = $this->produkValidasi($post);
+
+        if (isset($data['msg'])) {
+            set_session('error', $data['msg']);
+
+            return false;
+        }
 
         return $this->where('id', $id)->update($data);
     }
@@ -231,11 +242,19 @@ class Produk extends BaseModel
         ];
 
         if ($post['tipe_potongan'] == 1 && ! empty($post['persen'])) {
-            $data['potongan'] = bilangan($post['persen']);
+            $persen = bilangan($post['persen']);
+            if ($persen < 0 || $persen > 100) {
+                $data['msg'] = 'Persentase potongan harus di antara 0 dan 100';
+            }
+            $data['potongan'] = $persen;
         }
 
         if ($post['tipe_potongan'] == 2 && ! empty($post['nominal'])) {
-            $data['potongan'] = bilangan($post['nominal']);
+            $nominal = bilangan($post['nominal']);
+            if ($nominal < 0 || $nominal > 99999999999) {
+                $data['msg'] = 'Nominal potongan tidak valid';
+            }
+            $data['potongan'] = $nominal;
         }
 
         if (isset($post['status'])) {
@@ -278,9 +297,9 @@ class Produk extends BaseModel
             $uploadData = ci()->upload->data()['file_name'];
 
             if (extension_loaded('gd')) {
-                Image::load(ci()->upload->data('full_path'))
-                    ->useImageDriver('gd')
-                    ->format(Manipulations::FORMAT_WEBP)
+                Image::useImageDriver('gd')
+                    ->loadFile(ci()->upload->data('full_path'))
+                    ->format('webp')
                     ->save(ci()->upload->data('file_path') . ci()->upload->data('raw_name') . '.webp');
 
                 // Hapus original file

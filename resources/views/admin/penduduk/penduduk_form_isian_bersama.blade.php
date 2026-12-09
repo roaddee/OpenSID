@@ -47,7 +47,7 @@
     <div class='col-sm-8'>
         <div class='form-group'>
             <label for="nama">Nama Lengkap <code> (Tanpa Gelar) </code> </label>
-            <input id="nama" name="nama" class="form-control input-sm required nama" maxlength="100" type="text"
+            <input id="nama" name="nama" class="form-control input-sm required {{ $jenis_peristiwa == 1 ? 'nama_baru_lahir' : 'nama' }}" maxlength="100" type="text"
                 placeholder="Nama Lengkap" value="{{ strtoupper($penduduk['nama']) }}"></input>
         </div>
     </div>
@@ -155,7 +155,7 @@
             @endphp
             @if ($jenis_peristiwa == 1)
                 <select id="kk_level" class="form-control input-sm required select2" name="kk_level"
-                    @disabled($disableKkLevel)>
+                    @disabled($disableKkLevel) onchange="ubah_hubungan_keluarga($(this).val())">
                     <option value="">Pilih Hubungan Keluarga</option>
                     <option value="{{ \App\Enums\SHDKEnum::ANAK }}" @selected($penduduk['kk_level'] == \App\Enums\SHDKEnum::ANAK)>{{ strtoupper(\App\Enums\SHDKEnum::valueOf(\App\Enums\SHDKEnum::ANAK)) }}</option>
                     <option value="{{ \App\Enums\SHDKEnum::CUCU }}" @selected($penduduk['kk_level'] == \App\Enums\SHDKEnum::CUCU)>{{ strtoupper(\App\Enums\SHDKEnum::valueOf(\App\Enums\SHDKEnum::CUCU)) }}</option>
@@ -167,7 +167,7 @@
                 @endif
             @else
                 <select id="kk_level" class="form-control input-sm required select2" name="kk_level"
-                    @disabled($disableKkLevel)>
+                    @disabled($disableKkLevel) onchange="ubah_hubungan_keluarga($(this).val())">
                     <option value="">Pilih Hubungan Keluarga</option>
                     @foreach ($hubungan as $key => $value)
                         <option value="{{ $key }}" @selected($penduduk['kk_level'] == $key) @disabled($key == 1 && $keluarga['status_dasar'] == '2')>
@@ -184,7 +184,7 @@
     <div class='col-sm-4'>
         <div class='form-group'>
             <label for="sex">Jenis Kelamin </label>
-            <select class="form-control input-sm required" name="sex"
+            <select id="sex" class="form-control input-sm required" name="sex"
                 onchange="ubah_sex($(this).find(':selected').val());">
                 <option value="">Jenis Kelamin</option>
                 @foreach(\App\Enums\JenisKelaminEnum::all() as $key => $label)
@@ -273,7 +273,7 @@
                 <div class="input-group-addon">
                     <i class="fa fa-calendar"></i>
                 </div>
-                <input class="form-control input-sm pull-right" id="jammenit_1" name="waktu_lahir" type="text"
+                <input class="form-control input-sm pull-right" id="waktu_lahir" name="waktu_lahir" type="text"
                     value="{{ $penduduk['waktu_lahir'] }}">
             </div>
         </div>
@@ -378,9 +378,9 @@
     </div>
     <div class='col-sm-4'>
         <div class='form-group'>
-            <label for="pekerjaan_id">Pekerjaaan</label>
+            <label for="pekerjaan_id"><?= HEADER_PEKERJAAN ?></label>
             <select class="form-control input-sm required" name="pekerjaan_id">
-                <option value="">Pilih Pekerjaan</option>
+                <option value="">Pilih <?= HEADER_PEKERJAAN ?></option>
                  @foreach (\App\Enums\PekerjaanEnum::all() as $key => $value)
                     <option value="{{ $key }}" @selected($penduduk['pekerjaan_id']==$key || ($jenis_peristiwa=='1' && $key==\App\Enums\PekerjaanEnum::BELUM_TIDAK_BEKERJA))>{{ $value }}</option>
                 @endforeach
@@ -444,7 +444,7 @@
             @endif
         </div>
     </div>
-    <div class='col-sm-4'> 
+    <div class='col-sm-4'>
         <div class='form-group'>
             <label for="etnis">Suku/Etnis</label>
             @if ($status_pantau)
@@ -595,13 +595,14 @@
         </div>
     </div>
     @if (!empty($penduduk['no_kk']) || $kk_baru)
-    <div class='col-sm-12'>
+    <!-- <div class='col-sm-12'>
         <div class='form-group'>
             <label for="alamat">Alamat KK </label>
-            <input id="alamat" name="alamat" class="form-control input-sm nomor_sk required" maxlength="200" type="text"
-                placeholder="Alamat di Kartu Keluarga" value="{{ $penduduk['alamat'] }}"></input>
+            <input id="alamat" name="alamat" class="form-control input-sm nomor_sk required"
+                maxlength="200" type="text" placeholder="Alamat di Kartu Keluarga"
+                value="{{ $penduduk['alamat'] }}">
         </div>
-    </div>
+    </div> -->
     @endif
     @if (empty($id_kk))
     <div class="row">
@@ -806,9 +807,9 @@
             </div>
             <div class='col-sm-4'>
                 <div class='form-group'>
-                    <label for="cacat_id">Cacat</label>
+                    <label for="cacat_id">Disabilitas</label>
                     <select class="form-control input-sm" name="cacat_id">
-                        <option value="">Pilih Jenis Cacat</option>
+                        <option value="">Pilih Jenis Disabilitas</option>
                         @foreach (\App\Enums\CacatEnum::all() as $key => $value)
                         <option value="{{ $key }}" @selected($penduduk['cacat_id']==$key)>
                             {{ strtoupper($value) }}</option>
@@ -830,7 +831,7 @@
             </div>
         </div>
     </div>
-    @if ($jenis_peristiwa != 1)
+    @if ($jenis_peristiwa != 1 && $jenis_peristiwa != 2)
         <div class='col-sm-4' id="akseptor_kb">
             <div class='form-group'>
                 <label for="cara_kb_id">Akseptor KB</label>
@@ -930,7 +931,117 @@
             </div>
         </div>
     </div>
+    @if ($jenis_peristiwa == 2)
+        <div class='col-sm-12'>
+            <div class="form-group subtitle_head">
+                <label class="text-right"><strong>DATA KEMATIAN :</strong></label>
+            </div>
+        </div>
+        <div class="col-sm-12">
+            <div class="row">
+
+                <div class="col-sm-4">
+                    <div class="form-group">
+                        <label for="meninggal_di">Tempat Meninggal</label>
+                        <input name="meninggal_di" class="form-control input-sm" type="text" maxlength="50" placeholder="Tempat Meninggal">
+                    </div>
+                </div>
+
+                <div class="col-sm-4">
+                    <div class="form-group">
+                        <label for="jam_mati">Jam Kematian</label>
+                        <div class="input-group input-group-sm ">
+                            <div class="input-group-addon">
+                                <i class="fa fa-clock-o"></i>
+                            </div>
+                            <input name="jam_mati" id="jam_mati" class="form-control input-sm" type="text" maxlength="50" placeholder="Jam Kematian">
+                        </div>
+                    </div>
+                </div>
+
+                <div class="col-sm-4">
+                    <div class="form-group">
+                        <label for="sebab">Penyebab Kematian</label>
+                        <select id="sebab" name="sebab" class="form-control select2 input-sm required">
+                            <option value="">Pilih Penyebab Kematian</option>
+                            @foreach ($sebab as $key => $value)
+                                <option value="{{ $key }}">{{ $value }}</option>
+                            @endforeach
+                        </select>
+                    </div>
+                </div>
+            </div>
+            <div class="row">
+                <div class="col-sm-4">
+                    <div class="form-group">
+                        <label for="penolong_mati">Yang Menerangkan Kematian</label>
+                        <select id="penolong_mati" name="penolong_mati" class="form-control select2 input-sm required">
+                            <option value="">Pilih Yang Menerangkan Kematian</option>
+                            @foreach ($penolong_mati as $key => $value)
+                                <option value="{{ $key }}">{{ $value }}</option>
+                            @endforeach
+                        </select>
+                    </div>
+                </div>
+
+                <div class="col-sm-4">
+                    <div class="form-group">
+                        <label for="akta_mati">Nomor Akta Kematian</label>
+                        <input name="akta_mati" class="form-control input-sm" type="text" maxlength="50" placeholder="Nomor Akta Kematian">
+                    </div>
+                </div>
+
+                <div class="col-sm-4">
+                    <div class="form-group">
+                        <label for="akta_mati_file">File Akta Kematian : <code>(.jpg, .jpeg, .png, .pdf)</code></label>
+                        <div class="input-group input-group-sm">
+                            <input type="text" class="form-control" id="akta_mati_file_path" name="satuan" readonly>
+                            <input type="file" class="hidden" id="akta_mati_file" name="nama_file" accept=".jpg,.jpeg,.png,.pdf">
+                            <span class="input-group-btn">
+                                <button type="button" class="btn btn-info" id="akta_mati_file_browser"><i class="fa fa-search"></i> Cari</button>
+                            </span>
+                        </div>
+                        <span class="help-block"><code>Kosongkan jika tidak ingin mengubah dokumen. Ukuran maksimal <strong>{{ max_upload(true) }}</strong>.</code></span>
+                    </div>
+                </div>
+            </div>
+            <div class="row">
+                <div class="col-sm-4">
+                    <div class="form-group">
+                        <label for="tgl_peristiwa">Tanggal Peristiwa</label>
+                        <div class="input-group input-group-sm date">
+                            <div class="input-group-addon">
+                                <i class="fa fa-calendar"></i>
+                            </div>
+                            <input class="form-control input-sm pull-right required tgl_minimal" id="tgl_1" name="tgl_peristiwa" type="text" data-tgl-lebih-besar="#tgl_lapor" value="{{ $sekarang }}">
+                        </div>
+                    </div>
+                </div>
+
+                <div class="col-sm-4">
+                    <div class="form-group">
+                        <label for="tgl_lapor">Tanggal Lapor</label>
+                        <div class="input-group input-group-sm date">
+                            <div class="input-group-addon">
+                                <i class="fa fa-calendar"></i>
+                            </div>
+                            <input class="form-control input-sm pull-right tgl_indo required" id="tgl_lapor" name="tgl_lapor" type="text" value="{{ $sekarang }}">
+                        </div>
+                    </div>
+                </div>
+
+                <div class="col-sm-4">
+                    <div class="form-group">
+                        <label for="catatan">Catatan Peristiwa</label>
+                        <textarea id="catatan" name="catatan" class="form-control input-sm" placeholder="Catatan" rows="5"></textarea>
+                    </div>
+                </div>
+            </div>
+        </div>
+    @endif
 </div>
+
+
 @push('scripts')
 <script type="text/javascript">
     $(document).ready(function() {
@@ -1123,7 +1234,10 @@
                             };
                         },
                         processResults: function(data, params) {
-                            // --- hasil dari API pantau
+                            // ambil term pencarian user
+                            let term = (params.term || '').toLowerCase();
+
+                            // --- hasil dari API pantau ---
                             let resultsPantau = (data.results || []).map(item => ({
                                 id: item.name,
                                 text: item.name
@@ -1136,11 +1250,43 @@
                                 @endforeach
                             ];
 
+                            // ✅ FILTER data lokal sesuai teks pencarian (SAMA SEPERTI SUKU)
+                            if (term) {
+                                resultsLokal = resultsLokal.filter(item => item.text.toLowerCase().includes(term));
+                                resultsPantau = resultsPantau.filter(item => item.text.toLowerCase().includes(term));
+                            }
+
                             // --- gabungkan dan hilangkan duplikat ---
                             let allResults = [...resultsPantau, ...resultsLokal];
                             let uniqueResults = allResults.filter(
                                 (v, i, a) => a.findIndex(t => t.id === v.id) === i
                             );
+
+                            // ✅ URUTKAN: exact match dulu, starts with, contains (SAMA SEPERTI SUKU)
+                            if (term) {
+                                uniqueResults.sort((a, b) => {
+                                    let aText = a.text.toLowerCase();
+                                    let bText = b.text.toLowerCase();
+
+                                    // exact match prioritas tertinggi
+                                    let aExact = aText === term ? 0 : 1;
+                                    let bExact = bText === term ? 0 : 1;
+                                    if (aExact !== bExact) return aExact - bExact;
+
+                                    // starts with prioritas kedua
+                                    let aStarts = aText.startsWith(term) ? 0 : 1;
+                                    let bStarts = bText.startsWith(term) ? 0 : 1;
+                                    if (aStarts !== bStarts) return aStarts - bStarts;
+
+                                    // contains prioritas ketiga
+                                    let aContains = aText.includes(term) ? 0 : 1;
+                                    let bContains = bText.includes(term) ? 0 : 1;
+                                    if (aContains !== bContains) return aContains - bContains;
+
+                                    // alfabetis
+                                    return aText.localeCompare(bText);
+                                });
+                            }
 
                             return {
                                 results: uniqueResults,
@@ -1159,9 +1305,41 @@
                         };
                     },
                     insertTag: function(data, tag) {
-                        data.push(tag);
+                        // masukkan tag baru di posisi pertama
+                        data.unshift(tag);
                     },
+                }).on('select2:open', function() {
+                    // ✅ HIGHLIGHT item pertama saat dropdown buka
+                    setTimeout(function() {
+                        highlightFirstMarga();
+                    }, 10);
+                }).on('select2:results', function() {
+                    // ✅ HIGHLIGHT item pertama setiap hasil pencarian muncul
+                    setTimeout(function() {
+                        highlightFirstMarga();
+                    }, 10);
                 });
+
+                // ✅ Fungsi untuk highlight item pertama di Marga
+                function highlightFirstMarga() {
+                    let $allOptions = $('.select2-results__option[role="option"]');
+                    $allOptions.removeClass('select2-results__option--highlighted');
+
+                    let $firstOption = $allOptions.not('[aria-live]').not('.loading-results').first();
+
+                    if ($firstOption.length) {
+                        $firstOption.addClass('select2-results__option--highlighted');
+                        $allOptions.attr('aria-selected', 'false');
+                        $firstOption.attr('aria-selected', 'true');
+
+                        let $resultsContainer = $('.select2-results__options');
+                        if ($resultsContainer.length) {
+                            $resultsContainer.scrollTop(
+                                $firstOption.offset().top - $resultsContainer.offset().top + $resultsContainer.scrollTop()
+                            );
+                        }
+                    }
+                }
 
                 // Pekerja Migran select2
                 $('#pekerja_migran').select2({
@@ -1324,38 +1502,111 @@
             show_hide_status_warga_negara($('#warganegara_id').val());
             show_hide_ktp_el($('#ktp_el').val());
 
-            $('#mainform #dusun').change(function() {
-                let _label = $(this).find('option:selected').val()
-                $('#mainform #rw').find(`optgroup`).prop('disabled', 1)
-                if ($(this).val()) {
-                    $('#mainform #rw').closest('div').show()
-                    $('#mainform #rw').find(`optgroup[value="${_label}"]`).prop('disabled', 0)
-                } else {
-                    $('#mainform #rw').closest('div').hide()
-                }
-                $('#mainform #rw').trigger('change')
-            })
+            @if ($jenis_peristiwa == 2)
+                // Gunakan ID khusus agar tidak bentrok dengan komponen unggah foto penduduk.
+                $('#akta_mati_file_browser').on('click', function(e) {
+                    e.preventDefault();
+                    $('#akta_mati_file').trigger('click');
+                });
 
-            $('#mainform #rw').change(function() {
-                let _label = $(this).find('option:selected').val()
-                $('#mainform #id_cluster').find(`optgroup`).prop('disabled', 1)
-                if ($(this).val()) {
-                    $('#mainform #id_cluster').closest('div').show()
-                    $('#mainform #id_cluster').find(`optgroup[value="${_label}"]`).prop('disabled', 0)
+                $('#akta_mati_file_path').on('click', function() {
+                    $('#akta_mati_file').trigger('click');
+                });
+
+                $('#akta_mati_file').on('change', function() {
+                    $('#akta_mati_file_path').val($(this).val());
+                });
+            @endif
+
+        // Handler untuk perubahan Dusun
+        $('#mainform #dusun').change(function() {
+            let selectedDusun = $(this).find('option:selected').val();
+            let $rwSelect = $('#mainform #rw');
+
+            // Reset RW selection
+            $rwSelect.val('');
+
+            // Disable semua optgroup RW terlebih dahulu
+            $rwSelect.find('optgroup').prop('disabled', true);
+
+            if (selectedDusun) {
+                $('#mainform #rw').closest('div').show();
+
+                // Enable optgroup yang sesuai dengan dusun terpilih
+                let $activeOptgroup = $rwSelect.find(`optgroup[value="${selectedDusun}"]`);
+                $activeOptgroup.prop('disabled', false);
+
+                // PINDAHKAN optgroup yang aktif ke posisi setelah option "Pilih RW"
+                // Cari option pertama (yang value="")
+                let $firstOption = $rwSelect.find('option:first');
+                $activeOptgroup.insertAfter($firstOption);
+            } else {
+                $('#mainform #rw').closest('div').hide();
+            }
+
+            // Trigger change untuk update RT
+            $rwSelect.trigger('change');
+        });
+
+        // Handler untuk perubahan RW
+        $('#mainform #rw').change(function() {
+            let selectedValue = $(this).find('option:selected').val();
+            let $rtSelect = $('#mainform #id_cluster');
+
+            // Reset RT selection
+            $rtSelect.val('');
+
+            // Disable semua optgroup RT terlebih dahulu
+            $rtSelect.find('optgroup').prop('disabled', true);
+
+            if (selectedValue) {
+                $('#mainform #id_cluster').closest('div').show();
+
+                // Enable optgroup yang sesuai dengan RW terpilih
+                let $activeOptgroup = $rtSelect.find(`optgroup[value="${selectedValue}"]`);
+                $activeOptgroup.prop('disabled', false);
+
+                // DEBUGGING: Log untuk memastikan element ditemukan
+                console.log('Selected RW:', selectedValue);
+                console.log('Active optgroup found:', $activeOptgroup.length);
+                console.log('Active optgroup label:', $activeOptgroup.attr('label'));
+
+                // PINDAHKAN optgroup yang aktif ke posisi setelah option "Pilih RT"
+                // Gunakan children() untuk hanya ambil direct child, bukan nested
+                let $selectChildren = $rtSelect.children();
+                let $firstOption = $selectChildren.filter('option[value=""]').first();
+
+                console.log('First option found:', $firstOption.length);
+                console.log('First option text:', $firstOption.text());
+
+                if ($firstOption.length > 0 && $activeOptgroup.length > 0) {
+                    // Detach dulu untuk menghindari clone
+                    $activeOptgroup.detach();
+                    // Insert setelah option pertama
+                    $firstOption.after($activeOptgroup);
+
+                    console.log('Optgroup moved after first option');
                 } else {
-                    $('#mainform #id_cluster').closest('div').hide()
+                    console.warn('Cannot move optgroup - first option or active optgroup not found');
                 }
-                $('#mainform #id_cluster').trigger('change')
-            })
+            } else {
+                $('#mainform #id_cluster').closest('div').hide();
+            }
+
+            // Trigger change untuk update display
+            $rtSelect.trigger('change');
+        });
+
+        // Trigger initial change jika ada data yang sudah dipilih
+        @if (!$penduduk['id'])
+            $('#mainform #dusun').trigger('change');
+        @endif
 
         @if ($jenis_peristiwa == 1)
             $('#status_perkawinan').val('{{ \App\Enums\StatusKawinEnum::BELUMKAWIN }}').trigger('change').prop('disabled', true);
             orang_tua();
         @endif
 
-            @if (!$penduduk['id'])
-                $('#mainform #dusun').trigger('change')
-            @endif
         });
 
         $('#mainform').on('reset', function(e) {
@@ -1368,10 +1619,23 @@
 
         function ubah_sex(sex) {
             var old_foto = $('#old_foto').val();
+            var kk_level = $('#kk_level').val();
+            var jenis_peristiwa = '{{ $jenis_peristiwa }}';
 
-            (sex == '2') ? $("#isian_hamil").show(): $("#isian_hamil").hide();
+            // Enforce consistency if relationship is Suami or Istri
+            if (kk_level == '{{ \App\Enums\SHDKEnum::SUAMI }}' && sex != '{{ \App\Enums\JenisKelaminEnum::LAKI_LAKI }}') {
+                alert('Hubungan Keluarga SUAMI harus berjenis kelamin LAKI-LAKI');
+                $('#sex').val('{{ \App\Enums\JenisKelaminEnum::LAKI_LAKI }}').trigger('change');
+                return;
+            } else if (kk_level == '{{ \App\Enums\SHDKEnum::ISTRI }}' && sex != '{{ \App\Enums\JenisKelaminEnum::PEREMPUAN }}') {
+                alert('Hubungan Keluarga ISTRI harus berjenis kelamin PEREMPUAN');
+                $('#sex').val('{{ \App\Enums\JenisKelaminEnum::PEREMPUAN }}').trigger('change');
+                return;
+            }
 
-            if (old_foto == '') {
+            (jenis_peristiwa != 1 && sex == '{{ \App\Enums\JenisKelaminEnum::PEREMPUAN }}') ? $("#isian_hamil").show(): $("#isian_hamil").hide();
+
+            if (old_foto == '' || old_foto == 'kuser.png' || old_foto == 'wuser.png') {
                 $('#foto').attr("src", AmbilFoto(old_foto, 'kecil_', sex))
             }
         };
@@ -1401,11 +1665,11 @@
         function AmbilFoto(foto, ukuran = "kecil_", sex) {
             //Jika penduduk ada foto, maka pakai foto tersebut
             //Jika tidak, pakai foto default
-            if (foto) {
+            if (foto && foto !== 'kuser.png' && foto !== 'wuser.png') {
                 ukuran_foto = ukuran || null
-                file_foto = '{{ LOKASI_USER_PICT }}' + ukuran_foto + foto;
+                file_foto = '{{ base_url(LOKASI_USER_PICT) }}' + (ukuran_foto || '') + foto;
             } else {
-                file_foto = sex == '2' ? '{{ FOTO_DEFAULT_WANITA }}' : '{{ FOTO_DEFAULT_PRIA }}';
+                file_foto = sex == '2' ? '{{ base_url(FOTO_DEFAULT_WANITA) }}' : '{{ base_url(FOTO_DEFAULT_PRIA) }}';
             }
 
             return file_foto;
@@ -1413,36 +1677,46 @@
 
         function disable_kawin_cerai(status) {
             // Status 1 = belum kawin, 2 = kawin, 3 = cerai hidup, 4 = cerai mati
+            var col_akta_perkawinan = $("#akta_perkawinan").closest('div[class^="col-sm-"]');
+            var col_tgl_perkawinan = $("input[name=tanggalperkawinan]").closest('div[class^="col-sm-"]');
+            var col_akta_perceraian = $("#akta_perceraian").closest('div[class^="col-sm-"]');
+            var col_tgl_perceraian = $("input[name=tanggalperceraian]").closest('div[class^="col-sm-"]');
+
             switch (status) {
-                case '1':
-                    $("#akta_perkawinan").attr('disabled', true);
-                    $("input[name=tanggalperkawinan]").attr('disabled', true);
-                    $("#akta_perceraian").attr('disabled', true);
-                    $("input[name=tanggalperceraian]").attr('disabled', true);
+                case '{{ App\Enums\StatusKawinEnum::BELUMKAWIN }}':
+                    $("#akta_perkawinan").attr('disabled', true).val('');
+                    $("input[name=tanggalperkawinan]").attr('disabled', true).val('');
+                    $("#akta_perceraian").attr('disabled', true).val('');
+                    $("input[name=tanggalperceraian]").attr('disabled', true).val('');
+                    col_akta_perkawinan.hide();
+                    col_tgl_perkawinan.hide();
+                    col_akta_perceraian.hide();
+                    col_tgl_perceraian.hide();
                     $('#wajib_ktp').text('BELUM WAJIB');
                     $('#akseptor_kb').hide();
                     break;
-                case '2':
+                case '{{ App\Enums\StatusKawinEnum::KAWIN }}':
                     $("#akta_perkawinan").attr('disabled', false);
                     $("input[name=tanggalperkawinan]").attr('disabled', false);
-                    $("#akta_perceraian").attr('disabled', true);
-                    $("input[name=tanggalperceraian]").attr('disabled', true);
+                    $("#akta_perceraian").attr('disabled', true).val('');
+                    $("input[name=tanggalperceraian]").attr('disabled', true).val('');
+                    col_akta_perkawinan.show();
+                    col_tgl_perkawinan.show();
+                    col_akta_perceraian.hide();
+                    col_tgl_perceraian.hide();
                     $('#wajib_ktp').text('WAJIB');
                     $('#akseptor_kb').show();
                     break;
-                case '3':
+                case '{{ App\Enums\StatusKawinEnum::CERAIHIDUP }}':
+                case '{{ App\Enums\StatusKawinEnum::CERAIMATI }}':
                     $("#akta_perkawinan").attr('disabled', false);
-                    $("input[name=tanggalperkawinan]").attr('disabled', false);
+                    $("input[name=tanggalperkawinan]").attr('disabled', true).val(''); // Hidden and cleared as per requested business logic if not Kawin
                     $("#akta_perceraian").attr('disabled', false);
                     $("input[name=tanggalperceraian]").attr('disabled', false);
-                    $('#wajib_ktp').text('WAJIB');
-                    $('#akseptor_kb').show();
-                    break;
-                case '4':
-                    $("#akta_perkawinan").attr('disabled', false);
-                    $("input[name=tanggalperkawinan]").attr('disabled', false);
-                    $("#akta_perceraian").attr('disabled', false);
-                    $("input[name=tanggalperceraian]").attr('disabled', false);
+                    col_akta_perkawinan.hide(); // Hide if not status Kawin
+                    col_tgl_perkawinan.hide(); // Hide if not status Kawin
+                    col_akta_perceraian.show();
+                    col_tgl_perceraian.show();
                     $('#wajib_ktp').text('WAJIB');
                     $('#akseptor_kb').show();
                     break;
@@ -1481,16 +1755,86 @@
         function orang_tua() {
             var id_kk = $('#id_kk').val();
             var kk_level = $('#kk_level').val();
-            if (id_kk && (kk_level == 4 || '{{ $jenis_peristiwa }}' == 1)) {
-                $('#ayah_nik').val('{{ $data_ayah['nik'] }}');
-                $('#nama_ayah').val('{{ $data_ayah['nama'] }}');
-                $('#ibu_nik').val('{{ $data_ibu['nik'] }}');
-                $('#nama_ibu').val('{{ $data_ibu['nama'] }}');
+            var jenis_peristiwa = '{{ $jenis_peristiwa }}';
+            var data_ayah_nik = @json($data_ayah['nik'] ?? '');
+            var data_ayah_nama = @json($data_ayah['nama'] ?? '');
+            var data_ibu_nik = @json($data_ibu['nik'] ?? '');
+            var data_ibu_nama = @json($data_ibu['nama'] ?? '');
+
+            // Untuk bayi baru lahir
+            if (jenis_peristiwa == 1) {
+                // Jika SHDK adalah Anak (kk_level == 4), ambil data Kepala Keluarga dan Istri
+                if (id_kk && kk_level == 4) {
+                    // Jika data ayah ada, set readonly dan tampilkan datanya
+                    if (data_ayah_nik || data_ayah_nama) {
+                        $('#ayah_nik').val(data_ayah_nik).prop('readonly', false);
+                        $('#nama_ayah').val(data_ayah_nama).prop('readonly', false);
+                    } else {
+                        // Jika data ayah tidak ada, biarkan input manual
+                        $('#ayah_nik').val('').prop('readonly', false);
+                        $('#nama_ayah').val('').prop('readonly', false);
+                    }
+                    // Jika data ibu ada, set readonly dan tampilkan datanya
+                    if (data_ibu_nik || data_ibu_nama) {
+                        $('#ibu_nik').val(data_ibu_nik).prop('readonly', false);
+                        $('#nama_ibu').val(data_ibu_nama).prop('readonly', false);
+                    } else {
+                        // Jika data ibu tidak ada, biarkan input manual
+                        $('#ibu_nik').val('').prop('readonly', false);
+                        $('#nama_ibu').val('').prop('readonly', false);
+                    }
+                } else {
+                    // Jika SHDK selain Anak (Cucu, Famili Lain), kosongkan dan biarkan input manual
+                    $('#ayah_nik').val('').prop('readonly', false);
+                    $('#nama_ayah').val('').prop('readonly', false);
+                    $('#ibu_nik').val('').prop('readonly', false);
+                    $('#nama_ibu').val('').prop('readonly', false);
+                }
             } else {
-                $('#ayah_nik').val('{{ $penduduk['ayah_nik'] }}');
-                $('#nama_ayah').val('{{ $penduduk['nama_ayah'] }}'); 
-                $('#ibu_nik').val('{{ $penduduk['ibu_nik'] }}');
-                $('#nama_ibu').val('{{ $penduduk['nama_ibu'] }}');
+                // Untuk bukan bayi baru lahir (misal: pindah masuk, dll)
+                if (id_kk && kk_level == 4) {
+                    // Jika data ayah ada, isi otomatis sebagai saran tapi tetap bisa diubah
+                    // Karena ada kemungkinan orang tua berbeda dengan kepala keluarga
+                    // Contoh: anak dari suami terdahulu yang masuk KK baru
+                    if (data_ayah_nik || data_ayah_nama) {
+                        $('#ayah_nik').val(data_ayah_nik).prop('readonly', false);
+                        $('#nama_ayah').val(data_ayah_nama).prop('readonly', false);
+                    } else {
+                        // Jika data ayah tidak ada, biarkan input manual
+                        $('#ayah_nik').val('').prop('readonly', false);
+                        $('#nama_ayah').val('').prop('readonly', false);
+                    }
+                    // Jika data ibu ada, isi otomatis sebagai saran tapi tetap bisa diubah
+                    if (data_ibu_nik || data_ibu_nama) {
+                        $('#ibu_nik').val(data_ibu_nik).prop('readonly', false);
+                        $('#nama_ibu').val(data_ibu_nama).prop('readonly', false);
+                    } else {
+                        // Jika data ibu tidak ada, biarkan input manual
+                        $('#ibu_nik').val('').prop('readonly', false);
+                        $('#nama_ibu').val('').prop('readonly', false);
+                    }
+                } else {
+                    $('#ayah_nik').val('{{ $penduduk['ayah_nik'] }}').prop('readonly', false);
+                    $('#nama_ayah').val('{{ $penduduk['nama_ayah'] }}').prop('readonly', false);
+                    $('#ibu_nik').val('{{ $penduduk['ibu_nik'] }}').prop('readonly', false);
+                    $('#nama_ibu').val('{{ $penduduk['nama_ibu'] }}').prop('readonly', false);
+                }
+            }
+        }
+
+        function ubah_hubungan_keluarga(kk_level) {
+            // Logika otomatis Jenis Kelamin berdasarkan Hubungan Keluarga
+            // SUAMI = 2, ISTRI = 3
+            // LAKI-LAKI = 1, PEREMPUAN = 2
+            if (kk_level == '{{ \App\Enums\SHDKEnum::SUAMI }}') {
+                $('#sex').val('{{ \App\Enums\JenisKelaminEnum::LAKI_LAKI }}').trigger('change');
+            } else if (kk_level == '{{ \App\Enums\SHDKEnum::ISTRI }}') {
+                $('#sex').val('{{ \App\Enums\JenisKelaminEnum::PEREMPUAN }}').trigger('change');
+            } else {
+                // Jika bukan Suami/Istri dan bukan mode EDIT (penduduk baru), reset jenis kelamin ke pilihan kosong
+                @if (empty($penduduk['id']))
+                    $('#sex').val('').trigger('change');
+                @endif
             }
         }
 </script>

@@ -11,7 +11,7 @@
  * Aplikasi dan source code ini dirilis berdasarkan lisensi GPL V3
  *
  * Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  *
  * Dengan ini diberikan izin, secara gratis, kepada siapa pun yang mendapatkan salinan
  * dari perangkat lunak ini dan file dokumentasi terkait ("Aplikasi Ini"), untuk diperlakukan
@@ -29,7 +29,7 @@
  * @package   OpenSID
  * @author    Tim Pengembang OpenDesa
  * @copyright Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * @copyright Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * @copyright Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  * @license   http://www.gnu.org/licenses/gpl.html GPL V3
  * @link      https://github.com/OpenSID/OpenSID
  *
@@ -56,6 +56,51 @@ use Illuminate\Support\Facades\Hash;
 
 defined('BASEPATH') || exit('No direct script access allowed');
 
+/**
+ * @property int $id
+ * @property string $pin
+ * @property int $config_id
+ * @property string|null $last_login
+ * @property \Illuminate\Support\Carbon|null $tanggal_buat
+ * @property int|null $id_pend
+ * @property int|null $aktif
+ * @property string|null $scan_ktp
+ * @property string|null $scan_kk
+ * @property string|null $foto_selfie
+ * @property int $ganti_pin
+ * @property string|null $email_verified_at
+ * @property string|null $remember_token
+ * @property \Illuminate\Support\Carbon|null $updated_at
+ * @property-read \App\Models\Dokumen|null $dokumen
+ * @property-read string $email
+ * @property-read string $status_label
+ * @property-read string $telegram
+ * @property-read \Illuminate\Notifications\DatabaseNotificationCollection<int, \Illuminate\Notifications\DatabaseNotification> $notifications
+ * @property-read int|null $notifications_count
+ * @property-read \App\Models\Penduduk|null $penduduk
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|PendudukMandiri active()
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|PendudukMandiri inactive()
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|PendudukMandiri newModelQuery()
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|PendudukMandiri newQuery()
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|PendudukMandiri query()
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|PendudukMandiri status(?int $status = null)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|PendudukMandiri whereAktif($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|PendudukMandiri whereConfigId($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|PendudukMandiri whereEmailVerifiedAt($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|PendudukMandiri whereFotoSelfie($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|PendudukMandiri whereGantiPin($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|PendudukMandiri whereId($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|PendudukMandiri whereIdPend($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|PendudukMandiri whereLastLogin($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|PendudukMandiri wherePin($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|PendudukMandiri whereRememberToken($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|PendudukMandiri whereScanKk($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|PendudukMandiri whereScanKtp($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|PendudukMandiri whereTanggalBuat($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|PendudukMandiri whereUpdatedAt($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|PendudukMandiri withoutConfigId($configId = '')
+ * @mixin \Eloquent
+ */
 class PendudukMandiri extends BaseModel implements AuthenticatableContract, AuthorizableContract, CanResetPasswordContract, MustVerifyEmailContract
 {
     use ConfigId;
@@ -78,11 +123,6 @@ class PendudukMandiri extends BaseModel implements AuthenticatableContract, Auth
     public const UPDATED_AT = 'updated_at';
 
     /**
-     * {@inheritDoc}
-     */
-    public $incrementing = false;
-
-    /**
      * The timestamps for the model.
      *
      * @var bool
@@ -90,11 +130,6 @@ class PendudukMandiri extends BaseModel implements AuthenticatableContract, Auth
     public $timestamps = true;
 
     public $statusColumName = 'aktif';
-
-    /**
-     * {@inheritDoc}
-     */
-    protected $primaryKey = 'id_pend';
 
     /**
      * {@inheritDoc}
@@ -151,6 +186,18 @@ class PendudukMandiri extends BaseModel implements AuthenticatableContract, Auth
     public function getAuthPassword()
     {
         return $this->pin;
+    }
+
+    /**
+     * Get the name of the password attribute for the user.
+     *
+     * Laravel writes the rehashed password on login to this column.
+     *
+     * @return string
+     */
+    public function getAuthPasswordName()
+    {
+        return 'pin';
     }
 
     /**
@@ -287,7 +334,7 @@ class PendudukMandiri extends BaseModel implements AuthenticatableContract, Auth
         return strrev(random_int(100000, 999999));
     }
 
-    public function gantiPin($id_pend, $nama, $data): array
+    public function gantiPin($id_pend, $nama, array $data): array
     {
         $pin_lama      = $data['pin_lama'];
         $pin_baru1     = $data['pin_baru1'];
@@ -340,8 +387,6 @@ class PendudukMandiri extends BaseModel implements AuthenticatableContract, Auth
                     return $this->withReponse(-1, '<b>PIN Baru</b> gagal dikirim ke Telegram, silakan hubungi operator');
                 }
 
-                    return $this->withReponse(-1, '<b>PIN Baru</b> gagal dikirim ke Telegram, silakan hubungi operator');
-
             case 'kirim_email':
                 try {
                     $otp->driver('email')->kirimPinBaru($pengguna->email, $pin_baru2, $nama);
@@ -353,8 +398,6 @@ class PendudukMandiri extends BaseModel implements AuthenticatableContract, Auth
 
                     return $this->withReponse(-1, '<b>PIN Baru</b> gagal dikirim ke Email, silakan hubungi operator');
                 }
-
-                    return $this->withReponse(-1, '<b>PIN Baru</b> gagal dikirim ke Email, silakan hubungi operator');
 
             default:
                 PendudukMandiri::where('id_pend', $id_pend)->update($updateData);

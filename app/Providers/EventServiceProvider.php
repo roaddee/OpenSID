@@ -11,7 +11,7 @@
  * Aplikasi dan source code ini dirilis berdasarkan lisensi GPL V3
  *
  * Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  *
  * Dengan ini diberikan izin, secara gratis, kepada siapa pun yang mendapatkan salinan
  * dari perangkat lunak ini dan file dokumentasi terkait ("Aplikasi Ini"), untuk diperlakukan
@@ -29,7 +29,7 @@
  * @package   OpenSID
  * @author    Tim Pengembang OpenDesa
  * @copyright Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * @copyright Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * @copyright Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  * @license   http://www.gnu.org/licenses/gpl.html GPL V3
  * @link      https://github.com/OpenSID/OpenSID
  *
@@ -37,15 +37,15 @@
 
 namespace App\Providers;
 
-use Illuminate\Contracts\Events\Dispatcher;
-use Illuminate\Support\ServiceProvider;
+use Illuminate\Foundation\Support\Providers\EventServiceProvider as ServiceProvider;
+use Illuminate\Support\Facades\Event;
 
 class EventServiceProvider extends ServiceProvider
 {
     /**
-     * The event handler mappings for the application.
+     * The event to listener mappings for the application.
      *
-     * @var array
+     * @var array<class-string, array<int, class-string>>
      */
     protected $listen = [
         \Illuminate\Auth\Events\Registered::class => [
@@ -90,51 +90,23 @@ class EventServiceProvider extends ServiceProvider
         \App\Events\Komentar\KomentarSubmitted::class => [
             \App\Listeners\Komentar\SendKomentarNotification::class,
         ],
-        \App\Events\BukuTamu\TamuSubmitted::class => [
-            \App\Listeners\BukuTamu\SendTamuNotification::class,
+        // Listener BukuTamu didaftarkan oleh BukuTamuServiceProvider::boot()
+        \App\Events\Pengaduan\PengaduanSubmitted::class => [
+            \App\Listeners\Pengaduan\SendPengaduanNotification::class,
+        ],
+        \App\Events\Kehadiran\PengajuanIzinSubmitted::class => [
+            \App\Listeners\Kehadiran\SendPengajuanIzinNotification::class,
+        ],
+        \App\Events\Kehadiran\PengajuanIzinApprovalChanged::class => [
+            \App\Listeners\Kehadiran\SendPengajuanIzinApprovalNotification::class,
         ],
     ];
 
     /**
-     * The subscriber classes to register.
-     *
-     * @var array
-     */
-    protected $subscribe = [];
-
-    /**
-     * {@inheritDoc}
-     */
-    public function register(): void
-    {
-
-    }
-
-    /**
-     * Register the application's event listeners.
+     * Register any events for your application.
      */
     public function boot(): void
     {
-        $this->callAfterResolving('events', function (Dispatcher $events): void {
-            foreach ($this->listens() as $event => $listeners) {
-                foreach ($listeners as $listener) {
-                    $events->listen($event, $listener);
-                }
-            }
-
-            foreach ($this->subscribe as $subscriber) {
-                $events->subscribe($subscriber);
-            }
-        });
-    }
-
-    /**
-     * Get the events and handlers.
-     *
-     * @return array
-     */
-    public function listens()
-    {
-        return $this->listen;
+        //
     }
 }

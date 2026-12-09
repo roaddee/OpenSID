@@ -11,7 +11,7 @@
  * Aplikasi dan source code ini dirilis berdasarkan lisensi GPL V3
  *
  * Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  *
  * Dengan ini diberikan izin, secara gratis, kepada siapa pun yang mendapatkan salinan
  * dari perangkat lunak ini dan file dokumentasi terkait ("Aplikasi Ini"), untuk diperlakukan
@@ -29,7 +29,7 @@
  * @package   OpenSID
  * @author    Tim Pengembang OpenDesa
  * @copyright Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * @copyright Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * @copyright Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  * @license   http://www.gnu.org/licenses/gpl.html GPL V3
  * @link      https://github.com/OpenSID/OpenSID
  *
@@ -71,8 +71,9 @@ class ThrottleRequests implements MiddlewareInterface
      * - Pengguna yang sudah masuk (admin, perangkat, Layanan Mandiri) tidak dibatasi:
      *   sesi mereka sudah lewat login + captcha, jadi 429 di sini hanya mengganggu kerja.
      * - Rute polling bawaan (notif_web, anjungan-mandiri) tidak dihitung.
-     * - Permintaan AJAX tamu (widget, statistik, datatables) punya jatah sendiri yang jauh
+     * - Permintaan AJAX GET tamu (widget, statistik, datatables) punya jatah sendiri yang jauh
      *   lebih longgar, supaya membuka satu halaman tidak menghabiskan jatah halaman.
+     * Bawaan 2709: 150/menit untuk semua rute & pengguna.
      */
     public function run($args)
     {
@@ -96,7 +97,7 @@ class ThrottleRequests implements MiddlewareInterface
 
             event(new TooManyRequests($request, $retryAfter, $maxAttempts, $decaySeconds));
 
-            show_error("Too Many Requests. Please try again later in {$retryAfter} seconds.", 429);
+            show_error("Terlalu Banyak Permintaan. Silakan coba lagi dalam {$retryAfter} detik.", 429);
         }
 
         RateLimiter::hit($key, $decaySeconds);

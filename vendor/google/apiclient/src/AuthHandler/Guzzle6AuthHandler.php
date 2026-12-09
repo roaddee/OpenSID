@@ -13,7 +13,7 @@ use GuzzleHttp\ClientInterface;
 use Psr\Cache\CacheItemPoolInterface;
 
 /**
- * @deprecated Guzzle 6 is no longer supported; use Guzzle7AuthHandler.
+ * This supports Guzzle 6
  */
 class Guzzle6AuthHandler
 {

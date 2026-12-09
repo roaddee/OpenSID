@@ -11,7 +11,7 @@
  * Aplikasi dan source code ini dirilis berdasarkan lisensi GPL V3
  *
  * Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  *
  * Dengan ini diberikan izin, secara gratis, kepada siapa pun yang mendapatkan salinan
  * dari perangkat lunak ini dan file dokumentasi terkait ("Aplikasi Ini"), untuk diperlakukan
@@ -29,7 +29,7 @@
  * @package   OpenSID
  * @author    Tim Pengembang OpenDesa
  * @copyright Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * @copyright Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * @copyright Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  * @license   http://www.gnu.org/licenses/gpl.html GPL V3
  * @link      https://github.com/OpenSID/OpenSID
  *
@@ -38,6 +38,7 @@
 namespace App\Libraries\TinyMCE;
 
 use App\Models\LogSurat;
+use App\Models\LogSuratDinas;
 use App\Models\Penduduk;
 
 class KodeIsianGambar
@@ -61,12 +62,12 @@ class KodeIsianGambar
     public function setKodeIsianGambar(): array
     {
         // Logo Surat
-        $file_logo = $this->request['logo_garuda'] ? FCPATH . LOGO_GARUDA : gambar_desa(identitas()->logo, false, true);
+        $file_logo = $this->request['logo_garuda'] ? PUBLICPATH . LOGO_GARUDA : gambar_desa(identitas()->logo, false, true);
         $this->replacePlaceholder('[logo]', $file_logo, 90, 90);
 
         // Logo BSrE
         if (setting('tte') == 1) {
-            $this->replacePlaceholder('[logo_bsre]', FCPATH . LOGO_BSRE, height: 50 );
+            $this->replacePlaceholder('[logo_bsre]', PUBLICPATH . LOGO_BSRE, height: 50 );
         }
 
         // Foto Penduduk
@@ -151,7 +152,7 @@ class KodeIsianGambar
 
         // QR berisi gambar QR lama berupa jalur berkas sementara yang sudah hilang: buat ulang
         if ($adaLama && ! file_exists($lama[1]) && ! $adaTag && ! $adaContoh) {
-            $cek = LogSurat::buatQrCode($this->surat->nama_surat, null);
+            $cek = $this->buatQrCodeSurat();
             if (! empty($cek['viewqr']) && file_exists($cek['viewqr'])) {
                 $this->result = str_replace($lama[1], $this->srcQr($cek['viewqr']), $this->result);
                 $this->surat->update(['isi_surat' => $this->result]);
@@ -165,7 +166,7 @@ class KodeIsianGambar
             return; // QR asli sudah terpasang
         }
 
-        $cek        = LogSurat::buatQrCode($this->surat->nama_surat, null);
+        $cek        = $this->buatQrCodeSurat();
         $qrcodePath = $cek['viewqr'] ?? null;
 
         // Jika file QR tidak ada, biarkan tag untuk diproses nanti
@@ -190,6 +191,16 @@ class KodeIsianGambar
     private function imgQr(string $path, string $alt): string
     {
         return '<img src="' . $this->srcQr($path) . '" width="90" height="90" alt="' . $alt . '" />';
+    }
+
+    /**
+     * QR verifikasi dari model yang sesuai (2709: surat dinas punya model & URL pendek sendiri).
+     */
+    private function buatQrCodeSurat(): array
+    {
+        return $this->surat instanceof LogSuratDinas
+            ? LogSuratDinas::buatQrCode($this->surat->nama_surat, null)
+            : LogSurat::buatQrCode($this->surat->nama_surat, null);
     }
 
     /**

@@ -11,7 +11,7 @@
  * Aplikasi dan source code ini dirilis berdasarkan lisensi GPL V3
  *
  * Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  *
  * Dengan ini diberikan izin, secara gratis, kepada siapa pun yang mendapatkan salinan
  * dari perangkat lunak ini dan file dokumentasi terkait ("Aplikasi Ini"), untuk diperlakukan
@@ -29,13 +29,17 @@
  * @package   OpenSID
  * @author    Tim Pengembang OpenDesa
  * @copyright Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * @copyright Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * @copyright Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  * @license   http://www.gnu.org/licenses/gpl.html GPL V3
  * @link      https://github.com/OpenSID/OpenSID
  *
  */
 
+use App\Bootstrap\CodeIgniterBootstrap;
 use App\Models\User;
+use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Hash;
 
 defined('BASEPATH') || exit('No direct script access allowed');
@@ -190,7 +194,6 @@ class Install extends CI_Controller
         if (file_exists(DESAPATH)) {
             show_404();
         }
-
         $this->load->database($this->config_database());
 
         if (
@@ -208,7 +211,17 @@ class Install extends CI_Controller
         try {
             folder_desa();
 
-            app()->configure('database');
+            // Titik yang tepat untuk symlink publik: folder desa/* baru saja
+            // dibuat oleh folder_desa(), jadi target symlink pasti sudah ada.
+            //
+            // storage:link tidak membuat folder induk; bila public/desa belum ada
+            // symlink() gagal DIAM-DIAM dan command tetap melaporkan berhasil.
+            File::ensureDirectoryExists(public_path('desa'));
+            Artisan::call('storage:link', ['--relative' => true]);
+
+            CodeIgniterBootstrap::configureConfig(app());
+            DB::purge('default');
+            DB::reconnect('default');
 
             $this->load->model('seeders/seeder');
 
@@ -298,6 +311,14 @@ class Install extends CI_Controller
         return true;
     }
 
+    /**
+     * Menyiapkan folder yang TIDAK bergantung pada folder desa.
+     *
+     * Berjalan di konstruktor, sehingga hanya boleh mengerjakan hal yang
+     * syaratnya sudah terpenuhi pada setiap langkah wizard. Symlink folder
+     * publik desa sengaja TIDAK dibuat di sini: folder desa/* baru ada setelah
+     * folder_desa() pada langkah migrasi, jadi pembuatannya diletakkan di sana.
+     */
     public function folder_lainnya(): void
     {
         foreach (config_item('lainnya') as $folder => $lainnya) {
@@ -309,18 +330,34 @@ class Install extends CI_Controller
 
     private function check_server(): bool
     {
-        foreach ($this->config->item('server') as $check) {
-            if (! $check['check']()) {
-                return false;
-            }
-        }
-
-        return true;
+        return $this->semua_syarat_wajib_terpenuhi($this->config->item('server'));
     }
 
     private function check_folders(): bool
     {
-        foreach ($this->config->item('folders') as $check) {
+        return $this->semua_syarat_wajib_terpenuhi($this->config->item('folders'));
+    }
+
+    /**
+     * Pemeriksaan bertanda 'peringatan' hanya ditampilkan, tidak menghalangi
+     * instalasi.
+     *
+     * Contohnya document root yang belum diarahkan ke folder public dan symlink
+     * folder publik desa. Keduanya penting untuk keamanan dan tampilan, tetapi
+     * ada hosting yang memang tidak mengizinkannya (document root cPanel yang
+     * terkunci, atau symlink yang dilarang). Memblokir instalasi pada kondisi itu
+     * membuat OpenSID sama sekali tidak dapat dipasang, sehingga pengguna
+     * diberi peringatan dan tetap dipersilakan melanjutkan.
+     *
+     * @param array<string, array<string, mixed>> $daftar
+     */
+    private function semua_syarat_wajib_terpenuhi(array $daftar): bool
+    {
+        foreach ($daftar as $check) {
+            if (! empty($check['peringatan'])) {
+                continue;
+            }
+
             if (! $check['check']()) {
                 return false;
             }
@@ -343,9 +380,8 @@ class Install extends CI_Controller
 
         $db = '$db';
 
-        $this->config->set_item(
-            'database',
-            <<<EOS
+        config([
+            'installer.database' => <<<EOS
                 <?php
                 // -------------------------------------------------------------------------
                 //
@@ -376,7 +412,7 @@ class Install extends CI_Controller
                     // PDO::ATTR_EMULATE_PREPARES => true,
                 ];
                 EOS
-        );
+        ]);
 
         return [
             'dsn'      => '',

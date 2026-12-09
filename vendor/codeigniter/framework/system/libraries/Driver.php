@@ -50,7 +50,6 @@ defined('BASEPATH') OR exit('No direct script access allowed');
  * @author		EllisLab Dev Team
  * @link
  */
-#[\AllowDynamicProperties]
 class CI_Driver_Library {
 
 	/**
@@ -207,7 +206,6 @@ class CI_Driver_Library {
  * @author		EllisLab Dev Team
  * @link
  */
-#[\AllowDynamicProperties]
 class CI_Driver {
 
 	/**

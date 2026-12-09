@@ -11,7 +11,7 @@
  * Aplikasi dan source code ini dirilis berdasarkan lisensi GPL V3
  *
  * Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  *
  * Dengan ini diberikan izin, secara gratis, kepada siapa pun yang mendapatkan salinan
  * dari perangkat lunak ini dan file dokumentasi terkait ("Aplikasi Ini"), untuk diperlakukan
@@ -29,26 +29,20 @@
  * @package   OpenSID
  * @author    Tim Pengembang OpenDesa
  * @copyright Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * @copyright Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * @copyright Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  * @license   http://www.gnu.org/licenses/gpl.html GPL V3
  * @link      https://github.com/OpenSID/OpenSID
  *
  */
 
 use App\Models\Config;
-use App\Models\Komentar;
-use App\Models\LogSurat;
 use App\Models\Notifikasi;
 use App\Models\Pamong;
-use App\Models\PermohonanSurat;
-use App\Models\Pesan;
-use App\Models\PesanMandiri;
 use App\Models\Setting;
 use App\Models\UserGrup;
 use App\Models\Wilayah;
-use Illuminate\Support\Facades\Schema;
+use App\Services\NotificationService;
 use Illuminate\Support\Facades\View;
-use Modules\BukuTamu\Models\TamuModel;
 use Modules\Pelanggan\Services\CekService;
 use Modules\Pelanggan\Services\PelangganService;
 
@@ -63,7 +57,12 @@ class Admin_Controller extends MY_Controller
     public $header;
     public $aliasController;
 
+    /**
+     * @var CekService
+     */
     public $premium;
+
+    public $kategori_pengaturan;
 
     public function __construct()
     {
@@ -75,45 +74,81 @@ class Admin_Controller extends MY_Controller
             // untuk kembali ke halaman sebelumnya setelah login.
             $this->session->intended = current_url();
 
-            redirect('siteman');
+            return redirect('siteman');
         }
 
         $this->cek_identitas_desa();
-        PelangganService::perbaruiLangganan();
+        app(\App\Services\Kapabilitas\PerbaruiLangganan::class)->refresh();
 
         $modules_list = $this->modules_list();
 
         View::share([
             'controller'   => $this->controller ?? $this->aliasController,
-            'list_setting' => app('ci')->list_setting,
-            'modul'        => $this->header['modul'],
+            'list_setting' => $this->list_setting,
+            'modul'        => $this->header['modul'] ?? '',
             'modul_ini'    => $this->modul_ini,
             'notif'        => [
-                'surat'           => $this->header['notif_permohonan_surat'],
-                'opendkpesan'     => $this->header['notif_pesan_opendk'],
-                'inbox'           => $this->header['notif_inbox'],
-                'komentar'        => $this->header['notif_komentar'],
-                'langganan'       => $this->header['notif_langganan'],
-                'pengumuman'      => $this->header['notif_pengumuman'],
-                'permohonansurat' => $this->header['notif_permohonan'],
-                'buku_tamu'       => $this->header['notif_buku_tamu'],
+                'langganan'  => $this->header['notif_langganan'],
+                'pengumuman' => $this->header['notif_pengumuman'],
             ],
-            'kategori_pengaturan'  => app('ci')->kategori_pengaturan,
+            'kategori_pengaturan'  => $this->kategori_pengaturan,
+            'notif_categories'     => NotificationService::getCategories(),
+            'notif_counts'         => NotificationService::getNotificationCounts(auth('admin')->user()),
+            'notif_list'           => NotificationService::getRecentNotifications(auth('admin')->user(), 10),
             'sub_modul_ini'        => $this->sub_modul_ini,
             'akses_modul'          => $this->sub_modul_ini ?? $this->modul_ini,
             'perbaharui_langganan' => $this->header['perbaharui_langganan'] ?? null,
             'module_name'          => SebutanDesa($modules_list->firstWhere('slug', $this->sub_modul_ini ?? $this->modul_ini)->modul ?? null),
         ]);
 
-        // paksa untuk logout jika melakukan ubah password
-        if (! $this->session->change_password) {
-            return;
+        // paksa logout setelah perubahan password
+        if ($this->session->change_password && $this->controller !== 'pengguna') {
+            return redirect('pengguna');
         }
-        if ($this->controller === 'pengguna') {
+
+        $skipSetupChecks = in_array($this->controller, ['setting', 'pengguna', 'notif']);
+        $isProduction    = ENVIRONMENT === 'production' && ! config_item('demo_mode');
+
+        // jika sedang di halaman pengecualian, hapus session setup_warning agar banner tidak muncul
+        if ($skipSetupChecks) {
+            $this->session->unset_userdata('setup_warning');
+        }
+
+        // tampilkan warning jika email/telegram notifikasi belum diatur (hanya di production bukan demo mode)
+        if ($isProduction
+            && ! $skipSetupChecks
+            && ! is_super_admin()
+            && (empty(setting('email_notifikasi')) || empty(setting('telegram_notifikasi')))) {
+            $setupWarning = [
+                'title'        => 'Atur Notifikasi Akun',
+                'message'      => 'Anda belum mengatur email atau telegram notifikasi. Disarankan melakukan setup agar aplikasi dapat mengirim notifikasi, termasuk fitur login OTP dan reset kata sandi otomatis.',
+                'icon'         => 'warning',
+                'redirect_url' => site_url('setting#notifikasi'),
+                'button_text'  => 'Atur Sekarang',
+            ];
+
+            $this->session->set_userdata('setup_warning', $setupWarning);
+
             return;
         }
 
-        redirect('pengguna');
+        // tampilkan warning jika email/telegram belum terverifikasi (hanya di production bukan demo mode)
+        if ($isProduction
+            && ! $skipSetupChecks
+            && ! is_super_admin()
+            && (! auth('admin')->user()->hasVerifiedEmail() && ! auth('admin')->user()->hasVerifiedTelegram())) {
+            $setupWarning = [
+                'title'        => 'Verifikasi Akun Disarankan',
+                'message'      => 'Belum ada email atau telegram yang terverifikasi. Silakan verifikasi minimal satu akun email atau telegram agar aplikasi dapat mengirim notifikasi, termasuk fitur login OTP dan reset kata sandi otomatis.',
+                'icon'         => 'warning',
+                'redirect_url' => site_url('pengguna'),
+                'button_text'  => 'Verifikasi Sekarang',
+            ];
+
+            $this->session->set_userdata('setup_warning', $setupWarning);
+
+            return;
+        }
     }
 
     public function render($view, ?array $data = null): void
@@ -144,19 +179,6 @@ class Admin_Controller extends MY_Controller
         ])->toArray();
     }
 
-    protected function set_hak_akses_rfm()
-    {
-        // reset dulu session yang berkaitan hak akses ubah dan hapus
-        $this->session->hapus_gambar_rfm       = false;
-        $this->session->ubah_tambah_gambar_rfm = false;
-
-        if (can('h')) {
-            $this->session->hapus_gambar_rfm = true;
-        }
-        if (can('u')) {
-            $this->session->ubah_tambah_gambar_rfm = true;
-        }
-    }
 
     private function modules_list()
     {
@@ -180,9 +202,10 @@ class Admin_Controller extends MY_Controller
             redirect('identitas_desa');
         }
 
+        $validasi = app(\App\Services\Penjaga\PenjagaPermintaan::class)->izinkanPermintaan();
         $force    = $this->session->force_change_password;
 
-        if ($force && ! $kode_desa && $this->controller != 'pengguna') {
+        if ($force && $validasi && ! $kode_desa && $this->controller != 'pengguna') {
             redirect('pengguna#sandi');
         }
 
@@ -194,31 +217,12 @@ class Admin_Controller extends MY_Controller
             redirect('siteman');
         }
 
-        $cek_kotak_pesan                        = Schema::hasTable('pesan') && Schema::hasTable('pesan_detail');
-        $this->header['desa']                   = collect(identitas())->toArray();
-        $this->header['notif_permohonan_surat'] = PermohonanSurat::baru()->count();
-        $this->header['notif_inbox']            = PesanMandiri::notifikasiInbox();
-        $this->header['notif_komentar']         = Komentar::unread()->whereNull('parent_id')->count();
-        $this->header['notif_langganan']        = PelangganService::statusLangganan();
-        $this->header['notif_pesan_opendk']     = $cek_kotak_pesan ? Pesan::where('sudah_dibaca', '=', 0)->where('diarsipkan', '=', 0)->count() : 0;
-        $this->header['notif_pengumuman']       = ($kode_desa || $force) ? null : $this->cek_pengumuman();
-        $this->header['notif_buku_tamu']        = TamuModel::baru()->count();
-        $isAdmin                                = $this->session->isAdmin->pamong;
-
-        $listJabatan = [
-            'jabatan_id'        => $isAdmin->jabatan_id,
-            'jabatan_kades_id'  => kades()->id,
-            'jabatan_sekdes_id' => sekdes()->id,
-        ];
-        $this->header['notif_permohonan'] = LogSurat::whereNull('deleted_at')->masuk($isAdmin, $listJabatan)->count();
+        $this->header['desa']             = collect(identitas())->toArray();
+        $this->header['notif_langganan']  = collect(app(\App\Services\Pengumuman\SumberPengumuman::class)->pengumuman())->firstWhere('jenis', 'langganan');
+        $this->header['notif_pengumuman'] = ($kode_desa || $force) ? null : $this->cek_pengumuman();
 
         if (! config_item('demo_mode')) {
-            // cek langganan premium
-            $info_langganan = $this->cache->file->get_metadata('status_langganan');
-
-            if (empty($info_langganan)
-                || (strtotime('+30 day', $info_langganan['mtime']) < time())
-                || ($info_langganan == false && setting('layanan_opendesa_token') != null)) {
+            if (empty(cache()->store('subscription')->get('status_langganan'))) {
                 $this->header['perbaharui_langganan'] = true;
             }
         }
@@ -226,12 +230,14 @@ class Admin_Controller extends MY_Controller
 
     private function cek_pengumuman()
     {
-        if (config_item('demo_mode') || ENVIRONMENT === 'development') {
+        if (is_demo_mode()) {
             return null;
         }
 
+        $pengumuman = null;
+
         // Hanya untuk user administrator
-        $this->grup = ci_auth()->id_grup;
+        $this->grup = auth('admin')->user()?->id_grup;
         if ($this->grup == UserGrup::where('slug', UserGrup::ADMINISTRATOR)->first()->id) {
             $notifikasi = Notifikasi::semua();
 

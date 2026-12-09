@@ -11,7 +11,7 @@
  * Aplikasi dan source code ini dirilis berdasarkan lisensi GPL V3
  *
  * Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  *
  * Dengan ini diberikan izin, secara gratis, kepada siapa pun yang mendapatkan salinan
  * dari perangkat lunak ini dan file dokumentasi terkait ("Aplikasi Ini"), untuk diperlakukan
@@ -29,7 +29,7 @@
  * @package   OpenSID
  * @author    Tim Pengembang OpenDesa
  * @copyright Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * @copyright Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * @copyright Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  * @license   http://www.gnu.org/licenses/gpl.html GPL V3
  * @link      https://github.com/OpenSID/OpenSID
  *
@@ -56,10 +56,10 @@ class Produk extends Mandiri_Controller
     public function datatables()
     {
         if ($this->input->is_ajax_request()) {
-            $query = ProdukModel::with(['kategori', 'pelapak'])
+            $query = ProdukModel::query()->with(['kategori', 'pelapak'])
                 ->whereHas('pelapak', function ($query) {
                     $query->where('id_pend', $this->is_login->id_pend);
-                })->get();
+                });
 
             return datatables($query)
                 ->addIndexColumn()
@@ -135,9 +135,10 @@ class Produk extends Mandiri_Controller
 
         if ((new ProdukModel())->produkInsert($post)) {
             redirect_with('success', 'Berhasil menambah data', 'layanan-mandiri/produk');
+        } else {
+            $error = session('error') ?: 'Gagal menambah data';
+            redirect_with('error', $error, 'layanan-mandiri/produk/form');
         }
-
-        redirect_with('error', 'Gagal menambah data', 'layanan-mandiri/produk/form');
     }
 
     public function update($id)
@@ -153,9 +154,10 @@ class Produk extends Mandiri_Controller
 
         if ((new ProdukModel())->produkUpdate($id, $post)) {
             redirect_with('success', 'Berhasil mengubah data', 'layanan-mandiri/produk');
+        } else {
+            $error = session('error') ?: 'Gagal mengubah data';
+            redirect_with('error', $error, "layanan-mandiri/produk/form/{$id}");
         }
-
-        redirect_with('error', 'Gagal mengubah data', "layanan-mandiri/produk/form/{$id}");
     }
 
     public function pengaturan()

@@ -11,7 +11,7 @@
  * Aplikasi dan source code ini dirilis berdasarkan lisensi GPL V3
  *
  * Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  *
  * Dengan ini diberikan izin, secara gratis, kepada siapa pun yang mendapatkan salinan
  * dari perangkat lunak ini dan file dokumentasi terkait ("Aplikasi Ini"), untuk diperlakukan
@@ -29,7 +29,7 @@
  * @package   OpenSID
  * @author    Tim Pengembang OpenDesa
  * @copyright Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * @copyright Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * @copyright Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  * @license   http://www.gnu.org/licenses/gpl.html GPL V3
  * @link      https://github.com/OpenSID/OpenSID
  *
@@ -136,12 +136,23 @@ if (! function_exists('buat_pdf')) {
         $style     = $style ?: APPPATH . '../assets/css/report.css';
         $style_isi = "<style>\n " . file_get_contents($style) . "</style>\n" . $isi;
 
+        // Tangani http dan https sekaligus
+        $base_url_http  = rtrim(str_replace('https://', 'http://', base_url()), '/') . '/';
+        $base_url_https = rtrim(str_replace('http://', 'https://', base_url()), '/') . '/';
+        $base_path      = rtrim(FCPATH, '/') . '/';
+
+        $style_isi = str_replace(
+            [$base_url_http, $base_url_https],
+            [$base_path, $base_path],
+            $style_isi
+        );
+
         // Konversi ke PDF menggunakan html2pdf
         try {
             $html2pdf = new Html2Pdf($orientation, $page_size);
             $html2pdf->setDefaultFont('Arial');
             $html2pdf->writeHTML($style_isi);
-            $html2pdf->output($file . '.pdf', 'FI');
+            $html2pdf->output($file . '.pdf', 'FD');
         } catch (Html2PdfException $e) {
             file_put_contents($file . '_asli', $isi);
             echo $isi;
@@ -157,18 +168,19 @@ if (! function_exists('kotak')) {
     /**
      * Membuat kotak-kotak HTML untuk lampiran dengan data kolom.
      *
-     * @param array $data_kolom Data yang akan ditampilkan dalam kotak
-     * @param int   $max_kolom  Jumlah maksimal kolom yang akan dibuat
+     * @param array|string|null $data_kolom Data yang akan ditampilkan dalam kotak
+     * @param int               $max_kolom  Jumlah maksimal kolom yang akan dibuat
      *
      * @return string HTML berisi kotak-kotak data
      */
-    function kotak(array $data_kolom, $max_kolom = 26): string
+    function kotak($data_kolom, $max_kolom = 26): string
     {
         $view = '';
+        $data_kolom = (string) ($data_kolom ?? '');
 
         for ($i = 0; $i < $max_kolom; $i++) {
             $view .= '<td class="kotak padat tengah">';
-            if (isset($data_kolom[$i])) {
+            if (isset($data_kolom[$i]) && $data_kolom[$i] !== '') {
                 $view .= strtoupper($data_kolom[$i]);
             } else {
                 $view .= '&nbsp;';
@@ -193,7 +205,7 @@ if (! function_exists('checklist')) {
     {
         $view = '<td class="kotak padat tengah">';
         if ($kondisi_1 == $kondisi_2) {
-            $view .= '<img src="' . base_url('assets/images/check.png') . '" height="10" width="10"/>';
+            $view .= '<img src="' . public_path('assets/images/check.png') . '" height="10" width="10"/>';
         }
 
         return $view . '</td>';

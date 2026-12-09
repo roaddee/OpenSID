@@ -40,7 +40,7 @@
             "homepage": "https://github.com/Nyholm"
         },
         {
-            "name": "M\u00e1rk S\u00e1gi-Kaz\u00e1r",
+            "name": "Márk Sági-Kazár",
             "email": "mark.sagikazar@gmail.com",
             "homepage": "https://github.com/sagikazarmark"
         },
@@ -53,8 +53,8 @@
     "require": {
         "php": "^7.2.5 || ^8.0",
         "ext-json": "*",
-        "guzzlehttp/promises": "^2.6",
-        "guzzlehttp/psr7": "^2.13.2",
+        "guzzlehttp/promises": "^2.5.3",
+        "guzzlehttp/psr7": "^2.13.1",
         "psr/http-client": "^1.0",
         "symfony/deprecation-contracts": "^2.5 || ^3.0",
         "symfony/polyfill-php80": "^1.25"
@@ -129,6 +129,5 @@
             "bin-links": true,
             "forward-command": false
         }
-    },
-    "version": "7.16.0"
+    }
 }

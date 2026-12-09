@@ -11,7 +11,7 @@
  * Aplikasi dan source code ini dirilis berdasarkan lisensi GPL V3
  *
  * Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  *
  * Dengan ini diberikan izin, secara gratis, kepada siapa pun yang mendapatkan salinan
  * dari perangkat lunak ini dan file dokumentasi terkait ("Aplikasi Ini"), untuk diperlakukan
@@ -29,7 +29,7 @@
  * @package   OpenSID
  * @author    Tim Pengembang OpenDesa
  * @copyright Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * @copyright Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * @copyright Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  * @license   http://www.gnu.org/licenses/gpl.html GPL V3
  * @link      https://github.com/OpenSID/OpenSID
  *
@@ -52,14 +52,14 @@ use App\Models\PendudukMandiri;
 use App\Models\Persil;
 use App\Models\SettingAplikasi;
 use App\Models\User;
-
 defined('BASEPATH') || exit('No direct script access allowed');
 
 class Tracker
 {
     public function trackDesa(): void
     {
-        if (setting('enable_track') == false || null === identitas()) {
+        // harus dikonversi ke boolean dulu, karena enable_track berupa string
+        if ((bool) setting('enable_track') === false || null === identitas()) {
             return;
         }
         // Track web dan admin masing2 maksimum sekali sehari
@@ -80,34 +80,27 @@ class Tracker
          * Jangan kirim data ke pantau jika versi demo
          * cegah error karena tabel belum ada
          */
-        if (config_item('demo_mode')) {
+        if ($this->isDemoMode()) {
             return;
         }
 
-        if (defined('ENVIRONMENT')) {
-            switch (ENVIRONMENT) {
-                case 'development':
-                    // Jangan kirim data ke pantau jika versi development
-                    return;
+        /**
+         * Jangan kirim data ke pantau jika server pantau sedang down (circuit breaker)
+         * Ini mencegah endless timeout requests yang menyebabkan website lambat
+         */
+        if (pantau_is_down()) {
+            logger()->info('Skipping Tracker.kirimData() - pantau server marked as down');
 
-                case 'testing':
-                case 'production':
-                    $tracker = config_item('server_pantau');
-                    break;
-
-                default:
-                    exit('The application environment is not set correctly.');
-            }
+            return;
         }
 
         $config     = Config::appKey()->first()->makeVisible(['nama_kontak', 'hp_kontak', 'jabatan_kontak']);
         $suratTTE   = LogSurat::whereNull('deleted_at')->where('tte', '=', 1)->count();
         $settingTTE = SettingAplikasi::where('key', 'tte')->first()->value ?? 0;
 
-        (get_instance())->load->helper('theme');
-
         $desa = [
             'nama_desa'           => $config->nama_desa,
+            'sebutan_desa'        => e(setting('sebutan_desa')) ?? 'desa',
             'kode_desa'           => $config->kode_desa,
             'kode_pos'            => $config->kode_pos,
             'nama_kecamatan'      => $config->nama_kecamatan,
@@ -121,7 +114,7 @@ class Tracker
             'alamat_kantor'       => $config->alamat_kantor,
             'email_desa'          => $config->email_desa,
             'telepon'             => $config->telepon,
-            'url'                 => current_url(),
+            'url'                 => url()->current(),
             'ip_address'          => $_SERVER['SERVER_ADDR'] ?? '127.0.0.1',
             'external_ip'         => get_external_ip(),
             'version'             => AmbilVersi(),
@@ -148,7 +141,7 @@ class Tracker
             return;
         }
 
-        $trackSID_output = httpPost($tracker . '/api/track/desa?token=' . config_item('token_pantau'), $desa); // kirim ke tracksid.
+        $trackSID_output = httpPost(config_item('server_pantau') . '/api/track/desa?token=' . config_item('token_pantau'), $desa); // kirim ke tracksid.
         if ($trackSID_output !== null && $trackSID_output !== '' && $trackSID_output !== '0') {
             cache()->put('tracksid_admin_web', date('Y m d'), DAY);
             $this->cekNotifikasiTrackSID($trackSID_output);
@@ -213,5 +206,10 @@ class Tracker
     private function jmlUnsurPeta(): float|int|array
     {
         return Area::count() + Garis::count() + Lokasi::count();
+    }
+
+    private function isDemoMode(): bool
+    {
+        return is_demo_mode();
     }
 }

@@ -11,7 +11,7 @@
  * Aplikasi dan source code ini dirilis berdasarkan lisensi GPL V3
  *
  * Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  *
  * Dengan ini diberikan izin, secara gratis, kepada siapa pun yang mendapatkan salinan
  * dari perangkat lunak ini dan file dokumentasi terkait ("Aplikasi Ini"), untuk diperlakukan
@@ -29,7 +29,7 @@
  * @package   OpenSID
  * @author    Tim Pengembang OpenDesa
  * @copyright Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * @copyright Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * @copyright Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  * @license   http://www.gnu.org/licenses/gpl.html GPL V3
  * @link      https://github.com/OpenSID/OpenSID
  *
@@ -1202,7 +1202,10 @@ class Keluarga_model extends MY_Model
 
     private function buat_berkas_kk($data = '')
     {
-        $path_arsip = LOKASI_ARSIP;
+        // RTF disimpan ke folder sementara (BUKAN arsip resmi).
+        // Arsip resmi (desa/arsip/) hanya boleh berisi file PDF yang bersifat immutable.
+        // File RTF adalah derivative yang dapat diubah (mutable) dan merupakan tanggung jawab pengguna.
+        $path_arsip = LOKASI_RTF_SEMENTARA;
         $file       = DEFAULT_LOKASI_EKSPOR . 'kk.rtf';
         if (! is_file($file)) {
             return;
@@ -1278,7 +1281,13 @@ class Keluarga_model extends MY_Model
         $buffer         = str_replace('*nip_camat', "{$h['nip_kepala_camat']}", $buffer);
 
         $berkas_arsip = $path_arsip . "kk_{$k['no_kk']}.rtf";
-        $handle       = fopen($berkas_arsip, 'w+b');
+
+        // Pastikan folder tujuan ada sebelum menulis file
+        if (! is_dir(FCPATH . $path_arsip)) {
+            mkdir(FCPATH . $path_arsip, 0775, true);
+        }
+
+        $handle = fopen($berkas_arsip, 'w+b');
         fwrite($handle, $buffer);
         fclose($handle);
 

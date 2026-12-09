@@ -11,7 +11,7 @@
  * Aplikasi dan source code ini dirilis berdasarkan lisensi GPL V3
  *
  * Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  *
  * Dengan ini diberikan izin, secara gratis, kepada siapa pun yang mendapatkan salinan
  * dari perangkat lunak ini dan file dokumentasi terkait ("Aplikasi Ini"), untuk diperlakukan
@@ -29,7 +29,7 @@
  * @package   OpenSID
  * @author    Tim Pengembang OpenDesa
  * @copyright Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * @copyright Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * @copyright Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  * @license   http://www.gnu.org/licenses/gpl.html GPL V3
  * @link      https://github.com/OpenSID/OpenSID
  *
@@ -48,6 +48,7 @@ use App\Models\RefJabatan;
 use App\Models\SuratDinas;
 use App\Models\SuratKeluar;
 use App\Models\Urls;
+use App\Services\Surat\NamaSuratArsipService;
 use Carbon\Carbon;
 use Spipu\Html2Pdf\Exception\ExceptionFormatter;
 use Spipu\Html2Pdf\Exception\Html2PdfException;
@@ -79,7 +80,7 @@ class Surat_dinas_cetak extends Admin_Controller
 
             $kepalaDesa = Pamong::kepalaDesa()->exists();
 
-            return datatables()->of((new SuratDinas())->kunci(SuratDinas::KUNCI_DISABLE)->orderBy('favorit', 'desc')->latest('updated_at'))
+            return datatables()->of((new SuratDinas())->kunci(SuratDinas::KUNCI_DISABLE)->siapCetak()->orderBy('favorit', 'desc')->latest('updated_at'))
                 ->addIndexColumn()
                 ->addColumn('aksi', static function ($row) use ($kepalaDesa): string {
                     $aksi = '';
@@ -115,6 +116,7 @@ class Surat_dinas_cetak extends Admin_Controller
                     $query->orWhere('nama', 'like', "%{$cari}%");
                 })->whereIn('jenis', SuratDinas::TINYMCE)
                 ->kunci(SuratDinas::KUNCI_DISABLE)
+                ->siapCetak()
                 ->latest('updated_at')
                 ->orderBy('favorit', 'desc')
                 ->paginate(10);
@@ -184,7 +186,6 @@ class Surat_dinas_cetak extends Admin_Controller
     public function pratinjau($url, $id = null)
     {
         $this->withInput();
-        $this->set_hak_akses_rfm();
         $surat = SuratDinas::cetak($url)->first();
 
         if ($surat && $this->request) {
@@ -244,14 +245,49 @@ class Surat_dinas_cetak extends Admin_Controller
         $cetak = $this->session->log_surat;
         if ($cetak) {
             // Cek duplikasi nomor surat sebelum cetak
-            if (LogSuratDinas::isDuplikat($cetak['input']['nomor'], $cetak['surat']['url_surat'])) {
-                $surat_terakhir = LogSuratDinas::lastNomerSurat($cetak['surat']['url_surat']);
-                $pesan          = 'Nomor surat ' . $cetak['input']['nomor'] . ' sudah digunakan. Gunakan nomor surat berikutnya: ' . $surat_terakhir['no_surat_berikutnya'] . '?';
+            if (empty($cetak['ubah'])) {
+                if (LogSuratDinas::isDuplikat($cetak['input']['nomor'], $cetak['surat']['url_surat'])) {
+                    $old_number = $cetak['input']['nomor'];
+                    $next_number = LogSuratDinas::ambilNomorBerikutnya($cetak['surat']['url_surat']);
+                    if ($next_number !== null) {
+                        $cetak['input']['nomor'] = $next_number;
+                        $this->session->log_surat = $cetak;
+                        
+                        // Ganti nomor surat di isi_surat
+                        $format_surat_lama = substitusiNomorSurat($old_number, format_penomoran_surat($cetak['surat']['format_nomor_global'], setting('format_nomor_surat_dinas'), $cetak['surat']['format_nomor_surat'] ?? $cetak['surat']['format_nomor']));
+                        $format_surat_lama = str_ireplace('[kode_surat]', $cetak['surat']['kode_surat'], $format_surat_lama);
+                        $format_surat_lama = str_ireplace('[kode_desa]', identitas()->kode_desa, $format_surat_lama);
+                        $format_surat_lama = str_ireplace('[bulan_romawi]', bulan_romawi((int) (date('m'))), $format_surat_lama);
+                        $format_surat_lama = str_ireplace('[tahun]', date('Y'), $format_surat_lama);
 
-                return $this->output
-                    ->set_status_header(409) // 409 Conflict
-                    ->set_content_type('application/json')
-                    ->set_output(json_encode(['status' => 'error', 'message' => $pesan, 'next_number' => $surat_terakhir['no_surat_berikutnya']]));
+                        $format_surat_baru = substitusiNomorSurat($next_number, format_penomoran_surat($cetak['surat']['format_nomor_global'], setting('format_nomor_surat_dinas'), $cetak['surat']['format_nomor_surat'] ?? $cetak['surat']['format_nomor']));
+                        $format_surat_baru = str_ireplace('[kode_surat]', $cetak['surat']['kode_surat'], $format_surat_baru);
+                        $format_surat_baru = str_ireplace('[kode_desa]', identitas()->kode_desa, $format_surat_baru);
+                        $format_surat_baru = str_ireplace('[bulan_romawi]', bulan_romawi((int) (date('m'))), $format_surat_baru);
+                        $format_surat_baru = str_ireplace('[tahun]', date('Y'), $format_surat_baru);
+
+                        $this->request['isi_surat'] = str_ireplace($format_surat_lama, $format_surat_baru, $this->request['isi_surat']);
+                    } else {
+                        $this->simpanSuratSebagaiKonsep($cetak);
+                        $pesan = 'Nomor surat sudah digunakan. Surat otomatis disimpan sebagai konsep karena gagal mendapatkan nomor urut baru setelah dicoba beberapa kali.';
+
+                        return $this->output
+                            ->set_status_header(409) // 409 Conflict
+                            ->set_content_type('application/json')
+                            ->set_output(json_encode([
+                                'status' => 'error',
+                                'message' => $pesan,
+                                'saved_as_konsep' => true,
+                                'redirect' => ci_route('surat_dinas_arsip/masuk')
+                            ]));
+                    }
+                }
+            }
+
+            // Flag ubah sekali pakai — hapus saat unduh final, bukan saat preview
+            if (! $preview && ! empty($cetak['ubah'])) {
+                unset($cetak['ubah']);
+                $this->session->log_surat = $cetak;
             }
 
             $id_pamong = $this->ttd($cetak['input']['pilih_atas_nama'], $cetak['input']['pamong_id']);
@@ -310,11 +346,6 @@ class Surat_dinas_cetak extends Admin_Controller
                 ]);
             }
 
-            // Replace Gambar
-            $data_gambar    = KodeIsianGambar::set($cetak['surat'], $isi_cetak, $surat);
-            $isi_cetak      = $data_gambar['result'];
-            $surat->urls_id = $data_gambar['urls_id'];
-
             if ($preview) {
                 if (setting('tte') == 0) {
                     $qrCode = [
@@ -357,6 +388,10 @@ class Surat_dinas_cetak extends Admin_Controller
                 }
             }
 
+            // Replace Gambar
+            $data_gambar = KodeIsianGambar::set($cetak['surat'], $isi_cetak, $surat);
+            $isi_cetak   = $data_gambar['result'];
+
             $margin_cm_to_mm = $cetak['surat']['margin_cm_to_mm'];
             if ($cetak['surat']['margin_global'] == '1') {
                 // TODO: Pisahkan ke suffix dinas.
@@ -370,13 +405,17 @@ class Surat_dinas_cetak extends Admin_Controller
                 $this->tinymce->generateLampiran(null, $cetak, $cetak['input']);
 
                 if ($preview) {
-                    $this->tinymce->pdfMerge->merge('document.pdf', 'I');
+                    $pdfContent  = $this->tinymce->pdfMerge->merge('document.pdf', 'S');
+                    $namaUnduhan = 'document.pdf';
                 } else {
                     // Untuk surat yang sudah dicetak, simpan isian suratnya yang sudah jadi (siap di konversi)
                     $surat->isi_surat = $isi_cetak;
                     $surat->status    = LogSuratDinas::CETAK;
 
-                    $this->tinymce->pdfMerge->merge(FCPATH . LOKASI_ARSIP . $nama_surat, 'FI');
+                    $filePath = FCPATH . LOKASI_ARSIP . $nama_surat;
+                    $this->tinymce->pdfMerge->merge($filePath, 'F');
+                    $pdfContent  = file_get_contents($filePath);
+                    $namaUnduhan = $nama_surat;
                 }
             } catch (Html2PdfException $e) {
                 $formatter = new ExceptionFormatter($e);
@@ -390,6 +429,13 @@ class Surat_dinas_cetak extends Admin_Controller
                     ], JSON_THROW_ON_ERROR));
             }
 
+            $responseHeaders = [
+                'Content-Type'        => 'application/pdf',
+                'Content-Disposition' => 'inline; filename="' . basename($namaUnduhan) . '"',
+                'Cache-Control'       => 'private, must-revalidate, post-check=0, pre-check=0, max-age=1',
+                'Pragma'              => 'public',
+            ];
+
             if (! $preview) {
                 // Jika verifikasi sekdes atau verifikasi kades di non-aktifkan
                 $surat->verifikasi_operator = (setting('verifikasi_sekdes') || setting('verifikasi_kades')) ? LogSuratDinas::PERIKSA : LogSuratDinas::TERIMA;
@@ -398,7 +444,7 @@ class Surat_dinas_cetak extends Admin_Controller
                 if ($surat->urls_id) {
                     $surat->urlId->update(['url' => ci_route('c1.' . $surat->id . '.surat_dinas')]);
                 }
-                header('id_arsip: ' . $surat->id); // sisipkan id
+                $responseHeaders['id_arsip'] = $surat->id; // sisipkan id
 
                 // notifikasi Mobile Admin
                 try {
@@ -426,10 +472,10 @@ class Surat_dinas_cetak extends Admin_Controller
                 // akhir notifikasi Mobile Admin
             }
 
-            redirect('surat_dinas_cetak');
-        } else {
-            redirect_with('error', 'Tidak ada surat yang akan dicetak.');
+            return response($pdfContent, 200, $responseHeaders);
         }
+
+        return redirect_with('error', 'Tidak ada surat yang akan dicetak.');
     }
 
     public function konsep(): void
@@ -505,7 +551,7 @@ class Surat_dinas_cetak extends Admin_Controller
                 $atas_nama .= 'u.b ' . ucwords($pamong->pamong_jabatan . ' ' . identitas()->nama_desa);
             }
 
-            $log_surat['no_surat'] = LogSuratDinas::lastNomerSurat($surat->suratDinas->url_surat)['no_surat_berikutnya'];
+            $log_surat['no_surat'] = LogSuratDinas::ambilNomorBerikutnya($surat->suratDinas->url_surat) ?? LogSuratDinas::lastNomerSurat($surat->suratDinas->url_surat)['no_surat_berikutnya'];
             $log_surat['surat']    = $surat->suratDinas;
             $log_surat['input']    = [
                 // 1. Nomer surat dicek dan dibuat ulang
@@ -590,10 +636,7 @@ class Surat_dinas_cetak extends Admin_Controller
 
     private function nama_surat_arsip(string $url, $nomor): string
     {
-        $nomor_surat = str_replace("'", '', $nomor);
-        $nomor_surat = preg_replace('/[^a-zA-Z0-9.	]/', '-', $nomor_surat);
-
-        return $url . '_' . date('Y-m-d') . '_' . $nomor_surat . '.pdf';
+        return NamaSuratArsipService::buat($url, $nomor);
     }
 
     // Data yang digunakan surat jenis rtf dan tinymce
@@ -622,5 +665,51 @@ class Surat_dinas_cetak extends Admin_Controller
 
             return ucwords($label);
         });
+    }
+
+    private function simpanSuratSebagaiKonsep($cetak)
+    {
+        $id_pamong = $this->ttd($cetak['input']['pilih_atas_nama'], $cetak['input']['pamong_id']);
+        $pamong    = Pamong::find($id_pamong);
+        $log_surat = [
+            'id_format_surat' => $cetak['id_format_surat'],
+            'id_pamong'       => $id_pamong,
+            'nama_jabatan'    => $pamong->jabatan->nama,
+            'nama_pamong'     => $pamong->pamong_nama,
+            'id_user'         => ci_auth()->id,
+            'tanggal'         => Carbon::now(),
+            'karakter'        => $cetak['karakter'] ?? 1,
+            'derajat'         => $cetak['derajat'] ?? 1,
+            'input'           => json_encode($cetak['input']),
+        ];
+        $log_surat['verifikasi_operator'] = 0;
+
+        $isi_surat = $this->request['isi_surat'];
+
+        // Kembalikan kode isian [format_nomor_surat]
+        $format_surat = substitusiNomorSurat($cetak['input']['nomor'], format_penomoran_surat($cetak['surat']['format_nomor_global'], setting('format_nomor_surat_dinas'), $cetak['surat']['format_nomor_surat'] ?? $cetak['surat']['format_nomor']));
+        $format_surat = str_ireplace('[kode_surat]', $cetak['surat']['kode_surat'], $format_surat);
+        $format_surat = str_ireplace('[kode_desa]', identitas()->kode_desa, $format_surat);
+        $format_surat = str_ireplace('[bulan_romawi]', bulan_romawi((int) (date('m'))), $format_surat);
+        $format_surat = str_ireplace('[tahun]', date('Y'), $format_surat);
+
+        $isi_surat = str_ireplace($format_surat, '[format_nomor_surat]', $isi_surat);
+
+        // Kembalikan kode isian [tgl_surat]
+        $tgl_surat = tgl_indo($log_surat['tanggal']);
+        $isi_surat = str_replace($tgl_surat, '[tgl_surat]', $isi_surat);
+
+        // Hanya simpan isian surat
+        if (strpos($isi_surat, '<!-- pagebreak --></p>') !== false) {
+            $parts = explode('<!-- pagebreak --></p>', $isi_surat);
+            $isi_surat = count($parts) > 1 ? $parts[1] : $isi_surat;
+        }
+
+        $log_surat['isi_surat'] = $isi_surat;
+
+        // Jika verifikasi sekdes atau verifikasi kades di non-aktifkan
+        $log_surat['verifikasi_operator'] = (setting('verifikasi_sekdes') || setting('verifikasi_kades')) ? LogSuratDinas::PERIKSA : LogSuratDinas::TERIMA;
+
+        return LogSuratDinas::updateOrCreate(['id' => $cetak['id']], $log_surat);
     }
 }

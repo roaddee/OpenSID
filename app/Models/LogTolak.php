@@ -11,7 +11,7 @@
  * Aplikasi dan source code ini dirilis berdasarkan lisensi GPL V3
  *
  * Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  *
  * Dengan ini diberikan izin, secara gratis, kepada siapa pun yang mendapatkan salinan
  * dari perangkat lunak ini dan file dokumentasi terkait ("Aplikasi Ini"), untuk diperlakukan
@@ -29,7 +29,7 @@
  * @package   OpenSID
  * @author    Tim Pengembang OpenDesa
  * @copyright Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * @copyright Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * @copyright Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  * @license   http://www.gnu.org/licenses/gpl.html GPL V3
  * @link      https://github.com/OpenSID/OpenSID
  *
@@ -42,6 +42,32 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 defined('BASEPATH') || exit('No direct script access allowed');
 
+/**
+ * @property int $id
+ * @property int $config_id
+ * @property int|null $id_surat
+ * @property string $keterangan
+ * @property \Illuminate\Support\Carbon|null $created_at
+ * @property int|null $created_by
+ * @property \Illuminate\Support\Carbon|null $updated_at
+ * @property int|null $updated_by
+ * @property int|null $id_surat_dinas
+ * @property-read \App\Models\User|null $user
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|LogTolak newModelQuery()
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|LogTolak newQuery()
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|LogTolak query()
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|LogTolak whereConfigId($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|LogTolak whereCreatedAt($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|LogTolak whereCreatedBy($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|LogTolak whereId($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|LogTolak whereIdSurat($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|LogTolak whereIdSuratDinas($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|LogTolak whereKeterangan($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|LogTolak whereUpdatedAt($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|LogTolak whereUpdatedBy($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|LogTolak withoutConfigId($configId = '')
+ * @mixin \Eloquent
+ */
 class LogTolak extends BaseModel
 {
     use ConfigId;

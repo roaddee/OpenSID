@@ -11,7 +11,7 @@
  * Aplikasi dan source code ini dirilis berdasarkan lisensi GPL V3
  *
  * Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  *
  * Dengan ini diberikan izin, secara gratis, kepada siapa pun yang mendapatkan salinan
  * dari perangkat lunak ini dan file dokumentasi terkait ("Aplikasi Ini"), untuk diperlakukan
@@ -29,7 +29,7 @@
  * @package   OpenSID
  * @author    Tim Pengembang OpenDesa
  * @copyright Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * @copyright Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * @copyright Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  * @license   http://www.gnu.org/licenses/gpl.html GPL V3
  * @link      https://github.com/OpenSID/OpenSID
  *
@@ -45,7 +45,7 @@ class PekerjaanEnum extends BaseEnum
     public const MENGURUS_RUMAH_TANGGA          = 2;
     public const PELAJAR_MAHASISWA              = 3;
     public const PENSIUNAN                      = 4;
-    public const PEGAWAI_NEGERI_SIPIL_PNS       = 5;
+    public const APARATUR_SIPIL_NEGARA_ASN      = 5;
     public const TENTARA_NASIONAL_INDONESIA_TNI = 6;
     public const KEPOLISIAN_RI_POLRI            = 7;
     public const PERDAGANGAN                    = 8;
@@ -141,7 +141,7 @@ class PekerjaanEnum extends BaseEnum
             self::MENGURUS_RUMAH_TANGGA          => 'MENGURUS RUMAH TANGGA',
             self::PELAJAR_MAHASISWA              => 'PELAJAR/MAHASISWA',
             self::PENSIUNAN                      => 'PENSIUNAN',
-            self::PEGAWAI_NEGERI_SIPIL_PNS       => 'PEGAWAI NEGERI SIPIL (PNS)',
+            self::APARATUR_SIPIL_NEGARA_ASN      => 'APARATUR SIPIL NEGARA (ASN)',
             self::TENTARA_NASIONAL_INDONESIA_TNI => 'TENTARA NASIONAL INDONESIA (TNI)',
             self::KEPOLISIAN_RI_POLRI            => 'KEPOLISIAN RI (POLRI)',
             self::PERDAGANGAN                    => 'PERDAGANGAN',

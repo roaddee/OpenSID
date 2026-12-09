@@ -11,7 +11,7 @@
  * Aplikasi dan source code ini dirilis berdasarkan lisensi GPL V3
  *
  * Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  *
  * Dengan ini diberikan izin, secara gratis, kepada siapa pun yang mendapatkan salinan
  * dari perangkat lunak ini dan file dokumentasi terkait ("Aplikasi Ini"), untuk diperlakukan
@@ -29,7 +29,7 @@
  * @package   OpenSID
  * @author    Tim Pengembang OpenDesa
  * @copyright Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * @copyright Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * @copyright Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  * @license   http://www.gnu.org/licenses/gpl.html GPL V3
  * @link      https://github.com/OpenSID/OpenSID
  *
@@ -37,47 +37,65 @@
 
 namespace App\Console\Commands\Modules;
 
-use Illuminate\Console\GeneratorCommand;
+use Illuminate\Support\Str;
 
-class MigrationMakeCommand extends GeneratorCommand
+class MigrationMakeCommand extends BaseModuleMakeCommand
 {
-    /**
-     * The console command name.
-     *
-     * @var string
-     */
-    protected $signature = 'module:make-migration {name} {module}';
+    protected $signature   = 'make:migration {name} {--module=}';
+    protected $description = 'Create a new migration (optionally for a specific module)';
 
-    public function handle(): void
+    protected function stub(): string
     {
-        parent::handle();
-        $this->info('Migration has been created successfully!');
+        return 'app/Console/Commands/Modules/Stubs/migration.stub';
+    }
+
+    protected function moduleFolder(): string
+    {
+        return 'Database/Migrations';
+    }
+
+    protected function defaultNamespace(): string
+    {
+        return 'Database\\Migrations';
     }
 
     /**
-     * Get the stub file for the generator.
-     *
-     * @return string
+     * Dapatkan path lengkap file migrasi termasuk timestamp
      */
-    protected function getStub()
+    protected function getDestinationFilePath(): string
     {
-        return base_path('app/Console/Commands/Modules/Stubs/migration.stub');
+        $folder   = $this->getFolder();
+        $filename = $this->getFileName();
+
+        if (! is_dir($folder)) {
+            mkdir($folder, 0755, true);
+        }
+
+        return $folder . DIRECTORY_SEPARATOR . $filename;
     }
 
     /**
-     * Get the destination class path.
-     *
-     * @param string $name
-     *
-     * @return string
+     * Dapatkan nama file migrasi dengan timestamp
      */
-    protected function getPath($name)
+    protected function getFileName(): string
     {
-        return base_path('Modules/' . $this->argument('module') . '/Database/Migrations') . '/' . $this->getFileName() . '.php';
+        $name      = $this->argument('name');
+        $timestamp = date('Y_m_d_His');
+
+        return $timestamp . '_' . Str::snake($name) . '.php';
     }
 
-    private function getFileName(): string
+    /**
+     * Dapatkan folder tujuan migrasi
+     */
+    protected function getFolder(): string
     {
-        return date('Y_m_d_His_') . $this->argument('name') . '_table';
+        $module = $this->option('module');
+
+        if ($module) {
+            return base_path("Modules/{$module}/{$this->moduleFolder()}");
+        }
+
+        return database_path('migrations');
     }
 }

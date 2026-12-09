@@ -11,7 +11,7 @@
  * Aplikasi dan source code ini dirilis berdasarkan lisensi GPL V3
  *
  * Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  *
  * Dengan ini diberikan izin, secara gratis, kepada siapa pun yang mendapatkan salinan
  * dari perangkat lunak ini dan file dokumentasi terkait ("Aplikasi Ini"), untuk diperlakukan
@@ -29,7 +29,7 @@
  * @package   OpenSID
  * @author    Tim Pengembang OpenDesa
  * @copyright Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * @copyright Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * @copyright Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  * @license   http://www.gnu.org/licenses/gpl.html GPL V3
  * @link      https://github.com/OpenSID/OpenSID
  *
@@ -40,6 +40,7 @@ use App\Models\Keluarga;
 use App\Models\Pamong;
 use App\Models\Penduduk;
 use App\Models\Wilayah as WilayahModel;
+use App\Services\WilayahAksesService;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\View;
 
@@ -52,11 +53,13 @@ class Wilayah extends Admin_Controller
     public $kategori_pengaturan    = 'Wilayah Administratif';
     private array $subordinatLevel = ['dusun' => 'rw', 'rw' => 'rt'];
     private int $parent;
+    private WilayahAksesService $aksesWilayah;
 
     public function __construct()
     {
         parent::__construct();
         isCan('b');
+        $this->aksesWilayah = new WilayahAksesService();
     }
 
     public function index($parent = '', $level = 'dusun'): void
@@ -69,12 +72,18 @@ class Wilayah extends Admin_Controller
 
         switch ($level) {
             case 'rt':
+                if ($wilayah instanceof WilayahModel) {
+                    $this->cekAksesRw($wilayah->dusun, $wilayah->rw);
+                }
                 $title   .= 'RW ' . ($wilayah->rw ?? '') . ' / ' . ucwords(setting('sebutan_dusun')) . ' ' . ($wilayah->dusun ?? '');
                 $backUrl .= '?parent=' . WilayahModel::where(['dusun' => $wilayah->dusun])->dusun()->first()->id . '&level=rw';
                 $adaUrutKosong = WilayahModel::rt()->whereRw($wilayah->rw)->where('rt', '!=', '-')->whereDusun($wilayah->dusun)->whereNull('urut')->count();
                 break;
 
             case 'rw':
+                if ($wilayah instanceof WilayahModel) {
+                    $this->cekAksesDusun($wilayah->dusun);
+                }
                 $title .= ucwords(setting('sebutan_dusun')) . ' ' . ($wilayah->dusun ?? '');
                 $adaUrutKosong = WilayahModel::rw()->whereDusun($wilayah->dusun)->whereNull('urut')->count();
                 break;
@@ -99,8 +108,8 @@ class Wilayah extends Admin_Controller
     public function datatables()
     {
         if ($this->input->is_ajax_request()) {
-            $parent = $this->input->get('parent');
-            $level  = $this->input->get('level');
+            $parent = $this->input->post_get('parent');
+            $level  = $this->input->post_get('level');
 
             $subOrdinat = $this->subordinatLevel[$level] ?? '';
 
@@ -109,11 +118,13 @@ class Wilayah extends Admin_Controller
                     $mapKantor       = 'ajax_kantor_rw_maps';
                     $mapWilayah      = 'ajax_wilayah_rw_maps';
                     $wilayah         = WilayahModel::findOrFail($parent);
+                    $this->cekAksesDusun($wilayah->dusun);
                     $cek_lokasi_peta = cek_lokasi_peta($wilayah->toArray());
                     $model           = WilayahModel::rw()
                         ->whereDusun($wilayah->dusun)
+                        ->whereIn('rw', $this->aksesWilayah->rwKeys($wilayah->dusun))
                         ->with(['kepala'])
-                        ->orderByRaw("CASE WHEN rw = '-' THEN 0 ELSE 1 END") // untuk menempatkan RW '-' di urutan paling atas
+                        ->orderByRaw("CASE WHEN rw = '-' THEN 0 ELSE 1 END")
                         ->orderBy('urut', 'ASC')
                         ->withCount([
                             'rts'            => static fn ($q) => $q->whereRaw(DB::raw('laravel_reserved_0.rw = tweb_wil_clusterdesa.rw')),
@@ -128,6 +139,7 @@ class Wilayah extends Admin_Controller
                     $mapKantor  = 'ajax_kantor_rt_maps';
                     $mapWilayah = 'ajax_wilayah_rt_maps';
                     $wilayah    = WilayahModel::findOrFail($parent);
+                    $this->cekAksesRw($wilayah->dusun, $wilayah->rw);
                     $wilayahRw  = $wilayah->toArray();
                     if ($wilayah->rw == '-') {
                         $wilayahRw = WilayahModel::dusun()->whereDusun($wilayah->dusun)->first()->toArray();
@@ -135,38 +147,52 @@ class Wilayah extends Admin_Controller
                     $cek_lokasi_peta = cek_lokasi_peta($wilayahRw);
                     $model           = WilayahModel::rt()->whereRw($wilayah->rw)->where('rt', '!=', '-')
                         ->whereDusun($wilayah->dusun)
+                        ->whereIn('rt', $this->aksesWilayah->rtValues($wilayah->dusun, $wilayah->rw))
                         ->with(['kepala'])
                         ->orderBy('urut', 'ASC')
-                        ->withCount(['keluargaAktif' => static fn ($q) => $q->whereRaw(DB::raw('laravel_reserved_0.rw = tweb_wil_clusterdesa.rw and laravel_reserved_0.rt = tweb_wil_clusterdesa.rt')), 'pendudukPria' => static fn ($q) => $q->whereRaw(DB::raw('laravel_reserved_1.rw = tweb_wil_clusterdesa.rw and laravel_reserved_1.rt = tweb_wil_clusterdesa.rt')), 'pendudukWanita' => static fn ($q) => $q->whereRaw(DB::raw('laravel_reserved_2.rw = tweb_wil_clusterdesa.rw and laravel_reserved_2.rt = tweb_wil_clusterdesa.rt'))]);
+                        ->withCount([
+                            'keluargaAktif'  => static fn ($q) => $q->whereRaw(DB::raw('laravel_reserved_0.rw = tweb_wil_clusterdesa.rw and laravel_reserved_0.rt = tweb_wil_clusterdesa.rt')),
+                            'pendudukPria'   => static fn ($q) => $q->whereRaw(DB::raw('laravel_reserved_1.rw = tweb_wil_clusterdesa.rw and laravel_reserved_1.rt = tweb_wil_clusterdesa.rt')),
+                            'pendudukWanita' => static fn ($q) => $q->whereRaw(DB::raw('laravel_reserved_2.rw = tweb_wil_clusterdesa.rw and laravel_reserved_2.rt = tweb_wil_clusterdesa.rt')),
+                        ]);
                     break;
 
                 default:
-                    $model           = WilayahModel::dusun()->with(['kepala'])->orderBy('urut')->withCount(['rts', 'rws' => static fn ($q) => $q->where('rw', '!=', '-'), 'keluargaAktif', 'pendudukPria', 'pendudukWanita']);
+                    $model           = WilayahModel::dusun()->whereIn('dusun', $this->aksesWilayah->dusunKeys())->with(['kepala'])->orderBy('urut')->withCount(['rts', 'rws' => static fn ($q) => $q->where('rw', '!=', '-'), 'keluargaAktif', 'pendudukPria', 'pendudukWanita']);
                     $cek_lokasi_peta = cek_lokasi_peta(collect(identitas())->toArray());
                     $mapKantor       = 'ajax_kantor_dusun_maps';
                     $mapWilayah      = 'ajax_wilayah_dusun_maps';
             }
 
+            // Helper untuk build query string dengan parent opsional
+            $buildUrl = static function (string $base, ?string $parent = null, array $extra = []): string {
+                $params = $extra;
+                if ($parent !== null && $parent !== '') {
+                    $params = array_merge(['parent' => $parent], $params);
+                }
+                return $base . ($params ? '?' . http_build_query($params) : '');
+            };
+
             return datatables()->of($model)
                 ->addIndexColumn()
                 ->addColumn('drag-handle', static fn (): string => '<i class="fa fa-sort-alpha-desc"></i>')
-                ->addColumn('aksi', static function ($row) use ($parent, $mapKantor, $mapWilayah, $level, $subOrdinat, $cek_lokasi_peta): string {
+                ->addColumn('aksi', static function ($row) use ($parent, $mapKantor, $mapWilayah, $level, $subOrdinat, $cek_lokasi_peta, $buildUrl): string {
                     $aksi = '';
                     if ($level != 'rt') {
                         $aksi .= View::make('admin.layouts.components.tombol_detail', [
-                            'url' => ci_route('wilayah.index') . '?parent=' . $row->id . '&level=' . $subOrdinat,
+                            'url' => $buildUrl(ci_route('wilayah.index'), $row->id, ['level' => $subOrdinat]),
                         ])->render();
                     }
                     if (can('u')) {
                         if ($level == 'rw') {
                             if ($row->rw != '-') {
                                 $aksi .= View::make('admin.layouts.components.buttons.edit', [
-                                    'url' => 'wilayah/form_' . $level . "/{$parent}/{$row->id}",
+                                    'url' => 'wilayah/form_' . $level . ($parent ? "/{$parent}" : '') . "/{$row->id}",
                                 ])->render();
                             }
                         } else {
                             $aksi .= View::make('admin.layouts.components.buttons.edit', [
-                                'url' => 'wilayah/form_' . $level . "/{$parent}/{$row->id}",
+                                'url' => 'wilayah/form_' . $level . ($parent ? "/{$parent}" : '') . "/{$row->id}",
                             ])->render();
                         }
                     }
@@ -174,13 +200,13 @@ class Wilayah extends Admin_Controller
                         if ($level == 'rw') {
                             if ($row->rw != '-') {
                                 $aksi .= View::make('admin.layouts.components.buttons.hapus', [
-                                    'url'           => ci_route('wilayah.delete', "{$level}/{$row->id}/{$parent}"),
+                                    'url'           => ci_route('wilayah.delete', $level . ($parent ? "/{$row->id}/{$parent}" : "/{$row->id}")),
                                     'confirmDelete' => true,
                                 ])->render();
                             }
                         } else {
                             $aksi .= View::make('admin.layouts.components.buttons.hapus', [
-                                'url'           => ci_route('wilayah.delete', "{$level}/{$row->id}/{$parent}"),
+                                'url'           => ci_route('wilayah.delete', $level . ($parent ? "/{$row->id}/{$parent}" : "/{$row->id}")),
                                 'confirmDelete' => true,
                             ])->render();
                         }
@@ -191,14 +217,15 @@ class Wilayah extends Admin_Controller
                     if ($cek_lokasi_peta && can('u')) {
                         $wilayah = $level == 'dusun' ? ucwords((string) setting('sebutan_dusun')) : strtoupper($level);
                         if (! ($level == 'rw' && $row->rw == '-')) {
+                            $kantor  = $parent ? "{$row->id}/{$parent}" : "{$row->id}";
                             $aksi .= '<div class="btn-group">
                                 <button type="button" class="btn btn-social btn-info btn-sm" data-toggle="dropdown"><i class="fa fa-arrow-circle-down"></i> Peta</button>
                                 <ul class="dropdown-menu" role="menu">
                                     <li>
-                                        <a href="' . ci_route('wilayah.' . $mapKantor, "{$row->id}/{$parent}") . '" class="btn btn-social btn-block btn-sm"><i class="fa fa-map-marker"></i> Lokasi Kantor ' . $wilayah . '</a>
+                                        <a href="' . ci_route('wilayah.' . $mapKantor, $kantor) . '" class="btn btn-social btn-block btn-sm"><i class="fa fa-map-marker"></i> Lokasi Kantor ' . $wilayah . '</a>
                                     </li>
                                     <li>
-                                        <a href="' . ci_route('wilayah.' . $mapWilayah, "{$row->id}/{$parent}") . '" class="btn btn-social btn-block btn-sm"><i class="fa fa-map"></i> Peta Wilayah ' . $wilayah . '</a>
+                                        <a href="' . ci_route('wilayah.' . $mapWilayah, $kantor) . '" class="btn btn-social btn-block btn-sm"><i class="fa fa-map"></i> Peta Wilayah ' . $wilayah . '</a>
                                     </li>
                                 </ul>
                             </div>';
@@ -208,8 +235,16 @@ class Wilayah extends Admin_Controller
                     return $aksi;
                 })
                 ->addColumn('penduduk_count', static fn ($row): string => $level == 'dusun' ? '<a href="' . ci_route('wilayah.warga', $row->id) . '">' . ($row->penduduk_pria_count + $row->penduduk_wanita_count) . '</a>' : '<span>' . ($row->penduduk_pria_count + $row->penduduk_wanita_count) . '</span>')
-                ->editColumn('rts_count', static fn ($row): string => $level == 'rw' ? '<a href="' . ci_route('wilayah.index') . '?parent=' . $row->id . '&level=' . $subOrdinat . '" title="Rincian">' . ($row->rts_count ?? '') . '</a>' : '<span>' . ($row->rts_count ?? '') . '</span>')
-                ->editColumn('rws_count', static fn ($row): string => $level == 'dusun' ? '<a href="' . ci_route('wilayah.index') . '?parent=' . $row->id . '&level=' . $subOrdinat . '" title="Rincian">' . ($row->rws_count ?? '') . '</a>' : '<span>' . ($row->rws_count ?? '') . '</span>')
+                ->editColumn('rts_count', function ($row) use ($level, $subOrdinat, $buildUrl): string {
+                    return $level == 'rw'
+                        ? '<a href="' . $buildUrl(ci_route('wilayah.index'), $row->id, ['level' => $subOrdinat]) . '" title="Rincian">' . ($row->rts_count ?? '') . '</a>'
+                        : '<span>' . ($row->rts_count ?? '') . '</span>';
+                })
+                ->editColumn('rws_count', function ($row) use ($level, $subOrdinat, $buildUrl): string {
+                    return $level == 'dusun'
+                        ? '<a href="' . $buildUrl(ci_route('wilayah.index'), $row->id, ['level' => $subOrdinat]) . '" title="Rincian">' . ($row->rws_count ?? '') . '</a>'
+                        : '<span>' . ($row->rws_count ?? '') . '</span>';
+                })
                 ->editColumn('keluarga_aktif_count', static fn ($row): string => $level == 'dusun' ? '<a href="' . ci_route('wilayah.warga_kk', $row->id) . '">' . ($row->keluarga_aktif_count ?? '') . '</a>' : '<span>' . ($row->keluarga_aktif_count ?? '') . '</span>')
                 ->editColumn('penduduk_pria_count', static fn ($row): string => $level == 'dusun' ? '<a href="' . ci_route('wilayah.warga_l', $row->id) . '">' . ($row->penduduk_pria_count ?? '') . '</a>' : '<span>' . ($row->penduduk_pria_count ?? '') . '</span>')
                 ->editColumn('penduduk_wanita_count', static fn ($row): string => $level == 'dusun' ? '<a href="' . ci_route('wilayah.warga_p', $row->id) . '">' . ($row->penduduk_wanita_count ?? '') . '</a>' : '<span>' . ($row->penduduk_wanita_count ?? '') . '</span>')
@@ -247,9 +282,10 @@ class Wilayah extends Admin_Controller
     public function daftar($aksi = 'cetak'): void
     {
         $data['aksi']           = $aksi;
+        $data['file']           = 'Data Dusun';
         $data['pamong_ttd']     = Pamong::selectData()->where(['pamong_id' => $this->input->post('pamong_ttd')])->first()->toArray();
         $data['pamong_ketahui'] = Pamong::selectData()->where(['pamong_id' => $this->input->post('pamong_ketahui')])->first()->toArray();
-        $data['dusuns']         = WilayahModel::dusun()->with([
+        $data['dusuns']         = WilayahModel::dusun()->whereIn('dusun', $this->aksesWilayah->dusunKeys())->with([
             'kepala', 'rws' => static fn ($q) => $q->orderBy('urut')->with([
                 'kepala', 'rts' => static fn ($q) => $q->orderBy('urut')->with('kepala')->withCount([
                     'keluargaAktif' => static fn ($q) => $q->whereRaw(DB::raw('laravel_reserved_9.rw = tweb_wil_clusterdesa.rw and laravel_reserved_9.rt = tweb_wil_clusterdesa.rt')), 'pendudukPria' => static fn ($q) => $q->whereRaw(DB::raw('laravel_reserved_10.rw = tweb_wil_clusterdesa.rw and laravel_reserved_10.rt = tweb_wil_clusterdesa.rt')), 'pendudukWanita' => static fn ($q) => $q->whereRaw(DB::raw('laravel_reserved_11.rw = tweb_wil_clusterdesa.rw and laravel_reserved_11.rt = tweb_wil_clusterdesa.rt')),
@@ -259,12 +295,6 @@ class Wilayah extends Admin_Controller
             ]),
         ])->orderBy('urut')->withCount(['rts', 'rws' => static fn ($q) => $q->where('rw', '!=', '-'), 'keluargaAktif', 'pendudukPria', 'pendudukWanita'])->get();
 
-        if ($aksi == 'unduh') {
-            header('Content-type: application/octet-stream');
-            header('Content-Disposition: attachment; filename=wilayah_' . date('Y-m-d') . '.xls');
-            header('Pragma: no-cache');
-            header('Expires: 0');
-        }
         view('admin.wilayah.wilayah_cetak', $data);
     }
 
@@ -301,9 +331,9 @@ class Wilayah extends Admin_Controller
                     });
                 })
                 ->when(
-                    (int) $filter['status_dasar'] === StatusDasarEnum::HIDUP,
-                    static function ($query): void {
-                        $query->where('status_dasar', StatusDasarEnum::HIDUP);
+                    $filter['status_dasar'] !== null,
+                    static function ($query) use ($filter): void {
+                        $query->where('status_dasar', (int) $filter['status_dasar']);
                     }
                 )
                 ->paginate(10);
@@ -331,6 +361,10 @@ class Wilayah extends Admin_Controller
             $data      = $this->bersihkan_data($this->request);
             $parentObj = $parent ? WilayahModel::find($parent) : null;
 
+            if (in_array($level, ['rw', 'rt'], true) && ! $parentObj) {
+                show_404();
+            }
+
             switch ($level) {
                 case 'dusun':
                     WilayahModel::create($data);
@@ -343,6 +377,7 @@ class Wilayah extends Admin_Controller
                     break;
 
                 case 'rw':
+                    $this->cekAksesDusun($parentObj->dusun);
                     $data['dusun'] = $parentObj->dusun;
                     $sudahAda      = WilayahModel::where(['dusun' => $data['dusun'], 'rw' => $data['rw']])->count();
                     if ($sudahAda) {
@@ -355,6 +390,7 @@ class Wilayah extends Admin_Controller
                     break;
 
                 case 'rt':
+                    $this->cekAksesRw($parentObj->dusun, $parentObj->rw);
                     $data['dusun'] = $parentObj->dusun;
                     $data['rw']    = $parentObj->rw;
                     $sudahAda      = WilayahModel::where(['dusun' => $data['dusun'], 'rw' => $data['rw'], 'rt' => $data['rt']])->count();
@@ -376,7 +412,8 @@ class Wilayah extends Admin_Controller
     {
         try {
             $data = $this->bersihkan_data($this->request);
-            $obj  = WilayahModel::find($id);
+            $obj  = WilayahModel::find($id) ?? show_404();
+            $this->cekAksesWilayahObj($obj);
 
             // update nama wilayah yang di bawahnya, karena hubungan parent - child diidentifikasi berdasarkan nama
             switch ($level) {
@@ -421,6 +458,7 @@ class Wilayah extends Admin_Controller
         isCan('h');
         // Perlu hapus berdasarkan nama, supaya baris RW dan RT juga terhapus
         $wilayah = WilayahModel::find($id) ?? show_404();
+        $this->cekAksesWilayahObj($wilayah);
 
         switch ($level) {
             case 'dusun':
@@ -475,10 +513,12 @@ class Wilayah extends Admin_Controller
         redirect_with('success', $nama . ' berhasil dihapus');
     }
 
-    public function cetak_rw(int $id): void
+    public function cetak_rw(int $id, string $aksi = 'cetak'): void
     {
-        $dusun         = WilayahModel::find($id);
-        $data['aksi']  = 'cetak';
+        $dusun = WilayahModel::find($id) ?? show_404();
+        $this->cekAksesDusun($dusun->dusun);
+        $data['aksi']  = $aksi;
+        $data['file']  = 'Data RW Wilayah ' . Setting('sebutan_dusun') . ' ' . $dusun->dusun;
         $data['dusun'] = $dusun->dusun;
         $data['rws']   = WilayahModel::rw()->whereDusun($dusun->dusun)->with(['kepala'])->orderBy('urut')
             ->withCount(['rts' => static fn ($q) => $q->whereRaw(DB::raw('laravel_reserved_0.rw = tweb_wil_clusterdesa.rw')), 'keluargaAktif' => static fn ($q) => $q->whereRaw(DB::raw('laravel_reserved_1.rw = tweb_wil_clusterdesa.rw')), 'pendudukPria' => static fn ($q) => $q->whereRaw(DB::raw('laravel_reserved_2.rw = tweb_wil_clusterdesa.rw')), 'pendudukWanita' => static fn ($q) => $q->whereRaw(DB::raw('laravel_reserved_3.rw = tweb_wil_clusterdesa.rw'))])
@@ -489,18 +529,15 @@ class Wilayah extends Admin_Controller
 
     public function unduh_rw(int $id): void
     {
-        header('Content-type: application/octet-stream');
-        header('Content-Disposition: attachment; filename=wilayah_rw_' . date('Y-m-d') . '.xls');
-        header('Pragma: no-cache');
-        header('Expires: 0');
-
-        $this->cetak_rw($id);
+        $this->cetak_rw($id, 'unduh');
     }
 
-    public function cetak_rt(int $id): void
+    public function cetak_rt(int $id, string $aksi = 'cetak'): void
     {
-        $rw            = WilayahModel::find($id);
-        $data['aksi']  = 'cetak';
+        $rw = WilayahModel::find($id) ?? show_404();
+        $this->cekAksesRw($rw->dusun, $rw->rw);
+        $data['aksi']  = $aksi;
+        $data['file']  = 'Data RT Wilayah RW ' . $rw->rw . ' ' . Setting('sebutan_dusun') . ' ' . $rw->dusun;
         $data['dusun'] = $rw->dusun;
         $data['rts']   = WilayahModel::rt()->whereRw($rw->rw)->where('rt', '!=', '-')->whereDusun($rw->dusun)->with(['kepala'])->orderBy('urut')
             ->withCount(['keluargaAktif' => static fn ($q) => $q->whereRaw(DB::raw('laravel_reserved_0.rw = tweb_wil_clusterdesa.rw and laravel_reserved_0.rt = tweb_wil_clusterdesa.rt')), 'pendudukPria' => static fn ($q) => $q->whereRaw(DB::raw('laravel_reserved_1.rw = tweb_wil_clusterdesa.rw and laravel_reserved_1.rt = tweb_wil_clusterdesa.rt')), 'pendudukWanita' => static fn ($q) => $q->whereRaw(DB::raw('laravel_reserved_2.rw = tweb_wil_clusterdesa.rw and laravel_reserved_2.rt = tweb_wil_clusterdesa.rt'))])
@@ -511,12 +548,7 @@ class Wilayah extends Admin_Controller
 
     public function unduh_rt(int $id): void
     {
-        header('Content-type: application/octet-stream');
-        header('Content-Disposition: attachment; filename=wilayah_rt_' . date('Y-m-d') . '.xls');
-        header('Pragma: no-cache');
-        header('Expires: 0');
-
-        $this->cetak_rt($id);
+        $this->cetak_rt($id, 'unduh');
     }
 
     public function warga($id = ''): void
@@ -553,10 +585,9 @@ class Wilayah extends Admin_Controller
 
         $data['poly']    = 'multi';
         $data['wil_ini'] = WilayahModel::find($id)->toArray();
+        $this->cekAksesDusun($data['wil_ini']['dusun']);
 
-        $data['dusun_gis']    = WilayahModel::dusun()->get()->toArray();
-        $data['rw_gis']       = WilayahModel::rw()->get()->toArray();
-        $data['rt_gis']       = WilayahModel::rt()->get()->toArray();
+        $data                 = array_merge($data, $this->aksesWilayah->gisData());
         $data['nama_wilayah'] = ucwords(setting('sebutan_dusun') . ' ' . $data['wil_ini']['dusun'] . ' ' . $sebutan_desa . ' ' . $data['wil_atas']['nama_desa']);
         $data['wilayah']      = ucwords((string) setting('sebutan_dusun'));
         $data['breadcrumb']   = [
@@ -575,11 +606,11 @@ class Wilayah extends Admin_Controller
         $namadesa         = $data['wil_atas']['nama_desa'];
         $this->ubah_lokasi_peta($data['wil_atas'], 'index', "Peta Wilayah {$sebutan_desa} {$namadesa} Belum Dilengkapi");
 
-        $data['poly']         = 'multi';
-        $data['wil_ini']      = WilayahModel::find($id)->toArray();
-        $data['dusun_gis']    = WilayahModel::dusun()->get()->toArray();
-        $data['rw_gis']       = WilayahModel::rw()->get()->toArray();
-        $data['rt_gis']       = WilayahModel::rt()->get()->toArray();
+        $data['poly']    = 'multi';
+        $data['wil_ini'] = WilayahModel::find($id)->toArray();
+        $this->cekAksesDusun($data['wil_ini']['dusun']);
+
+        $data                 = array_merge($data, $this->aksesWilayah->gisData());
         $data['nama_wilayah'] = ucwords(setting('sebutan_dusun') . ' ' . $data['wil_ini']['dusun'] . ' ' . $sebutan_desa . ' ' . $data['wil_atas']['nama_desa']);
         $data['wilayah']      = ucwords((string) setting('sebutan_dusun'));
         $data['breadcrumb']   = [
@@ -596,12 +627,13 @@ class Wilayah extends Admin_Controller
         $data['wil_atas'] = WilayahModel::find($id_dusun)->toArray();
         $sebutan_dusun    = ucwords((string) setting('sebutan_dusun'));
         $dusun            = $data['wil_atas']['dusun'];
+        $this->cekAksesDusun($dusun);
         $this->ubah_lokasi_peta($data['wil_atas'], "index?level=rw&parent={$id_dusun}", "Lokasi Kantor {$sebutan_dusun} {$dusun} Belum Dilengkapi");
 
-        $data['wil_ini']   = WilayahModel::find($id)->toArray();
-        $data['dusun_gis'] = WilayahModel::dusun()->get()->toArray();
-        $data['rw_gis']    = WilayahModel::rw()->get()->toArray();
-        $data['rt_gis']    = WilayahModel::rt()->get()->toArray();
+        $data['wil_ini'] = WilayahModel::find($id)->toArray();
+        $this->cekAksesRw($data['wil_ini']['dusun'], $data['wil_ini']['rw']);
+
+        $data = array_merge($data, $this->aksesWilayah->gisData());
 
         $data['nama_wilayah'] = 'RW ' . $data['wil_ini']['rw'] . ' ' . $sebutan_dusun . ' ' . $dusun;
         $data['breadcrumb']   = [
@@ -620,12 +652,13 @@ class Wilayah extends Admin_Controller
         $data['wil_atas'] = WilayahModel::find($id_dusun)->toArray();
         $sebutan_dusun    = ucwords((string) setting('sebutan_dusun'));
         $dusun            = $data['wil_atas']['dusun'];
+        $this->cekAksesDusun($dusun);
         $this->ubah_lokasi_peta($data['wil_atas'], "index?level=rw&parent={$id_dusun}", "Peta Wilayah {$sebutan_dusun} {$dusun} Belum Dilengkapi");
 
-        $data['wil_ini']      = WilayahModel::find($id)->toArray();
-        $data['dusun_gis']    = WilayahModel::dusun()->get()->toArray();
-        $data['rw_gis']       = WilayahModel::rw()->get()->toArray();
-        $data['rt_gis']       = WilayahModel::rt()->get()->toArray();
+        $data['wil_ini'] = WilayahModel::find($id)->toArray();
+        $this->cekAksesRw($data['wil_ini']['dusun'], $data['wil_ini']['rw']);
+
+        $data                 = array_merge($data, $this->aksesWilayah->gisData());
         $dusun                = $data['wil_atas']['dusun'];
         $data['nama_wilayah'] = 'RW ' . $data['wil_ini']['rw'] . ' ' . $sebutan_dusun . ' ' . $dusun;
         $data['breadcrumb']   = [
@@ -649,12 +682,13 @@ class Wilayah extends Admin_Controller
         }
         $sebutan_dusun = ucwords((string) setting('sebutan_dusun'));
         $dusun         = $data['wil_atas']['dusun'];
+        $this->cekAksesRw($dusun, $dataRW['rw']);
         $this->ubah_lokasi_peta($data['wil_atas'], "index?level=rt&parent={$id_rw}", "Lokasi Kantor {$sebutan_dusun} {$dusun} Belum Dilengkapi");
 
-        $data['wil_ini']      = WilayahModel::find($id)->toArray();
-        $data['dusun_gis']    = WilayahModel::dusun()->get()->toArray();
-        $data['rw_gis']       = WilayahModel::rw()->get()->toArray();
-        $data['rt_gis']       = WilayahModel::rt()->get()->toArray();
+        $data['wil_ini'] = WilayahModel::find($id)->toArray();
+        $this->cekAksesRt($data['wil_ini']['dusun'], $data['wil_ini']['rw'], $data['wil_ini']['rt']);
+
+        $data                 = array_merge($data, $this->aksesWilayah->gisData());
         $data['nama_wilayah'] = 'RT ' . $data['wil_ini']['rt'] . ' RW ' . $data['wil_ini']['rw'] . ' ' . ucwords($sebutan_dusun . ' ' . $data['wil_ini']['dusun']);
         $data['breadcrumb']   = [
             ['link' => ci_route("{$this->controller}"), 'judul' => 'Daftar ' . $sebutan_dusun],
@@ -679,12 +713,13 @@ class Wilayah extends Admin_Controller
 
         $sebutan_dusun = ucwords((string) setting('sebutan_dusun'));
         $dusun         = $data['wil_atas']['dusun'];
+        $this->cekAksesRw($dusun, $dataRW['rw']);
         $this->ubah_lokasi_peta($data['wil_atas'], "index?level=rt&parent={$id_rw}", "Peta Wilayah {$sebutan_dusun} {$dusun} Belum Dilengkapi");
 
-        $data['wil_ini']      = WilayahModel::find($id)->toArray();
-        $data['dusun_gis']    = WilayahModel::dusun()->get()->toArray();
-        $data['rw_gis']       = WilayahModel::rw()->get()->toArray();
-        $data['rt_gis']       = WilayahModel::rt()->get()->toArray();
+        $data['wil_ini'] = WilayahModel::find($id)->toArray();
+        $this->cekAksesRt($data['wil_ini']['dusun'], $data['wil_ini']['rw'], $data['wil_ini']['rt']);
+
+        $data                 = array_merge($data, $this->aksesWilayah->gisData());
         $data['nama_wilayah'] = 'RT ' . $data['wil_ini']['rt'] . ' RW ' . $data['wil_ini']['rw'] . ' ' . ucwords($sebutan_dusun . ' ' . $data['wil_ini']['dusun']);
         $data['breadcrumb']   = [
             ['link' => ci_route("{$this->controller}"), 'judul' => 'Daftar ' . $sebutan_dusun],
@@ -701,21 +736,27 @@ class Wilayah extends Admin_Controller
     public function update_kantor_map(string $level, int $id, ?int $parent = null): void
     {
         isCan('u');
-        WilayahModel::whereId($id)->update($this->validasi_koordinat($this->request));
+        $wilayah = WilayahModel::find($id) ?? show_404();
+        $this->cekAksesWilayahObj($wilayah);
+        $wilayah->update($this->validasi_koordinat($this->request));
         redirect_with('success', 'Lokasi kantor berhasil disimpan', ci_route('wilayah.index') . '?level=' . $level . '&parent=' . $parent);
     }
 
     public function update_wilayah_map(string $level, int $id, ?int $parent = null): void
     {
         isCan('u');
-        WilayahModel::whereId($id)->update($this->validasi_wilayah($this->request));
+        $wilayah = WilayahModel::find($id) ?? show_404();
+        $this->cekAksesWilayahObj($wilayah);
+        $wilayah->update($this->validasi_wilayah($this->request));
         redirect_with('success', 'Peta berhasil disimpan', ci_route('wilayah.index') . '?level=' . $level . '&parent=' . $parent);
     }
 
     public function kosongkan($id = ''): void
     {
         isCan('u');
-        $wilayah       = WilayahModel::findOrFail($id);
+        $wilayah = WilayahModel::findOrFail($id);
+        $this->cekAksesWilayahObj($wilayah);
+
         $wilayah->path = null;
         $wilayah->save();
 
@@ -740,6 +781,8 @@ class Wilayah extends Admin_Controller
         $list_rw = WilayahModel::rw()
             ->when($dusun, static fn ($q) => $q->whereDusun($dusun))
             ->get()
+            ->filter(fn ($q): bool => $this->aksesWilayah->bolehRw($q->dusun, $q->rw))
+            ->values()
             ->toArray();
 
         echo json_encode($list_rw, JSON_THROW_ON_ERROR);
@@ -752,6 +795,8 @@ class Wilayah extends Admin_Controller
             ->when($dusun, static fn ($q) => $q->whereDusun($dusun))
             ->when($rw, static fn ($q) => $q->whereRw($rw))
             ->get()
+            ->filter(fn ($q): bool => $this->aksesWilayah->bolehRt($q->dusun, $q->rw, $q->rt))
+            ->values()
             ->toArray();
 
         echo json_encode($list_rt, JSON_THROW_ON_ERROR);
@@ -768,6 +813,38 @@ class Wilayah extends Admin_Controller
         }
     }
 
+    // Hentikan request dengan 404 jika dusun berada di luar akses_wilayah pengguna
+    private function cekAksesDusun(string $dusun): void
+    {
+        if (! $this->aksesWilayah->bolehDusun($dusun)) {
+            show_404();
+        }
+    }
+
+    // Hentikan request dengan 404 jika RW berada di luar akses_wilayah pengguna
+    private function cekAksesRw(string $dusun, string $rw): void
+    {
+        if (! $this->aksesWilayah->bolehRw($dusun, $rw)) {
+            show_404();
+        }
+    }
+
+    // Hentikan request dengan 404 jika RT berada di luar akses_wilayah pengguna
+    private function cekAksesRt(string $dusun, string $rw, string $rt): void
+    {
+        if (! $this->aksesWilayah->bolehRt($dusun, $rw, $rt)) {
+            show_404();
+        }
+    }
+
+    // Hentikan request dengan 404 jika baris wilayah (dusun/rw/rt) berada di luar akses_wilayah pengguna
+    private function cekAksesWilayahObj(WilayahModel $wilayah): void
+    {
+        if (! $this->aksesWilayah->bolehWilayah($wilayah)) {
+            show_404();
+        }
+    }
+
     private function form(string $level, $id = ''): void
     {
         isCan('u');
@@ -779,8 +856,16 @@ class Wilayah extends Admin_Controller
             'level'        => $level,
         ];
         if ($id) {
-            $data['wilayah']     = WilayahModel::with('kepala')->find($id) ?? show_404();
+            $wilayah = WilayahModel::with('kepala')->find($id) ?? show_404();
+            $this->cekAksesWilayahObj($wilayah);
+
+            $data['wilayah']     = $wilayah;
             $data['form_action'] = ci_route("{$this->controller}.update.{$level}.{$id}.{$parent}");
+        } elseif ($parent) {
+            $parentObj = WilayahModel::find($parent);
+            if ($parentObj) {
+                $level === 'rt' ? $this->cekAksesRw($parentObj->dusun, $parentObj->rw) : $this->cekAksesDusun($parentObj->dusun);
+            }
         }
 
         view('admin.wilayah.form', $data);

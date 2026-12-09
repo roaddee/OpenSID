@@ -11,7 +11,7 @@
  * Aplikasi dan source code ini dirilis berdasarkan lisensi GPL V3
  *
  * Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  *
  * Dengan ini diberikan izin, secara gratis, kepada siapa pun yang mendapatkan salinan
  * dari perangkat lunak ini dan file dokumentasi terkait ("Aplikasi Ini"), untuk diperlakukan
@@ -29,7 +29,7 @@
  * @package   OpenSID
  * @author    Tim Pengembang OpenDesa
  * @copyright Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * @copyright Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * @copyright Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  * @license   http://www.gnu.org/licenses/gpl.html GPL V3
  * @link      https://github.com/OpenSID/OpenSID
  *
@@ -48,6 +48,7 @@ use App\Models\Wilayah;
 use App\Services\DTKSRegsosEk2022k;
 
 use App\Services\DtksService;
+use Illuminate\Contracts\Support\Responsable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\View;
 
@@ -154,11 +155,11 @@ class Dtks extends Admin_Controller
                             'url'         => '#',
                             'icon'        => 'fa fa-trash',
                             'judul'       => 'Hapus Data',
-                            'type'        => 'bg-maroon',
+                            'type'        => 'btn-hapus bg-maroon',
                             'modalTarget' => 'modal-confirm-delete-dtks',
                             'buttonOnly'  => true,
                             'modal'       => true,
-                            'attributes'  => ['data-id' => $row->id],
+                            'attribut'    => 'data-id=' . $row->id,
                         ])->render();
                     }
 
@@ -207,6 +208,10 @@ class Dtks extends Admin_Controller
         try {
             return (new DTKSRegsosEk2022k())->info();
         } catch (Throwable $th) {
+            if ($th instanceof Responsable) {
+                throw $th;
+            }
+
             echo 'File info tidak ditemukan';
         }
     }
@@ -216,6 +221,10 @@ class Dtks extends Admin_Controller
         try {
             return (new DTKSRegsosEk2022k())->impor();
         } catch (Throwable $th) {
+            if ($th instanceof Responsable) {
+                throw $th;
+            }
+
             echo 'File info tidak ditemukan';
         }
     }
@@ -428,7 +437,13 @@ class Dtks extends Admin_Controller
     {
         isCan('h');
 
-        ModelDtks::find($id)->delete();
+        $dtks = ModelDtks::find($id);
+
+        if (! $dtks) {
+            return json(['message' => 'Formulir Tidak ditemukan'], 404);
+        }
+
+        $dtks->delete();
 
         return json(['message' => 'Berhasil'], 200);
     }

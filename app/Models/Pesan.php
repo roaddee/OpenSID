@@ -11,7 +11,7 @@
  * Aplikasi dan source code ini dirilis berdasarkan lisensi GPL V3
  *
  * Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  *
  * Dengan ini diberikan izin, secara gratis, kepada siapa pun yang mendapatkan salinan
  * dari perangkat lunak ini dan file dokumentasi terkait ("Aplikasi Ini"), untuk diperlakukan
@@ -29,7 +29,7 @@
  * @package   OpenSID
  * @author    Tim Pengembang OpenDesa
  * @copyright Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * @copyright Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * @copyright Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  * @license   http://www.gnu.org/licenses/gpl.html GPL V3
  * @link      https://github.com/OpenSID/OpenSID
  *
@@ -41,6 +41,33 @@ use App\Traits\ConfigId;
 
 defined('BASEPATH') || exit('No direct script access allowed');
 
+/**
+ * @property int $id
+ * @property int $config_id
+ * @property string|null $judul
+ * @property string $jenis
+ * @property int $sudah_dibaca
+ * @property int $diarsipkan
+ * @property \Illuminate\Support\Carbon|null $created_at
+ * @property \Illuminate\Support\Carbon|null $updated_at
+ * @property-read \Illuminate\Database\Eloquent\Collection<int, \App\Models\PesanDetail> $detailPesan
+ * @property-read int|null $detail_pesan_count
+ * @property-read mixed $custom_date
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Pesan newModelQuery()
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Pesan newQuery()
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Pesan query()
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Pesan status($status)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Pesan whereConfigId($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Pesan whereCreatedAt($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Pesan whereDiarsipkan($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Pesan whereId($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Pesan whereJenis($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Pesan whereJudul($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Pesan whereSudahDibaca($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Pesan whereUpdatedAt($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Pesan withoutConfigId($configId = '')
+ * @mixin \Eloquent
+ */
 class Pesan extends BaseModel
 {
     use ConfigId;

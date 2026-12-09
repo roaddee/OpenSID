@@ -11,7 +11,7 @@
  * Aplikasi dan source code ini dirilis berdasarkan lisensi GPL V3
  *
  * Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  *
  * Dengan ini diberikan izin, secara gratis, kepada siapa pun yang mendapatkan salinan
  * dari perangkat lunak ini dan file dokumentasi terkait ("Aplikasi Ini"), untuk diperlakukan
@@ -29,7 +29,7 @@
  * @package   OpenSID
  * @author    Tim Pengembang OpenDesa
  * @copyright Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * @copyright Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * @copyright Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  * @license   http://www.gnu.org/licenses/gpl.html GPL V3
  * @link      https://github.com/OpenSID/OpenSID
  *
@@ -72,10 +72,10 @@ class Garis extends Admin_Controller
     public function datatables()
     {
         if ($this->input->is_ajax_request()) {
-            $status  = $this->input->get('status');
-            $subline = $this->input->get('subline') ?? null;
-            $line    = $this->input->get('line') ?? null;
-            $parent  = $this->input->get('parent') ?? 0;
+            $status  = $this->input->post_get('status');
+            $subline = $this->input->post_get('subline') ?? null;
+            $line    = $this->input->post_get('line') ?? null;
+            $parent  = $this->input->post_get('parent') ?? 0;
 
             // Tidak filter data invalid, tampilkan semua
             $query = GarisModel::status($status)
@@ -104,14 +104,16 @@ class Garis extends Admin_Controller
                 ->addIndexColumn()
                 ->addColumn('aksi', static function ($row) use ($parent): string {
                     $aksi = '';
+
+                    // Ambil parent_id untuk URL
+                    $parentId = ($row->line && $row->line->parrent) ? $row->line->parrent : $parent;
+
                     $aksi .= View::make('admin.layouts.components.buttons.edit', [
-                        'url' => '/garis/form/' . ($row->line->parent->id ?? $parent) . '/' . $row->id,
+                        'url' => '/garis/form/' . implode('/', [$parentId, $row->id]),
                     ])->render();
+
                     $aksi .= View::make('admin.layouts.components.buttons.btn', [
-                        'url' => ci_route('garis.ajax_garis_maps', implode('/', [
-                            $row->line->parent->id ?? $parent,
-                            $row->id,
-                        ])),
+                        'url'        => ci_route('garis.ajax_garis_maps', implode('/', [$parentId, $row->id])),
                         'judul'      => 'Lokasi ' . $row->nama,
                         'icon'       => 'fa fa-map',
                         'type'       => 'bg-olive',
@@ -124,7 +126,7 @@ class Garis extends Admin_Controller
                     ])->render();
 
                     $aksi .= View::make('admin.layouts.components.buttons.hapus', [
-                        'url'           => '/garis/delete/' . ($row->line->parent->id ?? $parent) . '/' . $row->id,
+                        'url'           => '/garis/delete/' . implode('/', [$parentId, $row->id]),
                         'confirmDelete' => true,
                     ])->render();
 
@@ -223,12 +225,10 @@ class Garis extends Admin_Controller
             $jenis_id = $this->input->get('jenis_id');
 
             if ($jenis_id) {
-                $kategori = Line::child($jenis_id)->get()->map(static function ($item) {
-                    return [
-                        'id'   => $item->id,
-                        'nama' => $item->nama,
-                    ];
-                });
+                $kategori = Line::child($jenis_id)->get()->map(static fn ($item) => [
+                    'id'   => $item->id,
+                    'nama' => $item->nama,
+                ]);
 
                 return json([
                     'success' => true,
@@ -270,6 +270,11 @@ class Garis extends Admin_Controller
 
         try {
             $data = $this->input->post();
+
+            if (isset($data['nama']) && mb_strlen((string) $data['nama']) > PEMETAAN_NAMA_MAX_LENGTH) {
+                redirect_with('error', 'Nama tidak boleh lebih dari ' . PEMETAAN_NAMA_MAX_LENGTH . ' karakter', ci_route('garis.index', $parent));
+            }
+
             if ($data['path'] !== '[[]]') {
                 GarisModel::whereId($id)->update($data);
                 redirect_with('success', 'Pengaturan garis berhasil disimpan', ci_route('garis.index', $parent));
@@ -298,9 +303,11 @@ class Garis extends Admin_Controller
     public function insert($parent): void
     {
         isCan('u');
-        if ($this->validation()) {
-            $data = $this->validasi($this->input->post());
+        if ($this->validation() === false) {
+            redirect_with('error', trim(validation_errors()), ci_route('garis.form', $parent));
         }
+
+        $data = $this->validasi($this->input->post());
 
         try {
             GarisModel::create($data);
@@ -315,9 +322,11 @@ class Garis extends Admin_Controller
     {
         isCan('u');
 
-        if ($this->validation()) {
-            $data = $this->validasi($this->input->post());
+        if ($this->validation() === false) {
+            redirect_with('error', trim(validation_errors()), ci_route('garis.form', implode('/', [$parent, $id])));
         }
+
+        $data = $this->validasi($this->input->post());
 
         try {
             $obj = GarisModel::findOrFail($id);
@@ -366,7 +375,8 @@ class Garis extends Admin_Controller
 
     private function validation()
     {
-        $this->form_validation->set_rules('nama', 'Nama', 'required|trim');
+        $this->form_validation->set_error_delimiters('', '');
+        $this->form_validation->set_rules('nama', 'Nama', 'required|trim|max_length[' . PEMETAAN_NAMA_MAX_LENGTH . ']');
         $this->form_validation->set_rules('ref_line', 'Kategori', 'required');
         $this->form_validation->set_rules('desk', 'Keterangan', 'required|trim');
         $this->form_validation->set_rules('enabled', 'Status', 'required');

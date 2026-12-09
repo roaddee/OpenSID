@@ -11,7 +11,7 @@
  * Aplikasi dan source code ini dirilis berdasarkan lisensi GPL V3
  *
  * Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  *
  * Dengan ini diberikan izin, secara gratis, kepada siapa pun yang mendapatkan salinan
  * dari perangkat lunak ini dan file dokumentasi terkait ("Aplikasi Ini"), untuk diperlakukan
@@ -29,7 +29,7 @@
  * @package   OpenSID
  * @author    Tim Pengembang OpenDesa
  * @copyright Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * @copyright Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * @copyright Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  * @license   http://www.gnu.org/licenses/gpl.html GPL V3
  * @link      https://github.com/OpenSID/OpenSID
  *
@@ -42,6 +42,33 @@ use Illuminate\Support\Facades\DB;
 
 defined('BASEPATH') || exit('No direct script access allowed');
 
+/**
+ * @property string $asset
+ * @property int $config_id
+ * @property int $id
+ * @property string $nama_barang
+ * @property string $kode_barang
+ * @property string $kondisi
+ * @property string $keterangan
+ * @property string $asal
+ * @property numeric|null $tahun_pengadaan
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|MasterInventaris minTahun()
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|MasterInventaris newModelQuery()
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|MasterInventaris newQuery()
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|MasterInventaris permen47($tahun = null, $jns_asset = null)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|MasterInventaris query()
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|MasterInventaris whereAsal($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|MasterInventaris whereAsset($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|MasterInventaris whereConfigId($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|MasterInventaris whereId($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|MasterInventaris whereKeterangan($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|MasterInventaris whereKodeBarang($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|MasterInventaris whereKondisi($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|MasterInventaris whereNamaBarang($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|MasterInventaris whereTahunPengadaan($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|MasterInventaris withoutConfigId($configId = '')
+ * @mixin \Eloquent
+ */
 class MasterInventaris extends BaseModel
 {
     use ConfigId;
@@ -62,6 +89,9 @@ class MasterInventaris extends BaseModel
 
     public function scopePermen47($query, $tahun = null, $jns_asset = null)
     {
+        $akhir_tahun = [];
+        $awal_tahun  = [];
+
         $kondisi = [
             'Baik'                      => 1,
             'Perbaiki'                  => 2,
@@ -113,7 +143,13 @@ class MasterInventaris extends BaseModel
             $query->where('asset', $jns_asset);
         }
 
-        $inventaris    = $query->where('tahun_pengadaan', '<=', $tahun)->get();
+        $inventaris = $query->where('tahun_pengadaan', '<=', $tahun)->get();
+
+        // Return empty array if no data found
+        if ($inventaris->isEmpty()) {
+            return [];
+        }
+
         $inventarisnew = collect($inventaris)->map(static function ($asset) use ($akhir_tahun, $awal_tahun, $kondisi) {
             if (isset($akhir_tahun[$asset->asset][$asset->id])) {
                 $asset->akhir_tahun   = $akhir_tahun[$asset->asset][$asset->id]->kondisi;
@@ -121,13 +157,13 @@ class MasterInventaris extends BaseModel
                 $asset->status_mutasi = $akhir_tahun[$asset->asset][$asset->id]->status_mutasi;
                 $asset->jenis_mutasi  = $akhir_tahun[$asset->asset][$asset->id]->jenis_mutasi;
             } else {
-                $asset->akhir_tahun = $kondisi[$asset->kondisi];
+                $asset->akhir_tahun = $kondisi[$asset->kondisi] ?? '';
             }
 
             if (isset($awal_tahun[$asset->asset][$asset->id])) {
                 $asset->awal_tahun = $akhir_tahun[$asset->asset][$asset->id]->kondisi;
             } else {
-                $asset->awal_tahun = $kondisi[$asset->kondisi];
+                $asset->awal_tahun = $kondisi[$asset->kondisi] ?? '';
             }
 
             return $asset;

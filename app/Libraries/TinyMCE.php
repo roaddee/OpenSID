@@ -11,7 +11,7 @@
  * Aplikasi dan source code ini dirilis berdasarkan lisensi GPL V3
  *
  * Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  *
  * Dengan ini diberikan izin, secara gratis, kepada siapa pun yang mendapatkan salinan
  * dari perangkat lunak ini dan file dokumentasi terkait ("Aplikasi Ini"), untuk diperlakukan
@@ -29,7 +29,7 @@
  * @package   OpenSID
  * @author    Tim Pengembang OpenDesa
  * @copyright Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * @copyright Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * @copyright Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  * @license   http://www.gnu.org/licenses/gpl.html GPL V3
  * @link      https://github.com/OpenSID/OpenSID
  *
@@ -190,6 +190,17 @@ class TinyMCE
     public const BOTTOM       = 2; // cm
     public const DEFAULT_FONT = 'Times New Roman';
     public const TAG_TTE      = '#';
+
+    /**
+     * Penanda "Tambah Halaman Baru" dari editor: <div class="new-break"> yang membungkus
+     * <!-- pagebreak --> (lihat resources/views/admin/pengaturan_surat/asset_tinymce.blade.php).
+     * generateMultiPage() memakainya untuk memecah template jadi beberapa halaman, dan
+     * ValidatorTemplateSurat::cekPagebreakMarker() mengecualikannya dari larangan marker
+     * manual (issue #11924). Satu pola dipakai berdua supaya validator & mesin cetak tidak
+     * pernah beda pendapat -- non-greedy + flag /s agar div bermultibaris dan template
+     * banyak halaman tetap terpecah dengan benar.
+     */
+    public const POLA_PENANDA_HALAMAN_BARU = '/<div\s+class="new-break"[^>]*>.*?<!-- pagebreak -->.*?<\/div>/is';
 
     /**
      * @var PdfMerge
@@ -736,7 +747,7 @@ class TinyMCE
     public function generateSurat($surat, array $data, $margins, $defaultFont)
     {
         $surat = str_replace(base_url(), FCPATH, $surat);
-        // $surat = $this->updateHeightTd($surat);
+        $surat = $this->updateHeightTd($surat);
         $pdf = (new Html2Pdf($data['surat']['orientasi'], $data['surat']['ukuran'], 'en', true, 'UTF-8', $margins))
             ->setTestTdInOnePage(false)
             ->setDefaultFont($defaultFont);
@@ -838,6 +849,10 @@ class TinyMCE
         }
 
         $final_html = implode('', $processed_lampiran);
+        
+        if (! empty($final_html)) {
+            $final_html = $this->updateHeightTd($final_html);
+        }
 
         // pengecekan jika surat nikah maka gunakan margin yang berbeda
         $margin_cm_to_mm = [5, 5, 5, 8];
@@ -917,16 +932,15 @@ class TinyMCE
         if (empty($templateString)) {
             return [];
         }
-        $pattern = '/<div\s+class="new-break" style="page-break-after:\s*always;">.*<!-- pagebreak -->.*<\/div>/im';
 
-        return preg_split($pattern, $templateString);
+        return preg_split(self::POLA_PENANDA_HALAMAN_BARU, $templateString);
     }
 
     public function cetak_surat($id)
     {
         $this->defaultFont = underscore($this->session->pengaturan_surat['font_surat'] ?? setting('font_surat'));
         $surat             = LogSurat::find($id);
-        $this->cetak_surat_tinymce($surat);
+        return $this->cetak_surat_tinymce($surat);
     }
 
     public function cetak_surat_dinas($id)
@@ -934,7 +948,7 @@ class TinyMCE
         $this->defaultFont  = underscore(setting('font_surat_dinas'));
         $surat              = LogSuratDinas::find($id);
         $surat->formatSurat = $surat->suratDinas;
-        $this->cetak_surat_tinymce($surat, '_dinas');
+        return $this->cetak_surat_tinymce($surat, '_dinas');
     }
 
     public function cetak_surat_tinymce($surat, $jenis = null)
@@ -1053,10 +1067,17 @@ class TinyMCE
 
     private function updateHeightTd($html)
     {
+        // Extract style blocks to prevent DOMDocument from misplacing/nesting tags inside style tags
+        $style_blocks = [];
+        $html_without_styles = preg_replace_callback('/<style\b[^>]*>(.*?)<\/style>/is', function($matches) use (&$style_blocks) {
+            $style_blocks[] = $matches[0];
+            return '<!--STYLE_PLACEHOLDER_' . (count($style_blocks) - 1) . '-->';
+        }, $html);
+
         // Load the HTML into DOMDocument
         libxml_use_internal_errors(true); // Suppress warnings for malformed HTML
         $dom = new DOMDocument();
-        $dom->loadHTML(mb_convert_encoding($html, 'HTML-ENTITIES', 'UTF-8'), LIBXML_HTML_NOIMPLIED | LIBXML_HTML_NODEFDTD);
+        $dom->loadHTML(mb_convert_encoding($html_without_styles, 'HTML-ENTITIES', 'UTF-8'), LIBXML_HTML_NOIMPLIED | LIBXML_HTML_NODEFDTD);
         libxml_clear_errors();
 
         // Find all <td> elements
@@ -1087,6 +1108,13 @@ class TinyMCE
             }
         }
 
-        return $dom->saveHTML();
+        $parsed_html = $dom->saveHTML();
+
+        // Restore style blocks
+        foreach ($style_blocks as $index => $style_block) {
+            $parsed_html = str_replace('<!--STYLE_PLACEHOLDER_' . $index . '-->', $style_block, $parsed_html);
+        }
+
+        return $parsed_html;
     }
 }

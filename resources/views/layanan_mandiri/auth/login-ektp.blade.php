@@ -47,27 +47,12 @@
                 <button type="button" class="btn btn-block bg-green"><b>LUPA PIN</b></button>
             </a>
         </div>
-        @if (in_array(\Modules\Anjungan\Models\Anjungan::ANJUNGAN, $cek_anjungan['tipe'] ?? []))
-            <div class="form-group">
-                <a href="{{ route('anjungan.index') }}">
-                    <button type="button" class="btn btn-block bg-green"><b>ANJUNGAN</b></button>
-                </a>
-            </div>
-        @endif
+        <div id="anjungan-button-container">
+            {{-- Tombol Anjungan akan dimuat di sini oleh JavaScript --}}
+        </div>
     </form>
 @endsection
-@push('script')
-    <script type="text/javascript">
-        $('document').ready(function() {
-            // Get UUID from local storage and set it to the hidden input
-            const anjungan_uuid = localStorage.getItem('anjungan_uuid');
-            if (anjungan_uuid) {
-                $('#anjungan_uuid').val(anjungan_uuid);
-                // Satima: pulihkan cookie perangkat bila terhapus (dibaca server untuk mengenali anjungan)
-                if (document.cookie.indexOf('anjungan_uuid=') === -1) {
-                    document.cookie = 'anjungan_uuid=' + encodeURIComponent(anjungan_uuid) + '; path=/; max-age=315360000; SameSite=Lax' + (location.protocol === 'https:' ? '; Secure' : '');
-                }
-            }
-        });
-    </script>
-@endpush
+
+@if (class_exists(\Modules\Anjungan\Models\Anjungan::class))
+    @include('layanan_mandiri.auth.anjungan-ajax')
+@endif

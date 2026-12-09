@@ -11,7 +11,7 @@
  * Aplikasi dan source code ini dirilis berdasarkan lisensi GPL V3
  *
  * Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  *
  * Dengan ini diberikan izin, secara gratis, kepada siapa pun yang mendapatkan salinan
  * dari perangkat lunak ini dan file dokumentasi terkait ("Aplikasi Ini"), untuk diperlakukan
@@ -29,7 +29,7 @@
  * @package   OpenSID
  * @author    Tim Pengembang OpenDesa
  * @copyright Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * @copyright Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * @copyright Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  * @license   http://www.gnu.org/licenses/gpl.html GPL V3
  * @link      https://github.com/OpenSID/OpenSID
  *
@@ -37,6 +37,7 @@
 
 use App\Models\LaporanSinkronisasi;
 use App\Models\LogPenduduk;
+use App\Models\Pamong;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\View;
 
@@ -52,17 +53,13 @@ class Bumindes_penduduk_rekapitulasi extends Admin_Controller
     {
         parent::__construct();
         isCan('b');
-        $this->logpenduduk = new LogPenduduk();
     }
 
     public function index()
     {
-        $data['selectedNav'] = 'rekapitulasi';
-        $data['subtitle']    = 'Buku Rekapitulasi Jumlah Penduduk';
-        $data['tahun']       = $this->logpenduduk->min(DB::raw('YEAR(tgl_lapor)'));
-        $data['mainContent'] = 'admin.bumindes.penduduk.rekapitulasi.index';
+        $data['tahun'] = LogPenduduk::min(DB::raw('YEAR(tgl_lapor)'));
 
-        return view('admin.bumindes.penduduk.index', $data);
+        return view('admin.bumindes.penduduk.rekapitulasi.index', $data);
     }
 
     public function datatables()
@@ -83,11 +80,31 @@ class Bumindes_penduduk_rekapitulasi extends Admin_Controller
     public function dataProcess($rekap)
     {
         return collect($rekap)->map(static function (array $item): array {
+            // Derivasi KK_ANG_KEL dari total penduduk awal agar tidak retroaktif terhadap kk_level
+            // yang bisa berubah setelah periode (misal akibat tambahKeluargaDariPenduduk/pecahKK).
+            // JLH_JIWA_1 = KK_JLH + KK_ANG_KEL = KK_JLH + (totalAwal - KK_JLH) = totalAwal
+            $totalAwal = (int) $item['WNI_L_AWAL'] + (int) $item['WNI_P_AWAL'] + (int) $item['WNA_L_AWAL'] + (int) $item['WNA_P_AWAL'];
+
+            $item['KK_ANG_KEL'] = $totalAwal - (int) $item['KK_JLH'];
+
+            // Derivasi KK_MASUK_ANG_KEL = net_change_penduduk - net_change_KK.
+            // Kasus tambahKeluargaDariPenduduk: net_penduduk=0, net_kk=+1 → anggota=-1
+            // JLH_JIWA_2 = KK_AKHIR_JML + KK_AKHIR_ANG_KEL = totalAwal + netPenduduk = totalAkhir
+            $netPenduduk = (int) $item['WNI_L_TAMBAH_LAHIR'] + (int) $item['WNI_P_TAMBAH_LAHIR']
+                         + (int) $item['WNA_L_TAMBAH_LAHIR'] + (int) $item['WNA_P_TAMBAH_LAHIR']
+                         + (int) $item['WNI_L_TAMBAH_MASUK'] + (int) $item['WNI_P_TAMBAH_MASUK']
+                         + (int) $item['WNA_L_TAMBAH_MASUK'] + (int) $item['WNA_P_TAMBAH_MASUK']
+                         - (int) $item['WNI_L_KURANG_MATI'] - (int) $item['WNI_P_KURANG_MATI']
+                         - (int) $item['WNA_L_KURANG_MATI'] - (int) $item['WNA_P_KURANG_MATI']
+                         - (int) $item['WNI_L_KURANG_KELUAR'] - (int) $item['WNI_P_KURANG_KELUAR']
+                         - (int) $item['WNA_L_KURANG_KELUAR'] - (int) $item['WNA_P_KURANG_KELUAR'];
+            $item['KK_MASUK_ANG_KEL'] = $netPenduduk - (int) $item['KK_MASUK_JLH'];
+
             $item['WNI_L_AKHIR']      = $item['WNI_L_AWAL'] + $item['WNI_L_TAMBAH_LAHIR'] + $item['WNI_L_TAMBAH_MASUK'] - $item['WNI_L_KURANG_MATI'] - $item['WNI_L_KURANG_KELUAR'];
             $item['WNI_P_AKHIR']      = $item['WNI_P_AWAL'] + $item['WNI_P_TAMBAH_LAHIR'] + $item['WNI_P_TAMBAH_MASUK'] - $item['WNI_P_KURANG_MATI'] - $item['WNI_P_KURANG_KELUAR'];
             $item['WNA_L_AKHIR']      = $item['WNA_L_AWAL'] + $item['WNA_L_TAMBAH_LAHIR'] + $item['WNA_L_TAMBAH_MASUK'] - $item['WNA_L_KURANG_MATI'] - $item['WNA_L_KURANG_KELUAR'];
             $item['WNA_P_AKHIR']      = $item['WNA_P_AWAL'] + $item['WNA_P_TAMBAH_LAHIR'] + $item['WNA_P_TAMBAH_MASUK'] - $item['WNA_P_KURANG_MATI'] - $item['WNA_P_KURANG_KELUAR'];
-            $item['KK_AKHIR_JML']     = $item['KK_JLH'] + $item['KK_MASUK_JLH'];
+            $item['KK_AKHIR_JML']     = (int) $item['KK_JLH'] + (int) $item['KK_MASUK_JLH'];
             $item['KK_AKHIR_ANG_KEL'] = $item['KK_ANG_KEL'] + $item['KK_MASUK_ANG_KEL'];
 
             $item['JLH_JIWA_1'] = $item['KK_JLH'] + $item['KK_ANG_KEL'];
@@ -102,9 +119,10 @@ class Bumindes_penduduk_rekapitulasi extends Admin_Controller
     {
         $data = [
             'aksi'       => $aksi,
+            'field_nik'  => false,
             'rekap'      => true,
             'list_tahun' => LogPenduduk::tahun()->pluck('tahun'),
-            'formAction' => route('bumindes_penduduk_rekapitulasi.cetak', $aksi),
+            'action'     => route('bumindes_penduduk_rekapitulasi.cetak', $aksi),
         ];
 
         return view('admin.bumindes.penduduk.induk.dialog', $data);
@@ -112,33 +130,34 @@ class Bumindes_penduduk_rekapitulasi extends Admin_Controller
 
     public function cetak($aksi = '')
     {
-        $paramDatatable = json_decode((string) $this->input->post('params'), 1);
-        $_GET           = $paramDatatable;
-        $rekap          = $this->sumberData();
-        $data           = $this->modal_penandatangan();
-        $data['aksi']   = $aksi;
-        $data['tahun']  = empty($_GET['tahun']) ? date('Y') : $_GET['tahun'];
-        $data['bulan']  = empty($_GET['bulan']) ? date('m') : $_GET['bulan'];
-        $data['main']   = $this->dataProcess($rekap);
-
-        $data['tgl_cetak']     = $this->input->post('tgl_cetak');
-        $data['tampil_jumlah'] = $this->input->post('tampil_jumlah');
-        $data['file']          = 'Buku Rekapitulasi Jumlah Penduduk';
-        $data['isi']           = 'admin.bumindes.penduduk.rekapitulasi.cetak';
-        $data['letak_ttd']     = ['1', '2', '28'];
+        $data = [
+            'aksi'    => $aksi,
+            'main'    => datatables($this->dataProcess($this->sumberData()))->results(),
+            'filters' => [
+                'tahun' => request()->get('tahun'),
+                'bulan' => request()->get('bulan'),
+            ],
+            'tgl_cetak'      => request()->get('tgl_cetak'),
+            'tampil_jumlah'  => request()->get('tampil_jumlah'),
+            'file'           => 'Buku Rekapitulasi Jumlah Penduduk',
+            'letak_ttd'      => ['1', '2', '28'],
+            'is_landscape'   => true,
+            'pamong_ttd'     => Pamong::kepalaDesa()->first(),
+            'pamong_ketahui' => Pamong::sekretarisDesa()->first(),
+        ];
 
         if ($aksi == 'pdf') {
-            $this->laporan_pdf($data);
+            return $this->laporan_pdf($data);
         }
 
-        return view('admin.layouts.components.format_cetak', $data);
+        return view('admin.bumindes.penduduk.rekapitulasi.cetak', $data);
     }
 
     private function sumberData()
     {
         $filters = [
-            'tahun' => empty($this->input->get('tahun')) ? null : $this->input->get('tahun'),
-            'bulan' => empty($this->input->get('bulan')) ? null : $this->input->get('bulan'),
+            'tahun' => empty($this->input->post_get('tahun')) ? null : $this->input->post_get('tahun'),
+            'bulan' => empty($this->input->post_get('bulan')) ? null : $this->input->post_get('bulan'),
         ];
 
         return LogPenduduk::rekapitulasiList($filters)->get()->toArray();
@@ -150,7 +169,7 @@ class Bumindes_penduduk_rekapitulasi extends Admin_Controller
         $file      = FCPATH . LOKASI_DOKUMEN . $nama_file;
         // $data['width']      = 400; // lebar dalam mm
         $data['ispdf'] = true;
-        $laporan       = View::make('admin.layouts.components.format_cetak', $data)->render();
+        $laporan       = View::make('admin.bumindes.penduduk.rekapitulasi.cetak_pdf', $data)->render();
 
         buat_pdf($laporan, $file, null, 'L', [200, 400]); // perlu berikan dimensi eksplisit dalam mm
 
@@ -175,6 +194,5 @@ class Bumindes_penduduk_rekapitulasi extends Admin_Controller
         } else {
             $laporan->update($lap_sinkron);
         }
-
     }
 }

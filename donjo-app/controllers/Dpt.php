@@ -11,7 +11,7 @@
  * Aplikasi dan source code ini dirilis berdasarkan lisensi GPL V3
  *
  * Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  *
  * Dengan ini diberikan izin, secara gratis, kepada siapa pun yang mendapatkan salinan
  * dari perangkat lunak ini dan file dokumentasi terkait ("Aplikasi Ini"), untuk diperlakukan
@@ -29,7 +29,7 @@
  * @package   OpenSID
  * @author    Tim Pengembang OpenDesa
  * @copyright Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * @copyright Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * @copyright Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  * @license   http://www.gnu.org/licenses/gpl.html GPL V3
  * @link      https://github.com/OpenSID/OpenSID
  *
@@ -45,8 +45,6 @@ use App\Enums\StatusPendudukEnum;
 use App\Models\Pemilihan;
 use App\Models\Penduduk;
 use App\Models\Wilayah;
-use Carbon\Carbon;
-use Illuminate\Support\Facades\Schema;
 
 defined('BASEPATH') || exit('No direct script access allowed');
 
@@ -65,7 +63,7 @@ class Dpt extends Admin_Controller
     {
         isCan('b');
         $data['wilayah']              = Wilayah::treeAccess();
-        $data['tanggal_pemilihan']    = Schema::hasTable('pemilihan') ? Pemilihan::tanggalPemilihan() : Carbon::now()->format('Y-m-d');
+        $data['tanggal_pemilihan']    = Pemilihan::tanggalPemilihan();
         $data['input_umur']           = true;
         $data['list_agama']           = AgamaEnum::all();
         $data['list_pendidikan']      = PendidikanSedangEnum::all();
@@ -81,7 +79,7 @@ class Dpt extends Admin_Controller
     public function datatables()
     {
         if ($this->input->is_ajax_request()) {
-            $tglPemilihan = $this->input->get('tgl_pemilihan') ?? date('d-m-Y');
+            $tglPemilihan = $this->input->post_get('tgl_pemilihan') ?? date('d-m-Y');
 
             return datatables()->of(
                 $this->sumberData()
@@ -102,38 +100,44 @@ class Dpt extends Admin_Controller
 
     public function cetak($aksi = 'cetak', $privasi_nik = 0): void
     {
-        $paramDatatable = json_decode((string) $this->input->post('params'), 1);
+        $tglPemilihan = $this->input->post_get('tgl_pemilihan') ?: Pemilihan::tanggalPemilihan();
+
+        // Validate date format d-m-Y
+        if (! preg_match('/^\d{2}-\d{2}-\d{4}$/', $tglPemilihan)) {
+            $tglPemilihan = Pemilihan::tanggalPemilihan();
+        }
+
+        // Validate it's a real date
+        $dateObj = DateTime::createFromFormat('d-m-Y', $tglPemilihan);
+        if (! $dateObj || $dateObj->format('d-m-Y') !== $tglPemilihan) {
+            $tglPemilihan = Pemilihan::tanggalPemilihan();
+        }
 
         $query = datatables($this->sumberData());
         $data  = [
-            'main'  => $query->prepareQuery()->results(),
-            'start' => app('datatables.request')->start(),
-            'aksi'  => 'cetak',
+            'main'              => $query->prepareQuery()->results(),
+            'start'             => app('datatables.request')->start(),
+            'aksi'              => $aksi,
+            'privasi_nik'       => $privasi_nik == 1,
+            'tglPemilihan'      => $tglPemilihan,
+            'tanggal_pemilihan' => tgl_indo($tglPemilihan),
+            'nameFileCustom'    => 'DPT_Tgl_Pemilihan_' . $tglPemilihan,
         ];
 
-        if ($privasi_nik == 1) {
-            $data['privasi_nik'] = true;
-        }
-        if ($aksi == 'unduh') {
-            header('Content-type: application/octet-stream');
-            header('Content-Disposition: attachment; filename=DPT_' . $paramDatatable['tgl_pemilihan'] . '.xls');
-            header('Pragma: no-cache');
-            header('Expires: 0');
-        }
         view('admin.dpt.dpt_cetak', $data);
     }
 
-    public function ajax_cetak(string $aksi = 'cetak'): void
+    public function ajax_cetak(string $aksi = 'cetak')
     {
         $data['aksi']   = $aksi;
         $data['action'] = ci_route('dpt.cetak.' . $aksi);
 
-        view('admin.dpt.ajax_cetak_bersama', $data);
+        return view('admin.layouts.components.ajax-cetak-bersama', $data);
     }
 
     private function sumberData()
     {
-        $tglPemilihan = $this->input->get('tgl_pemilihan') ?? date('d-m-Y');
+        $tglPemilihan = $this->input->post_get('tgl_pemilihan') ?? date('d-m-Y');
 
         // Validate date format d-m-Y
         if (! preg_match('/^\d{2}-\d{2}-\d{4}$/', $tglPemilihan)) {
@@ -146,11 +150,11 @@ class Dpt extends Admin_Controller
             $tglPemilihan = date('d-m-Y');
         }
 
-        $sex            = $this->input->get('sex');
-        $dusun          = $this->input->get('dusun');
-        $rw             = $this->input->get('rw');
-        $rt             = $this->input->get('rt');
-        $advanceSearch  = $this->input->get('advanced');
+        $sex            = $this->input->post_get('sex');
+        $dusun          = $this->input->post_get('dusun');
+        $rw             = $this->input->post_get('rw');
+        $rt             = $this->input->post_get('rt');
+        $advanceSearch  = $this->input->post_get('advanced');
         $umurFilter     = $advanceSearch['umur'];
         $filterKategori = [];
         $tagIdFilter    = null;
@@ -190,7 +194,14 @@ class Dpt extends Admin_Controller
             })
             ->when($filterKategori, static fn ($q) => $q->where($filterKategori))
             ->when($sex, static fn ($q) => $q->where('sex', $sex))
-            ->when($listCluster, static fn ($q) => $q->whereIn('id_cluster', $listCluster))
+            ->when($listCluster, static fn ($q) => $q->where(static function ($q) use ($listCluster) {
+                // Kolom dusun/rw/rt yang ditampilkan mengutamakan wilayah KELUARGA
+                // (lihat addColumn('dusun', ...) di bawah), jadi filter wilayah pun
+                // harus ikut menyaring berdasarkan id_cluster keluarga, bukan hanya
+                // id_cluster penduduk itu sendiri.
+                $q->whereIn('id_cluster', $listCluster)
+                    ->orWhereHas('keluarga', static fn ($qk) => $qk->whereIn('id_cluster', $listCluster));
+            }))
             ->withOnly(['keluarga', 'wilayah']);
     }
 }

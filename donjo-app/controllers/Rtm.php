@@ -11,7 +11,7 @@
  * Aplikasi dan source code ini dirilis berdasarkan lisensi GPL V3
  *
  * Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  *
  * Dengan ini diberikan izin, secara gratis, kepada siapa pun yang mendapatkan salinan
  * dari perangkat lunak ini dan file dokumentasi terkait ("Aplikasi Ini"), untuk diperlakukan
@@ -29,7 +29,7 @@
  * @package   OpenSID
  * @author    Tim Pengembang OpenDesa
  * @copyright Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * @copyright Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * @copyright Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  * @license   http://www.gnu.org/licenses/gpl.html GPL V3
  * @link      https://github.com/OpenSID/OpenSID
  *
@@ -61,8 +61,9 @@ class Rtm extends Admin_Controller
 {
     use Upload;
 
-    public $modul_ini     = 'kependudukan';
-    public $sub_modul_ini = 'rumah-tangga';
+    public $modul_ini           = 'kependudukan';
+    public $sub_modul_ini       = 'rumah-tangga';
+    public $kategori_pengaturan = 'Rumah Tangga';
     private $judulStatistik;
     private $filterColumn = [];
 
@@ -70,6 +71,7 @@ class Rtm extends Admin_Controller
     {
         parent::__construct();
         isCan('b');
+        $this->load->helper('nomor_rtm_helper');
     }
 
     public function index(): void
@@ -223,7 +225,10 @@ class Rtm extends Admin_Controller
             $data['no_kk']          = nama_terbatas($post['no_kk']);
             $data['bdt']            = empty($post['bdt']) ? null : bilangan($post['bdt']);
             $data['terdaftar_dtks'] = empty($post['terdaftar_dtks']) ? 0 : 1;
-            $this->validasiNoRtm($data['no_kk']);
+
+            $this->validasiNoRtm(
+                $data['no_kk']
+            );
 
             $rtm = RtmModel::findOrFail($id);
             if ($data['no_kk']) {
@@ -254,68 +259,17 @@ class Rtm extends Admin_Controller
         try {
              // Jika input no_rtm dikosongkan → sistem akan generate nomor otomatis
             if (empty($post['no_rtm'])) {
-                $lastRtm = RtmModel::select(['no_kk'])
-                    ->where('config_id', identitas('id'))
-                    ->orderBy(DB::raw('length(no_kk)'), 'desc')
-                    ->orderBy(DB::raw('no_kk'), 'desc')
-                    ->first();
+                // Panggil helper untuk membuat nomor RTM secara otomatis
+                $nextNoRtm = generate_next_rtm_number();
 
-                if ($lastRtm) {
-                    $noRtm = $lastRtm->no_kk; // Ambil nomor KK terakhir yang ditemukan
-
-                    if (strlen($noRtm) >= 5) {
-                        // Jika panjang nomor KK minimal 5 karakter → mode 5 digit increment
-
-                        $kw = substr($noRtm, 0, strlen($noRtm) - 5);
-                        // Ambil prefix (selain 5 digit terakhir)
-
-                        $noUrut = substr($noRtm, -5);
-                        // Ambil 5 digit terakhir untuk di-increment
-
-                        preg_match('/^(.*?)([0-9]+)$/', $noUrut, $matches_suffix);
-                        // Cek apakah 5 digit terakhir berakhiran angka
-
-                        if (count($matches_suffix) == 3) {
-                            $textPart    = $matches_suffix[1];     // Bagian non angka
-                            $numericPart = $matches_suffix[2];  // Bagian angka
-
-                            $incrementedNumericPart = (int) $numericPart + 1;
-                            // Increment angka
-
-                            $noUrut = $textPart . str_pad($incrementedNumericPart, strlen($numericPart), '0', STR_PAD_LEFT);
-                            // Rekonstruksi 5 digit baru
-                        } else {
-                            redirect_with('success', "Format Nomor Rumah Tangga terakhir tidak valid untuk diincrement: '{$noRtm}'. Pastikan 5 digit terakhir adalah angka atau memiliki akhiran angka.");
-                            // Format salah → tampilkan pesan
-                        }
-
-                        $rtm['no_kk'] = $kw . $noUrut;
-                        // Gabungkan prefix + angka baru
-
-                    } else {
-                        // Jika nomor KK panjangnya < 5 karakter → mode increment full string
-
-                        preg_match('/^(.*?)([0-9]+)$/', $noRtm, $matches_suffix);
-                        // Pisahkan text dan angka dari akhir string
-
-                        if (count($matches_suffix) == 3) {
-                            $textPart    = $matches_suffix[1];
-                            $numericPart = $matches_suffix[2];
-
-                            $incrementedNumericPart = (int) $numericPart + 1;
-
-                            $rtm['no_kk'] = $textPart . str_pad($incrementedNumericPart, strlen($numericPart), '0', STR_PAD_LEFT);
-                        } else {
-                            redirect_with('success', "Format Nomor Rumah Tangga terakhir tidak valid untuk diincrement: '{$noRtm}'. Pastikan memiliki akhiran angka.");
-                        }
-                    }
-
+                if ($nextNoRtm) {
+                    $rtm['no_kk'] = $nextNoRtm;
                 } else {
-                    // Jika tabel kosong, generate nomor pertama
-                    $kw           = identitas()->kode_desa;
-                    $rtm['no_kk'] = $kw . str_pad('1', 5, '0', STR_PAD_LEFT);
-                }
+                    // Jika helper mengembalikan null, berarti format nomor terakhir tidak valid
+                    redirect_with('error', 'Format Nomor Rumah Tangga terakhir tidak valid untuk diincrement secara otomatis. Harap masukkan nomor secara manual.');
 
+                    return; // Hentikan eksekusi
+                }
             } else {
                 // Jika user mengisi nomor, lakukan validasi manual
 
@@ -324,7 +278,10 @@ class Rtm extends Admin_Controller
 
                 $clean = trim($clean);
 
-                $this->validasiNoRtm($clean);
+                $this->validasiNoRtm(
+                    $clean
+                );
+
                 // Validasi format menggunakan function Anda
 
                 $rtm['no_kk'] = strtoupper($clean);
@@ -407,7 +364,7 @@ class Rtm extends Admin_Controller
                 $dtks = Dtks::create([
                     'id_rtm'          => $rtm->id,
                     'versi_kuisioner' => DtksEnum::VERSION_CODE,
-                    'is_draft'        => StatusEnum::YA,
+                    'is_draft'        => StatusRTMEnum::YA,
                 ]);
                 // Panggil method dari DtksService untuk sinkronisasi
                 (new DtksService())->synchroniseDTKSWithOpenSid($dtks);
@@ -609,8 +566,8 @@ class Rtm extends Admin_Controller
     {
         $query = datatables(
             $this->sumberData()
-                ->when($this->input->post('id_cb'), static function ($query, $id) {
-                    $query->whereIn('id', $id);
+                ->when($this->input->post('id_cb'), static function ($query, $ids) {
+                    $query->whereIn('id', json_decode($ids));
                 })
         );
 
@@ -635,12 +592,12 @@ class Rtm extends Admin_Controller
         return view('admin.penduduk.rtm.cetak', $data);
     }
 
-    public function ajax_cetak($aksi = ''): void
+    public function ajax_cetak($aksi = '')
     {
         $data['aksi']   = $aksi;
-        $data['action'] = ci_route('rtm.cetak.' . $aksi);
+        $data['action'] = ci_route("rtm.cetak.{$aksi}");
 
-        view('admin.dpt.ajax_cetak_bersama', $data);
+        return view('admin.layouts.components.ajax-cetak-bersama', $data);
     }
 
     public function anggota($id = 0): void
@@ -650,7 +607,7 @@ class Rtm extends Admin_Controller
             ->findOrFail($id);
 
         if ($rtm->anggota_count < 1) {
-            show_404();
+            redirect_with('error', 'Rumah tangga tersebut tidak memiliki anggota/kosong.', ci_route($this->controller));
         }
 
         $data['kk']        = $id;
@@ -730,19 +687,22 @@ class Rtm extends Admin_Controller
     public function datables_anggota($id_pend = null)
     {
         if ($this->input->is_ajax_request()) {
+            $keluarga = [];
             $penduduk = Penduduk::with(['keluarga', 'keluarga.anggota'])
-                ->where('kk_level', '=', 1)
                 ->find($id_pend);
-            $anggota = collect($penduduk->keluarga->anggota)->whereIn('id_rtm', ['0', null]);
 
-            if ($anggota->count() > 1) {
-                $keluarga = $anggota->map(static fn ($item, $key): array => [
-                    'no'       => $key + 1,
-                    'id'       => $item->id,
-                    'nik'      => $item->nik,
-                    'nama'     => $item->nama,
-                    'kk_level' => SHDKEnum::valueOf($item->kk_level),
-                ])->values();
+            if ($penduduk && $penduduk->keluarga && $penduduk->keluarga->anggota) {
+                $anggota = collect($penduduk->keluarga->anggota)->whereIn('id_rtm', ['0', null]);
+
+                if ($anggota->count() > 1) {
+                    $keluarga = $anggota->map(static fn ($item, $key): array => [
+                        'no'       => $key + 1,
+                        'id'       => $item->id,
+                        'nik'      => $item->nik,
+                        'nama'     => $item->nama,
+                        'kk_level' => SHDKEnum::valueOf($item->kk_level),
+                    ])->values();
+                }
             }
 
             return json([
@@ -765,22 +725,76 @@ class Rtm extends Admin_Controller
 
     public function kartu_rtm($id = 0): void
     {
-        $data['id_kk']     = $id;
-        $data['hubungan']  = HubunganRTMEnum::all();
-        $rtm               = RtmModel::with(['kepalaKeluarga', 'anggota'])->findOrFail($id);
-        $data['main']      = $rtm->anggota->toArray();
-        $data['kepala_kk'] = array_merge(['bdt' => $rtm->bdt, 'no_kk' => $rtm->no_kk], $rtm->kepalaKeluarga->toArray());
+        $data['id_kk']    = $id;
+        $data['hubungan'] = HubunganRTMEnum::all();
+
+        $rtm = RtmModel::with([
+            'kepalaKeluarga.keluarga.wilayah',
+            'anggota.keluarga',
+        ])->findOrFail($id);
+
+        // Konversi ke array dengan accessor
+        $anggotaData = [];
+
+        foreach ($rtm->anggota as $anggota) {
+            $item = $anggota->toArray();
+
+            // Tambahkan data yang di-format menggunakan accessor dari model Penduduk
+            $item['jenis_kelamin']     = $anggota->jenis_kelamin ?? '-';
+            $item['agama']             = $anggota->agama ?? '-';
+            $item['pendidikan_kk']     = $anggota->pendidikan_kk ?? '-';
+            $item['pekerjaan']         = $anggota->pekerjaan ?? '-';
+            $item['status_perkawinan'] = $anggota->status_perkawinan ?? '-'; // untuk view cetak
+            $item['status_kawin']      = $anggota->status_perkawinan ?? '-'; // untuk view kartu
+            $item['warganegara']       = $anggota->warganegara ?? '-';
+            $item['golongan_darah']    = $anggota->golongan_darah ?? '-';
+
+            $anggotaData[] = $item;
+        }
+
+        $data['main']      = $anggotaData;
+        $data['kepala_kk'] = array_merge(
+            ['bdt' => $rtm->bdt, 'no_kk' => $rtm->no_kk],
+            $rtm->kepalaKeluarga->toArray()
+        );
 
         view('admin.penduduk.rtm.kartu_rtm', $data);
     }
 
     public function cetak_kk($id = 0): void
     {
-        $data['id_kk']     = $id;
-        $data['hubungan']  = HubunganRTMEnum::all();
-        $rtm               = RtmModel::with(['kepalaKeluarga', 'anggota'])->findOrFail($id);
-        $data['main']      = $rtm->anggota->toArray();
-        $data['kepala_kk'] = array_merge(['bdt' => $rtm->bdt, 'no_kk' => $rtm->no_kk], $rtm->kepalaKeluarga->toArray());
+        $data['id_kk']    = $id;
+        $data['hubungan'] = HubunganRTMEnum::all();
+
+        $rtm = RtmModel::with([
+            'kepalaKeluarga.keluarga.wilayah',
+            'anggota.keluarga',
+        ])->findOrFail($id);
+
+        // Konversi ke array dengan accessor
+        $anggotaData = [];
+
+        foreach ($rtm->anggota as $anggota) {
+            $item = $anggota->toArray();
+
+            // Tambahkan data yang di-format menggunakan accessor dari model Penduduk
+            $item['jenis_kelamin']     = $anggota->jenis_kelamin ?? '-';
+            $item['agama']             = $anggota->agama ?? '-';
+            $item['pendidikan_kk']     = $anggota->pendidikan_kk ?? '-';
+            $item['pekerjaan']         = $anggota->pekerjaan ?? '-';
+            $item['status_perkawinan'] = $anggota->status_perkawinan ?? '-'; // untuk view cetak
+            $item['status_kawin']      = $anggota->status_perkawinan ?? '-'; // untuk view kartu
+            $item['warganegara']       = $anggota->warganegara ?? '-';
+            $item['golongan_darah']    = $anggota->golongan_darah ?? '-';
+
+            $anggotaData[] = $item;
+        }
+
+        $data['main']      = $anggotaData;
+        $data['kepala_kk'] = array_merge(
+            ['bdt' => $rtm->bdt, 'no_kk' => $rtm->no_kk],
+            $rtm->kepalaKeluarga->toArray()
+        );
 
         view('admin.penduduk.rtm.cetak_rtm', $data);
     }
@@ -862,10 +876,25 @@ class Rtm extends Admin_Controller
         isCan('h');
         $id_cb = $_POST['id_cb'];
 
+        if (empty($id_cb)) {
+            redirect_with('error', 'Tidak ada anggota yang dipilih', ci_route($this->controller . '.anggota', $kk));
+        }
+
+        // Hitung jumlah anggota sebelum penghapusan
+        $rtm               = RtmModel::withCount('anggota')->findOrFail($kk);
+        $jumlahAwalAnggota = $rtm->anggota_count;
+        $jumlahDihapus     = count($id_cb);
+
         foreach ($id_cb as $id) {
             $this->delete_single_anggota($id);
         }
-        redirect_with('success', 'Anggota berhasil dihapus', ci_route($this->controller . '.anggota', $kk));
+
+        // Jika semua anggota dihapus, redirect ke index
+        if ($jumlahDihapus >= $jumlahAwalAnggota) {
+            redirect_with('success', 'Semua anggota telah dihapus. Rumah tangga ini sekarang kosong.', ci_route($this->controller));
+        } else {
+            redirect_with('success', 'Anggota berhasil dihapus', ci_route($this->controller . '.anggota', $kk));
+        }
     }
 
     public function list_anggota_kk($id_pend = null)
@@ -915,7 +944,7 @@ class Rtm extends Admin_Controller
                 $this->session->program_bantuan = $program_id;
 
                 // TODO: Sederhanakan query ini, pindahkan ke model
-                $nama = Bantuan::find($program_id)->nama;
+                $nama = Bantuan::find($program_id)?->nama ?? '-';
 
                 if (! in_array($nomor, [BELUM_MENGISI, TOTAL])) {
                     $this->session->status_dasar = null; // tampilkan semua peserta walaupun bukan hidup/aktif
@@ -937,13 +966,13 @@ class Rtm extends Admin_Controller
 
     protected function sumberData()
     {
-        $status    = $this->input->get('status') ?? null;
-        $sex       = $this->input->get('jenis_kelamin') ?? null;
-        $namaDusun = $this->input->get('dusun') ?? null;
-        $rw        = $this->input->get('rw') ?? null;
-        $rt        = $this->input->get('rt') ?? null;
-        $bdt       = $this->input->get('bdt') ?? null;
-        $dtsen     = $this->input->get('dtsen') ?? null;
+        $status    = $this->input->post_get('status') ?? null;
+        $sex       = $this->input->post_get('jenis_kelamin') ?? null;
+        $namaDusun = $this->input->post_get('dusun') ?? null;
+        $rw        = $this->input->post_get('rw') ?? null;
+        $rt        = $this->input->post_get('rt') ?? null;
+        $bdt       = $this->input->post_get('bdt') ?? null;
+        $dtsen     = $this->input->post_get('dtsen') ?? null;
         $idCluster = $rt ? [$rt] : [];
 
         if (empty($idCluster) && ! empty($rw)) {
@@ -968,17 +997,19 @@ class Rtm extends Admin_Controller
                     ]),
             ])
             ->when($status != null, static function ($q) use ($status) {
-                if ($status == '1') {
+                if ($status == StatusRTMEnum::YA) { // Aktif
+                    $q->whereHas('kepalaKeluarga', static function ($r) use ($status) {
+                        $r->whereStatusDasar($status)->where('rtm_level', HubunganRTMEnum::KEPALA_RUMAH_TANGGA);
+                    })->has('anggota');
+                } elseif ($status == StatusRTMEnum::TANPA_KEPALA_KELUARGA) { // Tanpa Kepala Keluarga
+                    $q->where(static function ($query) {
+                        $query->doesntHave('kepalaKeluarga')->orDoesntHave('anggota');
+                    });
+                } elseif ($status == StatusRTMEnum::TIDAK) { // Tidak Aktif
                     $q->whereHas(
                         'kepalaKeluarga',
-                        static fn ($r) => $r->whereStatusDasar($status)->where('rtm_level', HubunganRTMEnum::KEPALA_RUMAH_TANGGA)
+                        static fn ($r) => $r->where('status_dasar', '!=', StatusRTMEnum::YA)
                     );
-                } elseif ($status == '0') {
-                    $q->whereDoesntHave('kepalaKeluarga')
-                        ->orWhereHas(
-                            'kepalaKeluarga',
-                            static fn ($r) => $r->where('status_dasar', '!=', 1)
-                        );
                 }
             })
             ->when($sex, static fn ($q) => $q->whereHas('kepalaKeluarga', static fn ($r) => $r->whereSex($sex)->where('rtm_level', HubunganRTMEnum::KEPALA_RUMAH_TANGGA)))
@@ -988,21 +1019,44 @@ class Rtm extends Admin_Controller
 
     }
 
-    private function validasiNoRtm($no_rtm)
+    private function validasiNoRtm(string $no_rtm): bool
     {
-        // Hanya izinkan huruf & angka
-        if (! preg_match('/^[A-Za-z0-9]+$/', $no_rtm)) {
+        if (! preg_match('/^[A-Z0-9]+$/i', $no_rtm)) {
             redirect_with('error', 'Nomor Rumah Tangga hanya boleh berisi huruf dan angka');
+
+            exit;
         }
 
-        // Wajib mengandung minimal 1 digit angka
-        if (! preg_match('/\d/', $no_rtm)) {
-            redirect_with('error', 'Nomor Rumah Tangga harus mengandung angka. Tidak boleh berisi huruf semua.');
+        $setting = (int) setting('format_no_rtm');
+
+        if (! $setting) {
+            redirect_with('error', 'Pengaturan format Nomor Rumah Tangga belum ditentukan.');
+
+            exit;
         }
 
-        // HARUS diakhiri angka
-        if (! preg_match('/\d$/', $no_rtm)) {
-            redirect_with('error', 'Nomor Rumah Tangga harus diakhiri dengan angka. Tidak boleh diakhiri huruf.');
+        $formatInfo = _rtm_format_from_setting($setting);
+
+        if (! $formatInfo) {
+            redirect_with('error', 'Format Nomor Rumah Tangga tidak dikenali sistem.');
+
+            exit;
+        }
+
+        if (! preg_match($formatInfo['regex'], $no_rtm)) {
+            redirect_with(
+                'error',
+                sprintf(
+                    'Nomor Rumah Tangga <code>%s</code> tidak sesuai format.<br>
+                    <strong>Format yang diizinkan:</strong><br>
+                    %s (<code>%s</code>)',
+                    $no_rtm,
+                    $formatInfo['label'],
+                    $formatInfo['contoh']
+                )
+            );
+
+            exit;
         }
 
         return true;

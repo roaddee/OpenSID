@@ -48,7 +48,6 @@ use App\Models\Suplemen;
 use App\Traits\Upload;
 use Modules\Anjungan\Models\AnjunganMenu as Menu;
 use Spatie\Image\Image;
-use Spatie\Image\Manipulations;
 
 class AnjunganMenuController extends AnjunganBaseController
 {
@@ -222,7 +221,7 @@ class AnjunganMenuController extends AnjunganBaseController
                         return "{$webpName}.gif";
                     }
                     Image::load($uploadData['full_path'])
-                        ->format(Manipulations::FORMAT_WEBP)
+                        ->format('webp') // Satima (2709): spatie/image v3 tidak punya kelas Manipulations
                         ->width(100)
                         ->height(100)
                         ->save("{$uploadData['file_path']}{$webpName}.webp");

@@ -11,7 +11,7 @@
  * Aplikasi dan source code ini dirilis berdasarkan lisensi GPL V3
  *
  * Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  *
  * Dengan ini diberikan izin, secara gratis, kepada siapa pun yang mendapatkan salinan
  * dari perangkat lunak ini dan file dokumentasi terkait ("Aplikasi Ini"), untuk diperlakukan
@@ -29,7 +29,7 @@
  * @package   OpenSID
  * @author    Tim Pengembang OpenDesa
  * @copyright Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * @copyright Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * @copyright Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  * @license   http://www.gnu.org/licenses/gpl.html GPL V3
  * @link      https://github.com/OpenSID/OpenSID
  *
@@ -44,6 +44,39 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 defined('BASEPATH') || exit('No direct script access allowed');
 
+/**
+ * @property int $id
+ * @property int $config_id
+ * @property string $nama
+ * @property string|null $path
+ * @property int $enabled
+ * @property int $ref_polygon
+ * @property string|null $foto
+ * @property int|null $id_cluster
+ * @property string $desk
+ * @property-read string|null $foto_area
+ * @property-read string|null $foto_kecil
+ * @property-read string|null $foto_sedang
+ * @property-read string $status_label
+ * @property-read \App\Models\Polygon|null $polygon
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Area active()
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Area inactive()
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Area newModelQuery()
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Area newQuery()
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Area query()
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Area status(?int $status = null)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Area whereConfigId($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Area whereDesk($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Area whereEnabled($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Area whereFoto($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Area whereId($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Area whereIdCluster($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Area whereNama($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Area wherePath($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Area whereRefPolygon($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Area withoutConfigId($configId = '')
+ * @mixin \Eloquent
+ */
 class Area extends BaseModel
 {
     use ConfigId;
@@ -103,7 +136,7 @@ class Area extends BaseModel
     public static function areaMap()
     {
         return self::with(['polygon' => static fn ($q) => $q->select(['id', 'nama', 'parrent', 'simbol', 'color'])->with(['parent' => static fn ($r) => $r->select(['id', 'nama', 'parrent', 'simbol', 'color'])]),
-        ])->get()->map(function ($item) {
+        ])->get()->map(function ($item): \Illuminate\Database\Eloquent\Model {
             $item->jenis    = $item->polygon->parent->nama ?? '';
             $item->kategori = $item->polygon->nama ?? '';
             $item->simbol   = $item->polygon->simbol ?? '';
@@ -189,11 +222,11 @@ class Area extends BaseModel
         }
 
         $foto = LOKASI_FOTO_AREA . $this->attributes['foto'];
-        if (file_exists(FCPATH . $foto)) {
+        if (! empty($this->attributes['foto']) && file_exists(FCPATH . $foto)) {
             return base_url($foto);
         }
 
-        return null;
+        return base_url('assets/images/404-image-not-found.jpg');
     }
 
     /**

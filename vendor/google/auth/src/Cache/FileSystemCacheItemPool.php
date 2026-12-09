@@ -64,26 +64,21 @@ class FileSystemCacheItemPool implements CacheItemPoolInterface
             );
         }
 
+        $item = new TypedItem($key);
+
         $itemPath = $this->cacheFilePath($key);
 
         if (!file_exists($itemPath)) {
-            return new TypedItem($key);
+            return $item;
         }
 
         $serializedItem = file_get_contents($itemPath);
 
         if ($serializedItem === false) {
-            return new TypedItem($key);
+            return $item;
         }
 
-        $data = unserialize($serializedItem);
-
-        if ($data instanceof CacheItemInterface) {
-            return $data;
-        }
-
-        $item = new TypedItem($key);
-        $item->set($data);
+        $item->set(unserialize($serializedItem));
 
         return $item;
     }
@@ -118,7 +113,7 @@ class FileSystemCacheItemPool implements CacheItemPoolInterface
         }
 
         $itemPath = $this->cacheFilePath($item->getKey());
-        $serializedItem = serialize($item);
+        $serializedItem = serialize($item->get());
 
         $result = file_put_contents($itemPath, $serializedItem, LOCK_EX);
 

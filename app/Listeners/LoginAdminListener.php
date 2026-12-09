@@ -11,7 +11,7 @@
  * Aplikasi dan source code ini dirilis berdasarkan lisensi GPL V3
  *
  * Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  *
  * Dengan ini diberikan izin, secara gratis, kepada siapa pun yang mendapatkan salinan
  * dari perangkat lunak ini dan file dokumentasi terkait ("Aplikasi Ini"), untuk diperlakukan
@@ -29,7 +29,7 @@
  * @package   OpenSID
  * @author    Tim Pengembang OpenDesa
  * @copyright Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * @copyright Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * @copyright Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  * @license   http://www.gnu.org/licenses/gpl.html GPL V3
  * @link      https://github.com/OpenSID/OpenSID
  *
@@ -37,11 +37,12 @@
 
 namespace App\Listeners;
 
+use App\Models\User;
+use App\Services\MasaAktifAkunService;
 use Exception;
 use Illuminate\Auth\Events\Login;
 use Illuminate\Container\Container;
 use Illuminate\Support\Carbon;
-use Illuminate\Support\Facades\Schema;
 use NotificationChannels\Telegram\Telegram;
 
 class LoginAdminListener
@@ -66,32 +67,36 @@ class LoginAdminListener
             'user'    => $login->user->id,
             'nama'    => $login->user->nama,
             'grup'    => $login->user->id_grup,
-            'fm_key'  => $this->setFmKey("{$login->user->id}{$login->user->id_grup}{$login->user->sesi}"),
             'isAdmin' => $login->user,
         ]);
 
         // hapus sesi halaman yang dituju setelah login.
         $this->app['ci']->session->unset_userdata('intended');
 
-        $login->user->last_login = Carbon::now();
-        $login->user->save();
+        // Jangan perbarui last_login bila akun dormant agar cek masa aktif
+        // saat login tetap dapat menonaktifkannya dengan pesan yang konsisten.
+        $pengguna  = $login->user;
+        $isDormant = $pengguna instanceof User && (new MasaAktifAkunService())->isDormant($pengguna);
+
+        if (! $isDormant) {
+            $login->user->last_login = Carbon::now();
+            $login->user->save();
+        }
 
         $ip    = $this->app['ci']->input->ip_address();
         $geoip = geoip_info($ip);
 
-        if (Schema::hasTable('log_activity')) {
-            activity()
-                ->causedBy($login->user)
-                ->inLog('Login')
-                ->event('Login')
-                ->withProperties([
-                    'ip_address' => $ip,
-                    'user_agent' => $this->app['ci']->input->user_agent(),
-                    'referer'    => $_SERVER['HTTP_REFERER'] ?? '',
-                    'geoip_info' => $geoip,
-                ])
-                ->log('Pengguna berhasil masuk');
-        }
+        activity()
+            ->causedBy($login->user)
+            ->inLog('Login')
+            ->event('Login')
+            ->withProperties([
+                'ip_address' => $ip,
+                'user_agent' => $this->app['ci']->input->user_agent(),
+                'referer'    => $_SERVER['HTTP_REFERER'] ?? '',
+                'geoip_info' => $geoip,
+            ])
+            ->log('Pengguna berhasil masuk');
 
         // TODO: gunakan laravel notification
         if (setting('telegram_notifikasi') && cek_koneksi_internet()) {
@@ -122,14 +127,5 @@ class LoginAdminListener
                 log_message('error', $e->getMessage());
             }
         }
-    }
-
-    private function setFmKey($key = null): string
-    {
-        $fmHash = $key . date('Ymdhis');
-        $salt   = random_int(100000, 999999);
-        $salt   = strrev($salt);
-
-        return md5($fmHash . 'OpenSID' . $salt);
     }
 }

@@ -11,7 +11,7 @@
  * Aplikasi dan source code ini dirilis berdasarkan lisensi GPL V3
  *
  * Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  *
  * Dengan ini diberikan izin, secara gratis, kepada siapa pun yang mendapatkan salinan
  * dari perangkat lunak ini dan file dokumentasi terkait ("Aplikasi Ini"), untuk diperlakukan
@@ -29,7 +29,7 @@
  * @package   OpenSID
  * @author    Tim Pengembang OpenDesa
  * @copyright Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * @copyright Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * @copyright Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  * @license   http://www.gnu.org/licenses/gpl.html GPL V3
  * @link      https://github.com/OpenSID/OpenSID
  *
@@ -122,6 +122,8 @@ trait ModulTrait
 
             return redirect_with('warning', $message, ci_route('plugin'), true);
         }
+
+        return null;
     }
 
     /**
@@ -135,7 +137,7 @@ trait ModulTrait
             return true;
         }
 
-        if (ENVIRONMENT === 'development' || (config_item('demo_mode') && in_array(get_domain(APP_URL), WEBSITE_DEMO))) {
+        if (is_demo_mode()) {
             return true;
         }
 
@@ -148,14 +150,14 @@ trait ModulTrait
     protected function getLayananModul(): array
     {
         return cache()->rememberForever('modul_aktif', static function () {
-            $cache = app('ci')->cache->file->get('status_langganan');
+            $cache = cache()->store('subscription')->get('status_langganan');
 
             return collect($cache->body->pemesanan)
                 ->filter(static fn ($data): bool => $data->status_pemesanan === 'aktif')
                 ->map(
                     static fn ($data) => collect($data->layanan)
-                        ->filter(static fn ($layanan) => $layanan->nama_kategori === 'Modul')
-                        ->map(static fn ($layanan) => trim(str_replace('Modul', '', $layanan->nama)))
+                        ->filter(static fn ($layanan): bool => $layanan->nama_kategori === 'Modul')
+                        ->map(static fn ($layanan): string => trim(str_replace('Modul', '', $layanan->nama)))
                         ->toArray()
                 )
                 ->flatten()
@@ -182,7 +184,7 @@ trait ModulTrait
      */
     private function loadConfig(): void
     {
-        $this->loadFilesFromDirectory('Config', function ($file) {
+        $this->loadFilesFromDirectory('Config', function ($file): void {
             $this->mergeConfigFrom($file, pathinfo($file, PATHINFO_FILENAME));
         });
     }
@@ -196,7 +198,7 @@ trait ModulTrait
      * @param string        $subDirectory The subdirectory from which to load files.
      * @param callable|null $callback     Optional callback to execute on each file.
      */
-    private function loadFilesFromDirectory($subDirectory, ?callable $callback = null): void
+    private function loadFilesFromDirectory(string $subDirectory, ?callable $callback = null): void
     {
         foreach (glob($this->getModuleDirectory() . DIRECTORY_SEPARATOR . $subDirectory . DIRECTORY_SEPARATOR . '*.php') as $file) {
             if ($callback) {

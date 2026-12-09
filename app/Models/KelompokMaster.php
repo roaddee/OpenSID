@@ -11,7 +11,7 @@
  * Aplikasi dan source code ini dirilis berdasarkan lisensi GPL V3
  *
  * Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  *
  * Dengan ini diberikan izin, secara gratis, kepada siapa pun yang mendapatkan salinan
  * dari perangkat lunak ini dan file dokumentasi terkait ("Aplikasi Ini"), untuk diperlakukan
@@ -29,7 +29,7 @@
  * @package   OpenSID
  * @author    Tim Pengembang OpenDesa
  * @copyright Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * @copyright Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * @copyright Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  * @license   http://www.gnu.org/licenses/gpl.html GPL V3
  * @link      https://github.com/OpenSID/OpenSID
  *
@@ -41,6 +41,25 @@ use App\Traits\ConfigId;
 
 defined('BASEPATH') || exit('No direct script access allowed');
 
+/**
+ * @property int $id
+ * @property int $config_id
+ * @property \Illuminate\Database\Eloquent\Collection<int, \App\Models\Kelompok> $kelompok
+ * @property string $deskripsi
+ * @property string|null $tipe
+ * @property-read int|null $kelompok_count
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|KelompokMaster newModelQuery()
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|KelompokMaster newQuery()
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|KelompokMaster query()
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|KelompokMaster tipe(?mixed $tipe = 'kelompok')
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|KelompokMaster whereConfigId($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|KelompokMaster whereDeskripsi($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|KelompokMaster whereId($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|KelompokMaster whereKelompok($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|KelompokMaster whereTipe($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|KelompokMaster withoutConfigId($configId = '')
+ * @mixin \Eloquent
+ */
 class KelompokMaster extends BaseModel
 {
     use ConfigId;

@@ -11,7 +11,7 @@
  * Aplikasi dan source code ini dirilis berdasarkan lisensi GPL V3
  *
  * Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  *
  * Dengan ini diberikan izin, secara gratis, kepada siapa pun yang mendapatkan salinan
  * dari perangkat lunak ini dan file dokumentasi terkait ("Aplikasi Ini"), untuk diperlakukan
@@ -29,7 +29,7 @@
  * @package   OpenSID
  * @author    Tim Pengembang OpenDesa
  * @copyright Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * @copyright Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * @copyright Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  * @license   http://www.gnu.org/licenses/gpl.html GPL V3
  * @link      https://github.com/OpenSID/OpenSID
  *
@@ -37,6 +37,7 @@
 
 use App\Enums\Statistik\StatistikPendudukEnum;
 use App\Models\Bantuan;
+use App\Models\Pamong;
 use App\Models\Wilayah;
 use App\Services\LaporanPenduduk;
 
@@ -74,9 +75,9 @@ class Statistik extends Admin_Controller
     {
         $tautan_data = $this->tautan_data($lap);
 
-        $dusun = $this->input->get('dusun') ?? null;
-        $rw    = $this->input->get('rw') ?? null;
-        $rt    = $this->input->get('rt') ?? null;
+        $dusun = $this->input->post_get('dusun') ?? null;
+        $rw    = $this->input->post_get('rw') ?? null;
+        $rt    = $this->input->post_get('rt') ?? null;
 
         if ($rt) {
             [$namaDusun, $namaRw] = explode('__', $rw);
@@ -95,8 +96,8 @@ class Statistik extends Admin_Controller
         }
 
         $filter = [
-            'tahun'     => $this->input->get('tahun'),
-            'status'    => $this->input->get('status'),
+            'tahun'     => $this->input->post_get('tahun'),
+            'status'    => $this->input->post_get('status'),
             'dusun'     => $namaDusun,
             'rw'        => $namaRw,
             'rt'        => $rt,
@@ -104,8 +105,8 @@ class Statistik extends Admin_Controller
         ];
 
         $filterGlobal = [
-            'tahun'  => $this->input->get('tahun'),
-            'status' => $this->input->get('status'),
+            'tahun'  => $this->input->post_get('tahun'),
+            'status' => $this->input->post_get('status'),
             'dusun'  => $dusun,
             'rw'     => $namaRw,
             'rt'     => $rt,
@@ -188,6 +189,9 @@ class Statistik extends Admin_Controller
 
         $data = array_merge($filter, $this->modal_penandatangan());
 
+        if ($this->input->post('pamong_ttd')) {
+            $data['pamong_ttd'] = Pamong::selectData()->where(['pamong_id' => $this->input->post('pamong_ttd')])->first()->toArray();
+        }
         $query              = $this->sumberData($lap, $filter);
         $data['laporan_no'] = $this->input->post('laporan_no');
         $data['main']       = $query;
@@ -195,10 +199,9 @@ class Statistik extends Admin_Controller
         $data['aksi']       = $aksi;
         $data['config']     = $this->header['desa'];
         $data['file']       = 'Statistik penduduk';
-        $data['isi']        = 'admin.statistik.cetak';
         $data['letak_ttd']  = ['2', '2', '9'];
 
-        return view('admin.layouts.components.format_cetak', $data);
+        return view('admin.statistik.cetak', $data);
     }
 
     private function tautan_data(?string $lap = '0')
@@ -213,7 +216,7 @@ class Statistik extends Admin_Controller
         return match (true) {
             in_array($lap, [21, 22, 23, 24, 25, 26, 27, 'kelas_sosial', 'bantuan_keluarga']) || ((int) $lap > 50 && (int) $sasaran == 2)                    => site_url("keluarga/statistik/{$lap}/"),
             $lap == 'bdt'                                                                    || $lap == 'dtsen' || ((int) $lap > 50 && (int) $sasaran == 3) => site_url("rtm/statistik/{$lap}/"),
-            $lap == 'akta-kematian'                                                                                                                         => site_url("penduduk_log/statistik/{$lap}/"),
+            in_array($lap, ['akta-kematian', 'akta-kematian-wilayah'])                                                                                      => site_url("penduduk_log/statistik/{$lap}/"),
             (int) $lap < 50 || $lap == 'kia' || ((int) $lap > 50 && (int) $sasaran == 1)                                                                    => site_url("penduduk/statistik/{$lap}/"),
             (int) $lap > 50 && (int) $sasaran == 4                                                                                                          => site_url("kelompok/statistik/{$lap}/"),
             default                                                                                                                                         => null,

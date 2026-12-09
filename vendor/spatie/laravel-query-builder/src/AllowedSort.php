@@ -2,60 +2,71 @@
 
 namespace Spatie\QueryBuilder;
 
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Model;
 use Spatie\QueryBuilder\Enums\SortDirection;
-use Spatie\QueryBuilder\Exceptions\InvalidDirection;
 use Spatie\QueryBuilder\Sorts\Sort;
 use Spatie\QueryBuilder\Sorts\SortsCallback;
 use Spatie\QueryBuilder\Sorts\SortsField;
 
+/**
+ * @consistent-constructor
+ */
 class AllowedSort
 {
-    /** @var \Spatie\QueryBuilder\Sorts\Sort */
-    protected $sortClass;
+    protected SortDirection $defaultDirection;
 
-    /** @var string */
-    protected $name;
+    protected string $internalName;
 
-    /** @var string */
-    protected $defaultDirection;
-
-    /** @var string */
-    protected $internalName;
-
-    public function __construct(string $name, Sort $sortClass, ?string $internalName = null)
-    {
+    /**
+     * @param  Sort<*>  $sortClass
+     */
+    public function __construct(
+        protected string $name,
+        protected Sort $sortClass,
+        ?string $internalName = null,
+    ) {
         $this->name = ltrim($name, '-');
-
-        $this->sortClass = $sortClass;
 
         $this->defaultDirection = static::parseSortDirection($name);
 
         $this->internalName = $internalName ?? $this->name;
     }
 
-    public static function parseSortDirection(string $name): string
+    public static function parseSortDirection(string $name): SortDirection
     {
-        return strpos($name, '-') === 0 ? SortDirection::DESCENDING : SortDirection::ASCENDING;
+        return str_starts_with($name, '-') ? SortDirection::Descending : SortDirection::Ascending;
     }
 
+    /**
+     * @param  QueryBuilder<*>  $query
+     */
     public function sort(QueryBuilder $query, ?bool $descending = null): void
     {
-        $descending = $descending ?? ($this->defaultDirection === SortDirection::DESCENDING);
+        $descending = $descending ?? ($this->defaultDirection === SortDirection::Descending);
 
         ($this->sortClass)($query->getEloquentBuilder(), $descending, $this->internalName);
     }
 
-    public static function field(string $name, ?string $internalName = null): self
+    public static function field(string $name, ?string $internalName = null): static
     {
-        return new static($name, new SortsField(), $internalName);
+        return new static($name, new SortsField, $internalName);
     }
 
-    public static function custom(string $name, Sort $sortClass, ?string $internalName = null): self
+    /**
+     * @param  Sort<*>  $sortClass
+     */
+    public static function custom(string $name, Sort $sortClass, ?string $internalName = null): static
     {
         return new static($name, $sortClass, $internalName);
     }
 
-    public static function callback(string $name, $callback, ?string $internalName = null): self
+    /**
+     * @template TModel of Model
+     *
+     * @param  callable(Builder<TModel>, bool, string): mixed  $callback
+     */
+    public static function callback(string $name, callable $callback, ?string $internalName = null): static
     {
         return new static($name, new SortsCallback($callback), $internalName);
     }
@@ -75,17 +86,15 @@ class AllowedSort
         return $this->internalName;
     }
 
-    public function defaultDirection(string $defaultDirection)
+    public function defaultDirection(SortDirection $defaultDirection): static
     {
-        if (! in_array($defaultDirection, [
-            SortDirection::ASCENDING,
-            SortDirection::DESCENDING,
-        ])) {
-            throw InvalidDirection::make($defaultDirection);
-        }
-
         $this->defaultDirection = $defaultDirection;
 
         return $this;
+    }
+
+    public function getDefaultDirection(): SortDirection
+    {
+        return $this->defaultDirection;
     }
 }

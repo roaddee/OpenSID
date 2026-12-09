@@ -11,7 +11,7 @@
  * Aplikasi dan source code ini dirilis berdasarkan lisensi GPL V3
  *
  * Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  *
  * Dengan ini diberikan izin, secara gratis, kepada siapa pun yang mendapatkan salinan
  * dari perangkat lunak ini dan file dokumentasi terkait ("Aplikasi Ini"), untuk diperlakukan
@@ -29,16 +29,13 @@
  * @package   OpenSID
  * @author    Tim Pengembang OpenDesa
  * @copyright Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * @copyright Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * @copyright Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  * @license   http://www.gnu.org/licenses/gpl.html GPL V3
  * @link      https://github.com/OpenSID/OpenSID
  *
  */
 
 defined('BASEPATH') || exit('No direct script access allowed');
-
-// Middleware Global
-Route::middleware(['ThrottleRequests']);
 
 // Route::setAutoRoute(true);
 
@@ -57,21 +54,6 @@ Route::get('sitemap', 'Sitemap@index');
 Route::get('feed.xml', 'Feed@index');
 Route::get('feed', 'Feed@index');
 
-// Rute untuk Artikel Lama
-Route::group('/first/artikel', static function (): void {
-    Route::get('/', 'First@utama');
-    Route::get('/{id}', 'First@artikel');
-    Route::get('/{thn}/{bln}/{tgl}/{slug}', 'First@artikel');
-});
-
-// Rute untuk Artikel Baru
-Route::group('/artikel', static function (): void {
-    Route::get('/kategori/{id}/{p?}', 'First@kategori');
-    Route::get('{id}', 'First@artikel');
-    Route::get('{thn}/{bln}/{tgl}/{slug}', 'First@artikel');
-});
-
-Route::get('/arsip/{p?}', 'First@arsip');
 Route::post('/add_comment/{id?}', 'First@add_comment');
 Route::get('/load_apbdes', 'First@load_apbdes');
 Route::get('/load_aparatur_desa', 'First@load_aparatur_desa');
@@ -93,7 +75,6 @@ Route::group('/first', static function (): void {
 Route::get('captcha', 'Securimage@show');
 
 // Statistik web
-
 Route::group('/statistik_web', static function (): void {
     Route::get('/load_chart_gis/{lap?}', 'Statistik_web@load_chart_gis');
     Route::get('/get_data_stat/{data?}/{lap?}', 'Statistik_web@get_data_stat');
@@ -104,8 +85,6 @@ Route::group('/statistik_web', static function (): void {
     Route::get('/chart_gis_dusun/{tipe?}/{lap?}/{dusun?}', 'Statistik_web@chart_gis_dusun');
     Route::get('/chart_gis_rw/{tipe?}/{lap?}/{dusun?}/{rw?}', 'Statistik_web@chart_gis_rw');
     Route::get('/chart_gis_rt/{tipe?}/{lap?}/{rw?}/{rt?}', 'Statistik_web@chart_gis_rt');
-    Route::get('/chart_gis_kadus/{id_kepala?}', 'Statistik_web@chart_gis_kadus');
-    Route::get('/load_kadus/{tipe?}/{lap?}', 'Statistik_web@load_kadus');
 });
 
 // Koneksi database
@@ -133,10 +112,6 @@ Route::group('notif_web', static function (): void {
     Route::get('inbox', 'Notif_web@inbox')->name('fweb.notif_web.inbox');
     Route::get('surat_perlu_perhatian', 'Notif_web@surat_perlu_perhatian')->name('fweb.notif_web.surat_perlu_perhatian');
 });
-
-Route::get('theme_asset/{theme}', 'Asset@serveTheme');
-Route::get('module_asset/{module}', 'Asset@serveModule');
-Route::get('storage-desa', 'ServeFileController@index')->name('storage.desa');
 
 // Include all routes in folder Web
 foreach (glob(APPPATH . 'Routes/Web/*.php') as $file) {

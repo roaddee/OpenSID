@@ -11,7 +11,7 @@
  * Aplikasi dan source code ini dirilis berdasarkan lisensi GPL V3
  *
  * Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  *
  * Dengan ini diberikan izin, secara gratis, kepada siapa pun yang mendapatkan salinan
  * dari perangkat lunak ini dan file dokumentasi terkait ("Aplikasi Ini"), untuk diperlakukan
@@ -29,7 +29,7 @@
  * @package   OpenSID
  * @author    Tim Pengembang OpenDesa
  * @copyright Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * @copyright Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * @copyright Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  * @license   http://www.gnu.org/licenses/gpl.html GPL V3
  * @link      https://github.com/OpenSID/OpenSID
  *
@@ -39,6 +39,21 @@ namespace App\Models;
 
 defined('BASEPATH') || exit('No direct script access allowed');
 
+/**
+ * @property int $id
+ * @property string $Kelompok
+ * @property string $Jenis
+ * @property string $Nama_Jenis
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|KeuanganManualRefRek3 newModelQuery()
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|KeuanganManualRefRek3 newQuery()
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|KeuanganManualRefRek3 query()
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|KeuanganManualRefRek3 whereId($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|KeuanganManualRefRek3 whereJenis($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|KeuanganManualRefRek3 whereKelompok($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|KeuanganManualRefRek3 whereNamaJenis($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|KeuanganManualRefRek3 withoutConfigId($configId = '')
+ * @mixin \Eloquent
+ */
 class KeuanganManualRefRek3 extends BaseModel
 {
     /**

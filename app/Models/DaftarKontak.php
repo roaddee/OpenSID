@@ -11,7 +11,7 @@
  * Aplikasi dan source code ini dirilis berdasarkan lisensi GPL V3
  *
  * Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  *
  * Dengan ini diberikan izin, secara gratis, kepada siapa pun yang mendapatkan salinan
  * dari perangkat lunak ini dan file dokumentasi terkait ("Aplikasi Ini"), untuk diperlakukan
@@ -29,7 +29,7 @@
  * @package   OpenSID
  * @author    Tim Pengembang OpenDesa
  * @copyright Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * @copyright Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * @copyright Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  * @license   http://www.gnu.org/licenses/gpl.html GPL V3
  * @link      https://github.com/OpenSID/OpenSID
  *
@@ -41,6 +41,33 @@ use App\Traits\ConfigId;
 
 defined('BASEPATH') || exit('No direct script access allowed');
 
+/**
+ * @property int $id_kontak
+ * @property int $config_id
+ * @property string $nama
+ * @property string|null $telepon
+ * @property string|null $email
+ * @property string|null $telegram
+ * @property string $hubung_warga
+ * @property string|null $keterangan
+ * @property \Illuminate\Support\Carbon|null $created_at
+ * @property \Illuminate\Support\Carbon|null $updated_at
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|DaftarKontak newModelQuery()
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|DaftarKontak newQuery()
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|DaftarKontak query()
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|DaftarKontak whereConfigId($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|DaftarKontak whereCreatedAt($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|DaftarKontak whereEmail($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|DaftarKontak whereHubungWarga($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|DaftarKontak whereIdKontak($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|DaftarKontak whereKeterangan($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|DaftarKontak whereNama($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|DaftarKontak whereTelegram($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|DaftarKontak whereTelepon($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|DaftarKontak whereUpdatedAt($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|DaftarKontak withoutConfigId($configId = '')
+ * @mixin \Eloquent
+ */
 class DaftarKontak extends BaseModel
 {
     use ConfigId;

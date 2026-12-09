@@ -6,64 +6,71 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
 
+/**
+ * @consistent-constructor
+ */
 class QueryBuilderRequest extends Request
 {
-    private static $includesArrayValueDelimiter = ',';
-
-    private static $appendsArrayValueDelimiter = ',';
-
-    private static $fieldsArrayValueDelimiter = ',';
-
-    private static $sortsArrayValueDelimiter = ',';
-
-    private static $filterArrayValueDelimiter = ',';
-
-    public static function setArrayValueDelimiter(string $delimiter): void
+    public static function fromRequest(Request $request): static
     {
-        static::$filterArrayValueDelimiter = $delimiter;
-        static::$includesArrayValueDelimiter = $delimiter;
-        static::$appendsArrayValueDelimiter = $delimiter;
-        static::$fieldsArrayValueDelimiter = $delimiter;
-        static::$sortsArrayValueDelimiter = $delimiter;
+        return static::createFrom($request, new static);
     }
 
-    public static function fromRequest(Request $request): self
+    /**
+     * @return array<array-key, mixed>
+     */
+    protected function toParameterArray(mixed $parts): array
     {
-        return static::createFrom($request, new static());
+        if (is_array($parts)) {
+            return $parts;
+        }
+
+        if (is_null($parts) || $parts === '') {
+            return [];
+        }
+
+        $delimiter = $this->delimiter();
+
+        if ($delimiter === '') {
+            return [(string) $parts];
+        }
+
+        return explode($delimiter, (string) $parts);
     }
 
+    /**
+     * @return Collection<array-key, string>
+     */
     public function includes(): Collection
     {
         $includeParameterName = config('query-builder.parameters.include', 'include');
 
         $includeParts = $this->getRequestData($includeParameterName);
 
-        if (is_string($includeParts)) {
-            $includeParts = explode(static::getIncludesArrayValueDelimiter(), $includeParts);
-        }
-
-        return collect($includeParts)->filter();
+        return collect($this->toParameterArray($includeParts))->filter();
     }
 
+    /**
+     * @return Collection<array-key, string>
+     */
     public function appends(): Collection
     {
         $appendParameterName = config('query-builder.parameters.append', 'append');
 
         $appendParts = $this->getRequestData($appendParameterName);
 
-        if (! is_array($appendParts) && ! is_null($appendParts)) {
-            $appendParts = explode(static::getAppendsArrayValueDelimiter(), $appendParts);
-        }
-
-        return collect($appendParts)->filter();
+        return collect($this->toParameterArray($appendParts))->filter();
     }
 
+    /**
+     * @return Collection<array-key, array<array-key, string>>
+     */
     public function fields(): Collection
     {
         $fieldsParameterName = config('query-builder.parameters.fields', 'fields');
         $fieldsData = $this->getRequestData($fieldsParameterName);
 
-        $fieldsPerTable = collect(is_string($fieldsData) ? explode(static::getFieldsArrayValueDelimiter(), $fieldsData) : $fieldsData);
+        $fieldsPerTable = collect($this->toParameterArray($fieldsData));
 
         if ($fieldsPerTable->isEmpty()) {
             return collect();
@@ -71,10 +78,8 @@ class QueryBuilderRequest extends Request
 
         $fields = [];
 
-        $fieldsPerTable->each(function ($tableFields, $model) use (&$fields) {
+        $fieldsPerTable->each(function (mixed $tableFields, mixed $model) use (&$fields) {
             if (is_numeric($model)) {
-                // If the field is in dot notation, we'll grab the table without the field.
-                // If the field isn't in dot notation we want the base table. We'll use `_` and replace it later.
                 $model = Str::contains($tableFields, '.') ? Str::beforeLast($tableFields, '.') : '_';
             }
 
@@ -82,10 +87,9 @@ class QueryBuilderRequest extends Request
                 $fields[$model] = [];
             }
 
-            // If the field is in dot notation, we'll grab the field without the tables:
             $tableFields = array_map(function (string $field) {
                 return Str::afterLast($field, '.');
-            }, explode(static::getFieldsArrayValueDelimiter(), $tableFields));
+            }, $this->toParameterArray($tableFields));
 
             $fields[$model] = array_merge($fields[$model], $tableFields);
         });
@@ -93,19 +97,21 @@ class QueryBuilderRequest extends Request
         return collect($fields);
     }
 
+    /**
+     * @return Collection<array-key, string>
+     */
     public function sorts(): Collection
     {
         $sortParameterName = config('query-builder.parameters.sort', 'sort');
 
         $sortParts = $this->getRequestData($sortParameterName);
 
-        if (is_string($sortParts)) {
-            $sortParts = explode(static::getSortsArrayValueDelimiter(), $sortParts);
-        }
-
-        return collect($sortParts)->filter();
+        return collect($this->toParameterArray($sortParts))->filter();
     }
 
+    /**
+     * @return Collection<array-key, mixed>
+     */
     public function filters(): Collection
     {
         $filterParameterName = config('query-builder.parameters.filter', 'filter');
@@ -116,32 +122,20 @@ class QueryBuilderRequest extends Request
             return collect();
         }
 
+        /** @var iterable<array-key, mixed> $filterParts */
         $filters = collect($filterParts);
 
-        return $filters->map(function ($value) {
-            return $this->getFilterValue($value);
-        });
+        return $filters->map(fn (mixed $value): mixed => $this->getFilterValue($value));
     }
 
-    /**
-     * @param $value
-     *
-     * @return array|bool|null
-     */
-    protected function getFilterValue($value)
+    protected function getFilterValue(mixed $value): mixed
     {
         if (empty($value)) {
             return $value;
         }
 
         if (is_array($value)) {
-            return collect($value)->map(function ($valueValue) {
-                return $this->getFilterValue($valueValue);
-            })->all();
-        }
-
-        if (Str::contains($value, static::getFilterArrayValueDelimiter())) {
-            return explode(static::getFilterArrayValueDelimiter(), $value);
+            return array_map(fn (mixed $nestedValue): mixed => $this->getFilterValue($nestedValue), $value);
         }
 
         if ($value === 'true') {
@@ -155,67 +149,13 @@ class QueryBuilderRequest extends Request
         return $value;
     }
 
-    protected function getRequestData(?string $key = null, $default = null)
+    protected function getRequestData(?string $key = null, mixed $default = null): mixed
     {
         return $this->input($key, $default);
     }
 
-    public static function setIncludesArrayValueDelimiter(string $includesArrayValueDelimiter): void
+    protected function delimiter(): string
     {
-        static::$includesArrayValueDelimiter = $includesArrayValueDelimiter;
-    }
-
-    public static function setAppendsArrayValueDelimiter(string $appendsArrayValueDelimiter): void
-    {
-        static::$appendsArrayValueDelimiter = $appendsArrayValueDelimiter;
-    }
-
-    public static function setFieldsArrayValueDelimiter(string $fieldsArrayValueDelimiter): void
-    {
-        static::$fieldsArrayValueDelimiter = $fieldsArrayValueDelimiter;
-    }
-
-    public static function setSortsArrayValueDelimiter(string $sortsArrayValueDelimiter): void
-    {
-        static::$sortsArrayValueDelimiter = $sortsArrayValueDelimiter;
-    }
-
-    public static function setFilterArrayValueDelimiter(string $filterArrayValueDelimiter): void
-    {
-        static::$filterArrayValueDelimiter = $filterArrayValueDelimiter;
-    }
-
-    public static function getIncludesArrayValueDelimiter(): string
-    {
-        return static::$includesArrayValueDelimiter;
-    }
-
-    public static function getAppendsArrayValueDelimiter(): string
-    {
-        return static::$appendsArrayValueDelimiter;
-    }
-
-    public static function getFieldsArrayValueDelimiter(): string
-    {
-        return static::$fieldsArrayValueDelimiter;
-    }
-
-    public static function getSortsArrayValueDelimiter(): string
-    {
-        return static::$sortsArrayValueDelimiter;
-    }
-
-    public static function getFilterArrayValueDelimiter(): string
-    {
-        return static::$filterArrayValueDelimiter;
-    }
-
-    public static function resetDelimiters(): void
-    {
-        self::$includesArrayValueDelimiter = ',';
-        self::$appendsArrayValueDelimiter = ',';
-        self::$fieldsArrayValueDelimiter = ',';
-        self::$sortsArrayValueDelimiter = ',';
-        self::$filterArrayValueDelimiter = ',';
+        return config('query-builder.delimiter', ',');
     }
 }

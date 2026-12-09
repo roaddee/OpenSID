@@ -11,7 +11,7 @@
  * Aplikasi dan source code ini dirilis berdasarkan lisensi GPL V3
  *
  * Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  *
  * Dengan ini diberikan izin, secara gratis, kepada siapa pun yang mendapatkan salinan
  * dari perangkat lunak ini dan file dokumentasi terkait ("Aplikasi Ini"), untuk diperlakukan
@@ -29,7 +29,7 @@
  * @package   OpenSID
  * @author    Tim Pengembang OpenDesa
  * @copyright Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * @copyright Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * @copyright Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  * @license   http://www.gnu.org/licenses/gpl.html GPL V3
  * @link      https://github.com/OpenSID/OpenSID
  *
@@ -41,6 +41,30 @@ use App\Traits\ConfigId;
 
 defined('BASEPATH') || exit('No direct script access allowed');
 
+/**
+ * @property int $id
+ * @property int $config_id
+ * @property int|null $id_pembangunan
+ * @property string|null $gambar
+ * @property string|null $persentase
+ * @property string|null $keterangan
+ * @property \Illuminate\Support\Carbon|null $created_at
+ * @property \Illuminate\Support\Carbon|null $updated_at
+ * @property-read \App\Models\Pembangunan|null $pembangunan
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|PembangunanDokumentasi newModelQuery()
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|PembangunanDokumentasi newQuery()
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|PembangunanDokumentasi query()
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|PembangunanDokumentasi whereConfigId($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|PembangunanDokumentasi whereCreatedAt($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|PembangunanDokumentasi whereGambar($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|PembangunanDokumentasi whereId($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|PembangunanDokumentasi whereIdPembangunan($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|PembangunanDokumentasi whereKeterangan($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|PembangunanDokumentasi wherePersentase($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|PembangunanDokumentasi whereUpdatedAt($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|PembangunanDokumentasi withoutConfigId($configId = '')
+ * @mixin \Eloquent
+ */
 class PembangunanDokumentasi extends BaseModel
 {
     use ConfigId;
@@ -52,9 +76,7 @@ class PembangunanDokumentasi extends BaseModel
      */
     protected $table = 'pembangunan_ref_dokumentasi';
 
-    protected $casts = [
-        'persentase' => 'integer',
-    ];
+    protected $casts = [];
 
     /**
      * {@inheritDoc}
@@ -91,9 +113,13 @@ class PembangunanDokumentasi extends BaseModel
         }
     }
 
-    public function getPersentaseAttribute($value)
+    public function getPersentaseAttribute(?string $value): ?string
     {
-        return $value;
+        if ($value === null || $value === '') {
+            return $value;
+        }
+
+        return str_contains($value, '%') ? $value : $value . '%';
     }
 
     public function pembangunan()
