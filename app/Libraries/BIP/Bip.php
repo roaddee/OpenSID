@@ -11,7 +11,7 @@
  * Aplikasi dan source code ini dirilis berdasarkan lisensi GPL V3
  *
  * Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  *
  * Dengan ini diberikan izin, secara gratis, kepada siapa pun yang mendapatkan salinan
  * dari perangkat lunak ini dan file dokumentasi terkait ("Aplikasi Ini"), untuk diperlakukan
@@ -29,7 +29,7 @@
  * @package   OpenSID
  * @author    Tim Pengembang OpenDesa
  * @copyright Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * @copyright Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * @copyright Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  * @license   http://www.gnu.org/licenses/gpl.html GPL V3
  * @link      https://github.com/OpenSID/OpenSID
  *
@@ -39,7 +39,7 @@ namespace App\Libraries\BIP;
 
 class Bip
 {
-    private $formatBip;
+    private readonly \App\Libraries\BIP\Siak|\App\Libraries\BIP\Bip2016|\App\Libraries\BIP\Bip2016Luwutimur|\App\Libraries\BIP\BipEktp|Bip2012 $formatBip;
     private $data;
 
     public function __construct($data)
@@ -54,29 +54,27 @@ class Bip
     }
 
     /**
-     * Tentunkan format BIP yang akan digunakan
+     * Tentukan format BIP yang akan digunakan
      *
-     * @param sheet		data excel berisi bip
-     * @param mixed $data
-     *
-     * @return model format BIP yang akan digunakan
+     * @param mixed $data Data excel berisi bip
      */
-    private function cariFormatBip($data)
+    private function cariFormatBip(mixed $data): Siak|Bip2016|Bip2016Luwutimur|BipEktp|Bip2012
     {
         $dataSheet = $data->sheets[0]['cells'];
+
         if (strtolower((string) $dataSheet[1][1]) === 'nomor kk' && strtolower((string) $dataSheet[1][34]) === 'petugas registrasi') {
             return new Siak();
         }
-        if ($dataSheet[1][1] == 'BUKU INDUK PENDUDUK WNI') {
 
+        if ($dataSheet[1][1] == 'BUKU INDUK PENDUDUK WNI') {
             return new Bip2016();
         }
-        if (str_contains((string) $dataSheet[1][2], 'BUKU INDUK KEPENDUDUKAN') && str_contains((string) $dataSheet[1][2], '(DAFTAR  KELUARGA)')) {
 
+        if (str_contains((string) $dataSheet[1][2], 'BUKU INDUK KEPENDUDUKAN') && str_contains((string) $dataSheet[1][2], '(DAFTAR  KELUARGA)')) {
             return new Bip2016Luwutimur();
         }
-        if (str_contains((string) $dataSheet[1][16], 'Wjb KTP') && str_contains((string) $dataSheet[1][17], 'KTP-eL')) {
 
+        if (str_contains((string) $dataSheet[1][16], 'Wjb KTP') && str_contains((string) $dataSheet[1][17], 'KTP-eL')) {
             return new BipEktp();
         }
 

@@ -11,7 +11,7 @@
  * Aplikasi dan source code ini dirilis berdasarkan lisensi GPL V3
  *
  * Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  *
  * Dengan ini diberikan izin, secara gratis, kepada siapa pun yang mendapatkan salinan
  * dari perangkat lunak ini dan file dokumentasi terkait ("Aplikasi Ini"), untuk diperlakukan
@@ -29,7 +29,7 @@
  * @package   OpenSID
  * @author    Tim Pengembang OpenDesa
  * @copyright Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * @copyright Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * @copyright Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  * @license   http://www.gnu.org/licenses/gpl.html GPL V3
  * @link      https://github.com/OpenSID/OpenSID
  *
@@ -76,11 +76,11 @@ class Polygon extends Admin_Controller
     public function datatables()
     {
         if ($this->input->is_ajax_request()) {
-            $status = $this->input->get('status');
+            $status = $this->input->post_get('status');
 
-            $parent = $this->input->get('parent') ?? $this->parent;
+            $parent = $this->input->post_get('parent') ?? $this->parent;
 
-            $tipe = $this->input->get('tipe') ?? $this->tipe;
+            $tipe = $this->input->post_get('tipe') ?? $this->tipe;
 
             return datatables()->of(PolygonModel::status($status)->whereParrent($parent)->whereTipe($tipe))
                 ->addColumn('ceklist', static function ($row) {
@@ -144,6 +144,11 @@ class Polygon extends Admin_Controller
     public function insert(int $parent, $tipe): void
     {
         isCan('u');
+
+        if ($this->validation() === false) {
+            redirect_with('error', trim(validation_errors()), ci_route('polygon.form', $parent) . '?tipe=' . $tipe);
+        }
+
         $dataInsert            = $this->validasi($this->input->post());
         $dataInsert['parrent'] = $parent;
         $dataInsert['tipe']    = $tipe;
@@ -160,6 +165,11 @@ class Polygon extends Admin_Controller
     public function update($parent, $id): void
     {
         isCan('u');
+
+        if ($this->validation() === false) {
+            redirect_with('error', trim(validation_errors()), ci_route('polygon.form', implode('/', [$parent, $id])));
+        }
+
         $dataUpdate            = $this->validasi($this->input->post());
         $dataUpdate['parrent'] = $parent;
         $tipe                  = $this->tipe($parent);
@@ -230,6 +240,16 @@ class Polygon extends Admin_Controller
                 'message' => __('notification.status.error'),
             ]);
         }
+    }
+
+    private function validation()
+    {
+        $this->form_validation->set_error_delimiters('', '');
+        $this->form_validation->set_rules('nama', 'Nama', 'required|trim|max_length[' . PEMETAAN_NAMA_MAX_LENGTH . ']');
+        $this->form_validation->set_rules('color', 'Warna', 'required');
+        $this->form_validation->set_rules('enabled', 'Status', 'required');
+
+        return $this->form_validation->run();
     }
 
     private function hasChild($id): bool

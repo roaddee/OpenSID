@@ -11,7 +11,7 @@
  * Aplikasi dan source code ini dirilis berdasarkan lisensi GPL V3
  *
  * Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  *
  * Dengan ini diberikan izin, secara gratis, kepada siapa pun yang mendapatkan salinan
  * dari perangkat lunak ini dan file dokumentasi terkait ("Aplikasi Ini"), untuk diperlakukan
@@ -29,7 +29,7 @@
  * @package   OpenSID
  * @author    Tim Pengembang OpenDesa
  * @copyright Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * @copyright Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * @copyright Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  * @license   http://www.gnu.org/licenses/gpl.html GPL V3
  * @link      https://github.com/OpenSID/OpenSID
  *
@@ -42,12 +42,20 @@ use League\Fractal\TransformerAbstract;
 
 class KelompokTransformer extends TransformerAbstract
 {
-    public function transform(Kelompok $kelompok)
+    public function transform(Kelompok $kelompok): array
     {
-        $kelompok->no_sk_pendirian ??= '';
-        $kelompok->tipe = ucwords($kelompok->tipe);
-        $kelompok->logo = gambar_desa($kelompok->logo);
-
-        return $kelompok->toArray();
+        return [
+            'id'              => $kelompok->id,
+            'nama'            => $kelompok->nama,
+            'kode'            => $kelompok->kode,
+            'kategori'        => $kelompok->kategori,
+            'tipe'            => ucwords($kelompok->tipe),
+            'no_sk_pendirian' => $kelompok->no_sk_pendirian ?? '',
+            'keterangan'      => $kelompok->keterangan,
+            'logo'            => $kelompok->url_logo,
+            'nama_ketua'      => $kelompok->nama_ketua,
+            'slug'            => $kelompok->slug,
+            'pengurus'        => $kelompok->pengurus->map(static fn ($item): array => (new KelompokAnggotaTransformer())->transform($item))->toArray(),
+        ];
     }
 }

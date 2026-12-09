@@ -11,7 +11,7 @@
  * Aplikasi dan source code ini dirilis berdasarkan lisensi GPL V3
  *
  * Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  *
  * Dengan ini diberikan izin, secara gratis, kepada siapa pun yang mendapatkan salinan
  * dari perangkat lunak ini dan file dokumentasi terkait ("Aplikasi Ini"), untuk diperlakukan
@@ -29,7 +29,7 @@
  * @package   OpenSID
  * @author    Tim Pengembang OpenDesa
  * @copyright Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * @copyright Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * @copyright Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  * @license   http://www.gnu.org/licenses/gpl.html GPL V3
  * @link      https://github.com/OpenSID/OpenSID
  *
@@ -165,7 +165,8 @@ class DataSuratPenduduk extends CI_Controller
         $kk_level    = $data['individu']['kk_level'];
         $ada_anggota = in_array(SHDKEnum::KEPALA_KELUARGA, $filters['kk_level'] ?? []) || $kk_level == SHDKEnum::KEPALA_KELUARGA;
 
-        $data['anggota'] = $ada_anggota ? Keluarga::find($data['individu']['id_kk'])->anggota : null;
+        $data['anggota'] = $ada_anggota ? Keluarga::find($data['individu']['id_kk'])?->anggota : null;
+        $data['filters'] = $filters;
 
         $html = view('admin.surat.data_penduduk', $data, [], true);
 
@@ -195,7 +196,7 @@ class DataSuratPenduduk extends CI_Controller
                 ->toArray();
 
             if (count($dataPenduduk) == 1) {
-                $pendudukKait = $this->kategoriYangDikaitkan($dataPenduduk[0]['id'], $key);
+                $pendudukKait = $this->kategoriYangDikaitkan($dataPenduduk[0]['id'], $key, $surat);
                 $sumber       = array_merge($sumber, $pendudukKait);
             } else {
                 $sumber = array_merge($sumber, [
@@ -251,9 +252,19 @@ class DataSuratPenduduk extends CI_Controller
         return Keluarga::with('anggota')->find($data['individu']['id_kk'])->anggota;
     }
 
-    private function kategoriYangDikaitkan($id, $hubunganForm): array
+    private function kategoriYangDikaitkan($id, $hubunganForm, ?FormatSurat $surat = null): array
     {
         $data = ['individu' => Penduduk::findOrFail($id), 'anggota' => null, 'kategori' => $hubunganForm];
+
+        if ($surat) {
+            $filters = collect($surat->form_isian->{$hubunganForm})->toArray();
+            unset($filters['data']);
+            $kk_level    = $data['individu']['kk_level'];
+            $ada_anggota = in_array(SHDKEnum::KEPALA_KELUARGA, $filters['kk_level'] ?? []) || $kk_level == SHDKEnum::KEPALA_KELUARGA;
+
+            $data['anggota'] = $ada_anggota ? Keluarga::find($data['individu']['id_kk'])?->anggota : null;
+            $data['filters'] = $filters;
+        }
 
         $html = view('admin.surat.data_penduduk', $data, [], true);
 

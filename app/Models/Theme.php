@@ -11,7 +11,7 @@
  * Aplikasi dan source code ini dirilis berdasarkan lisensi GPL V3
  *
  * Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  *
  * Dengan ini diberikan izin, secara gratis, kepada siapa pun yang mendapatkan salinan
  * dari perangkat lunak ini dan file dokumentasi terkait ("Aplikasi Ini"), untuk diperlakukan
@@ -29,7 +29,7 @@
  * @package   OpenSID
  * @author    Tim Pengembang OpenDesa
  * @copyright Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * @copyright Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * @copyright Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  * @license   http://www.gnu.org/licenses/gpl.html GPL V3
  * @link      https://github.com/OpenSID/OpenSID
  *
@@ -38,11 +38,51 @@
 namespace App\Models;
 
 use App\Traits\ConfigId;
+use Illuminate\Support\Facades\File;
 use Illuminate\Support\Str;
 use Rennokki\QueryCache\Traits\QueryCacheable;
 
 defined('BASEPATH') || exit('No direct script access allowed');
 
+/**
+ * @property int $id
+ * @property int $config_id
+ * @property string $nama
+ * @property string|null $slug
+ * @property string $versi
+ * @property int $sistem
+ * @property string $path
+ * @property bool $status
+ * @property string|null $keterangan
+ * @property array<array-key, mixed>|null $opsi
+ * @property \Illuminate\Support\Carbon|null $created_at
+ * @property \Illuminate\Support\Carbon|null $updated_at
+ * @property-read string $asset_path
+ * @property-read mixed $config
+ * @property-read mixed $full_path
+ * @property-read string $view_path
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Theme isActive()
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Theme isNotActive()
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Theme newModelQuery()
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Theme newQuery()
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Theme query()
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Theme sistem($status = '1')
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Theme status($status = '1')
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Theme whereConfigId($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Theme whereCreatedAt($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Theme whereId($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Theme whereKeterangan($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Theme whereNama($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Theme whereOpsi($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Theme wherePath($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Theme whereSistem($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Theme whereSlug($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Theme whereStatus($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Theme whereUpdatedAt($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Theme whereVersi($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Theme withoutConfigId($configId = '')
+ * @mixin \Eloquent
+ */
 class Theme extends BaseModel
 {
     use ConfigId;
@@ -115,6 +155,8 @@ class Theme extends BaseModel
 
         static::deleting(static function ($model): void {
             deleteDir($model->full_path);
+
+            File::deleteDirectory(public_path("themes/{$model->slug}"));
 
             cache()->forget('theme_active');
         });
@@ -197,6 +239,8 @@ class Theme extends BaseModel
         $defaultTheme = self::sistem(1)->where('slug', self::DEFAULT_THEME)->first();
         if ($defaultTheme) {
             $defaultTheme->update(['status' => 1]);
+
+            (new \App\Actions\Theme\PublishThemeAsset())->handle($defaultTheme);
         }
 
         return self::isActive()->first();

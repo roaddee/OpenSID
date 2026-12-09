@@ -11,7 +11,7 @@
  * Aplikasi dan source code ini dirilis berdasarkan lisensi GPL V3
  *
  * Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  *
  * Dengan ini diberikan izin, secara gratis, kepada siapa pun yang mendapatkan salinan
  * dari perangkat lunak ini dan file dokumentasi terkait ("Aplikasi Ini"), untuk diperlakukan
@@ -29,7 +29,7 @@
  * @package   OpenSID
  * @author    Tim Pengembang OpenDesa
  * @copyright Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * @copyright Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * @copyright Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  * @license   http://www.gnu.org/licenses/gpl.html GPL V3
  * @link      https://github.com/OpenSID/OpenSID
  *
@@ -292,7 +292,7 @@ class Import
                 $nomor      = $cells[0]->getValue();
                 $pertanyaan = $cells[1]->getValue();
 
-                if (empty($nomor) || empty($pertanyaan)) {
+                if (null === $nomor || $nomor === '' || null === $pertanyaan || $pertanyaan === '') {
                     $this->addError("Sheet pertanyaan (baris {$index}): Nomor dan Pertanyaan tidak boleh kosong");
 
                     continue;
@@ -341,7 +341,7 @@ class Import
                 $kode_pertanyaan = $cells[0]->getValue();
                 $jawaban         = $cells[2]->getValue();
 
-                if (empty($kode_pertanyaan) || empty($jawaban)) {
+                if (null === $kode_pertanyaan || $kode_pertanyaan === '' || null === $jawaban || $jawaban === '') {
                     $this->addError("Sheet jawaban (baris {$index}): Kode Pertanyaan dan Jawaban tidak boleh kosong");
 
                     continue;
@@ -447,7 +447,7 @@ class Import
                 $minval = $cells[1]->getValue();
                 $maxval = $cells[2]->getValue();
 
-                if (empty($nama) || $minval === '' || $maxval === '') {
+                if (null === $nama || $nama === '' || null === $minval || $minval === '' || null === $maxval || $maxval === '') {
                     $this->addError("Sheet klasifikasi (baris {$index}): Nama, Nilai Minimal, dan Nilai Maksimal tidak boleh kosong");
 
                     continue;

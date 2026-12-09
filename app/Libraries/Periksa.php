@@ -11,7 +11,7 @@
  * Aplikasi dan source code ini dirilis berdasarkan lisensi GPL V3
  *
  * Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  *
  * Dengan ini diberikan izin, secara gratis, kepada siapa pun yang mendapatkan salinan
  * dari perangkat lunak ini dan file dokumentasi terkait ("Aplikasi Ini"), untuk diperlakukan
@@ -29,7 +29,7 @@
  * @package   OpenSID
  * @author    Tim Pengembang OpenDesa
  * @copyright Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * @copyright Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * @copyright Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  * @license   http://www.gnu.org/licenses/gpl.html GPL V3
  * @link      https://github.com/OpenSID/OpenSID
  *
@@ -40,7 +40,9 @@ namespace App\Libraries;
 use App\Enums\PeristiwaPendudukEnum;
 use App\Enums\SHDKEnum;
 use App\Enums\StatusDasarEnum;
+use App\Models\Artikel;
 use App\Models\GrupAkses;
+use App\Models\Kategori;
 use App\Models\Keluarga;
 use App\Models\KlasifikasiSurat;
 use App\Models\LogPenduduk;
@@ -53,14 +55,14 @@ use App\Models\SettingAplikasi;
 use App\Models\SuplemenTerdata;
 use App\Models\User;
 use App\Traits\Collation;
-use Database\Seeders\DataAwal\SettingAplikasi as SettingAplikasiSeeder;
-use Illuminate\Support\Facades\Artisan;
+use App\Traits\Migrator;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
 class Periksa
 {
     use Collation;
+    use Migrator;
 
     private array $databaseOption;
     private array $periksa = [];
@@ -135,6 +137,47 @@ class Periksa
             ->get();
     }
 
+    // Penduduk berstatus hidup tapi tidak punya satu pun baris log_penduduk, biasanya
+    // karena data diperbaiki langsung lewat database (bukan lewat menu resmi).
+    // Karena Buku Rekapitulasi Penduduk (LogPenduduk::rekapitulasiList) dan
+    // Penduduk::awalBulan() menghitung jumlah penduduk dari log_penduduk (bukan dari
+    // status_dasar), penduduk ini tidak akan pernah ikut terhitung di rekapitulasi
+    // meskipun sudah tampil di jumlah penduduk dashboard. Lihat issue #11916.
+    public function deteksiPendudukTanpaLogPenduduk()
+    {
+        return Penduduk::select('id', 'nama', 'nik', 'status_dasar', 'alamat_sekarang', 'created_at')
+            ->where('status_dasar', StatusDasarEnum::HIDUP)
+            ->where('is_historical', false)
+            ->whereDoesntHave('log')
+            ->get();
+    }
+
+    // Penduduk yang punya log keluar (mati/pindah/hilang) tapi tidak punya satu pun
+    // log masuk (lahir/pindah masuk). Saldo di LogPenduduk::rekapitulasiList() dihitung
+    // sebagai (peristiwa masuk - peristiwa keluar), sehingga penduduk seperti ini
+    // dikurangi tanpa pernah ditambahkan dan membuat saldo lebih kecil dari yang
+    // sebenarnya. Berbeda dari deteksiPendudukTanpaLogPenduduk() di atas (yang menjaring
+    // penduduk tanpa log sama sekali), kasus ini justru punya log, hanya pasangan log
+    // masuknya yang hilang. Lihat issue #11916.
+    public function deteksiPendudukTanpaLogMasuk()
+    {
+        $kodeMasuk = [
+            PeristiwaPendudukEnum::BARU_LAHIR->value,
+            PeristiwaPendudukEnum::BARU_PINDAH_MASUK->value,
+        ];
+        $kodeKeluar = [
+            PeristiwaPendudukEnum::MATI->value,
+            PeristiwaPendudukEnum::PINDAH_KELUAR->value,
+            PeristiwaPendudukEnum::HILANG->value,
+        ];
+
+        return Penduduk::select('id', 'nama', 'nik', 'status_dasar', 'alamat_sekarang', 'created_at')
+            ->where('is_historical', false)
+            ->whereHas('log', static fn ($q) => $q->whereIn('kode_peristiwa', $kodeKeluar))
+            ->whereDoesntHave('log', static fn ($q) => $q->whereIn('kode_peristiwa', $kodeMasuk))
+            ->get();
+    }
+
     public function deteksiLogKeluargaBermasalah()
     {
         return Keluarga::whereDoesntHave('LogKeluarga')->get();
@@ -198,6 +241,54 @@ class Periksa
     public function getPeriksa(): array
     {
         return $this->periksa;
+    }
+
+    public function lepasKaitanKkLama(int $id): void
+    {
+        session(['user_id' => session('user_id') ?: 1]);
+
+        $keluarga = Keluarga::find($id);
+
+        if ($keluarga) {
+            $keluarga->update(['nik_kepala' => null]);
+            log_message('notice', "Keterkaitan KK lama untuk ID {$id} telah dilepas dengan mengosongkan nik_kepala.");
+        } else {
+            log_message('notice', "Gagal melepas kaitan KK lama, ID keluarga {$id} tidak ditemukan.");
+        }
+    }
+
+    public function perbaikiArtikelKategoriOrphanFleksibel(array $petaArtikelKategori): void
+    {
+        foreach ($petaArtikelKategori as $artikelId => $idKategori) {
+            Artikel::withoutGlobalScopes()
+                ->where('id', (int) $artikelId)
+                ->where('config_id', identitas('id'))
+                ->update(['id_kategori' => $idKategori, 'tipe' => 'dinamis']);
+        }
+
+        Log::notice('Berhasil memperbaiki id_kategori pada ' . count($petaArtikelKategori) . ' artikel dengan kategori tidak valid.');
+
+        // Setelah data bersih, langsung tambahkan relasi FK jika belum ada
+        if (! $this->cekForeignKeyArtikelKategori()) {
+            $this->tambahRelasiArtikelKategori();
+        }
+    }
+
+    public function perbaikiArtikelUserOrphanFleksibel(array $petaArtikelUser): void
+    {
+        foreach ($petaArtikelUser as $artikelId => $idUser) {
+            Artikel::withoutGlobalScopes()
+                ->where('id', (int) $artikelId)
+                ->where('config_id', identitas('id'))
+                ->update(['id_user' => $idUser]);
+        }
+
+        Log::notice('Berhasil memperbaiki id_user pada ' . count($petaArtikelUser) . ' artikel dengan penulis tidak valid.');
+
+        // Setelah data bersih, langsung tambahkan relasi FK jika belum ada
+        if (! $this->cekForeignKeyArtikelUser()) {
+            $this->tambahRelasiArtikelUser();
+        }
     }
 
     private function deteksiMasalah()
@@ -273,6 +364,18 @@ class Periksa
             $this->periksa['log_penduduk_asing'] = $logPendudukAsing->toArray();
         }
 
+        $pendudukTanpaLogPenduduk = $this->deteksiPendudukTanpaLogPenduduk();
+        if (! $pendudukTanpaLogPenduduk->isEmpty()) {
+            $this->periksa['masalah'][]                   = 'penduduk_tanpa_log_penduduk';
+            $this->periksa['penduduk_tanpa_log_penduduk'] = $pendudukTanpaLogPenduduk->toArray();
+        }
+
+        $pendudukTanpaLogMasuk = $this->deteksiPendudukTanpaLogMasuk();
+        if (! $pendudukTanpaLogMasuk->isEmpty()) {
+            $this->periksa['masalah'][]               = 'penduduk_tanpa_log_masuk';
+            $this->periksa['penduduk_tanpa_log_masuk'] = $pendudukTanpaLogMasuk->toArray();
+        }
+
         $logKeluargaBermasalah = $this->deteksiLogKeluargaBermasalah();
         if (! $logKeluargaBermasalah->isEmpty()) {
             $this->periksa['masalah'][]               = 'log_keluarga_bermasalah';
@@ -302,6 +405,12 @@ class Periksa
         if (! $nikKepalaBukanKepalaKeluarga->isEmpty()) {
             $this->periksa['masalah'][]                        = 'nik_kepala_bukan_kepala_keluarga';
             $this->periksa['nik_kepala_bukan_kepala_keluarga'] = $nikKepalaBukanKepalaKeluarga->toArray();
+        }
+
+        $keuanganTemplateTidakSama = $this->deteksiKeuanganTemplateTidakSama();
+        if (! empty($keuanganTemplateTidakSama)) {
+            $this->periksa['masalah'][]                     = 'keuangan_template_tidak_sama';
+            $this->periksa['keuangan_template_tidak_sama'] = $keuanganTemplateTidakSama;
         }
 
         // keluarga tanpa nik_kepala
@@ -335,6 +444,53 @@ class Periksa
             $this->periksa['data_null'] = $dataNull->toArray();
         }
 
+        $dataDuplikatArtikel = $this->deteksiDataDuplikatArtikel();
+        if (! $dataDuplikatArtikel->isEmpty()) {
+            $this->periksa['masalah'][]            = 'data_duplikatartikel';
+            $this->periksa['data_duplikatartikel'] = $dataDuplikatArtikel->toArray();
+        }
+
+        // Cek relasi artikel ke kategori (FK artikel_kategori_2026_fk)
+        if (! $this->cekForeignKeyArtikelKategori()) {
+            $artikelKategoriOrphan = $this->deteksiArtikelKategoriOrphan();
+            if (! $artikelKategoriOrphan->isEmpty()) {
+                $this->periksa['masalah'][]               = 'artikel_kategori_orphan';
+                $this->periksa['artikel_kategori_orphan'] = $artikelKategoriOrphan->toArray();
+                $this->periksa['daftar_kategori_aktif']   = Kategori::withoutGlobalScopes()
+                    ->where('config_id', identitas('id'))
+                    ->select(['id', 'kategori'])
+                    ->orderBy('kategori')
+                    ->get()
+                    ->toArray();
+                // Relasi FK akan ditambahkan otomatis setelah orphan diperbaiki,
+                // jadi tidak perlu ditampilkan sebagai masalah terpisah.
+            } else {
+                // Tidak ada orphan, tapi FK belum ada — tampilkan sebagai masalah mandiri.
+                $this->periksa['masalah'][] = 'relasi_artikel_kategori_tidak_ada';
+            }
+        }
+
+        // Cek relasi artikel ke user (FK artikel_kategori_id_user_2026_fk)
+        if (! $this->cekForeignKeyArtikelUser()) {
+            $artikelUserOrphan = $this->deteksiArtikelUserOrphan();
+            if (! $artikelUserOrphan->isEmpty()) {
+                $this->periksa['masalah'][]           = 'artikel_user_orphan';
+                $this->periksa['artikel_user_orphan'] = $artikelUserOrphan->toArray();
+                $this->periksa['daftar_user_aktif']   = User::withoutGlobalScopes()
+                    ->where('config_id', identitas('id'))
+                    ->where('active', 1)
+                    ->select(['id', 'username', 'nama'])
+                    ->orderBy('nama')
+                    ->get()
+                    ->toArray();
+                // Relasi FK akan ditambahkan otomatis setelah orphan diperbaiki,
+                // jadi tidak perlu ditampilkan sebagai masalah terpisah.
+            } else {
+                // Tidak ada orphan, tapi FK belum ada — tampilkan sebagai masalah mandiri.
+                $this->periksa['masalah'][] = 'relasi_artikel_user_tidak_ada';
+            }
+        }
+
         $dataCluster = $this->deteksiDuplikasiCluster();
         if (! $dataCluster->isEmpty()) {
             $this->periksa['masalah'][]    = 'data_cluster';
@@ -359,18 +515,12 @@ class Periksa
             $this->periksa['modul_asing'] = $modulAsing->toArray();
         }
 
-        $settingAplikasiTidakLengkap = $this->deteksiSettingAplikasiTidakLengkap();
-        if (! empty($settingAplikasiTidakLengkap)) {
-            $this->periksa['masalah'][]                      = 'setting_aplikasi_tidak_lengkap';
-            $this->periksa['setting_aplikasi_tidak_lengkap'] = $settingAplikasiTidakLengkap;
-        }
-
         return $calon;
     }
 
     private function deteksiCollationTableTidakSesuai()
     {
-        return DB::select("SELECT TABLE_NAME, TABLE_COLLATION FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_TYPE = 'BASE TABLE' AND TABLE_SCHEMA = '{$this->databaseOption['database']}' AND TABLE_COLLATION != '{$this->databaseOption['collation']}'");
+        return DB::select("SELECT TABLE_NAME, TABLE_COLLATION FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_TYPE = 'BASE TABLE' AND TABLE_SCHEMA = ? AND TABLE_COLLATION != ?", [$this->databaseOption['database'], $this->databaseOption['collation']]);
     }
 
     private function deteksiJabatan(): array
@@ -419,13 +569,6 @@ class Periksa
         return Penduduk::withOnly(['keluarga'])->whereIn('id', static fn ($q) => $q->select(['nik_kepala'])->from('tweb_keluarga'))->where('kk_level', '!=', SHDKEnum::KEPALA_KELUARGA)->get();
     }
 
-    private function deteksiKeluargaTanpaNikKepala()
-    {
-        $configId = identitas('id');
-
-        return Keluarga::selectRaw('tweb_keluarga.*, log_keluarga.id_peristiwa')->logTerakhir($configId, date('Y-m-d'))->with(['wilayah'])->whereNull('nik_kepala')->get();
-    }
-
     private function deteksiKlasifikasiSuratGanda()
     {
         $configId = identitas('id');
@@ -435,16 +578,18 @@ class Periksa
 
     private function deteksiKepalaRtmGanda()
     {
-        $rtmGandaTidakSinkron = Rtm::with('kepalaKeluarga')
-            ->whereIn('nik_kepala', static function ($q) {
+        return Rtm::with('kepalaKeluarga')
+            ->whereIn('nik_kepala', static function ($q): void {
                 $q->select('nik_kepala')
                     ->from('tweb_rtm')
                     ->groupBy('nik_kepala')
                     ->havingRaw('COUNT(*) > 1');
             })
             ->get()
-            ->filter(static function ($rtm) {
-                if (! $rtm->kepalaKeluarga) return true;
+            ->filter(static function ($rtm): bool {
+                if (! $rtm->kepalaKeluarga) {
+                    return true;
+                }
 
                 return $rtm->kepalaKeluarga->id_rtm != $rtm->no_kk;
             })
@@ -453,8 +598,6 @@ class Periksa
 
                 return $rtm;
             });
-
-        return $rtmGandaTidakSinkron;
 
     }
 
@@ -503,22 +646,30 @@ class Periksa
             ->get();
     }
 
+    private function deteksiDataDuplikatArtikel()
+    {
+        return Artikel::whereIn(
+            DB::raw('(slug, config_id)'),
+            static function ($query): void {
+                    $query->select('slug', 'config_id')
+                        ->from('artikel')
+                        ->groupBy('slug', 'config_id')
+                        ->havingRaw('COUNT(*) > 1');
+                }
+        )
+            ->orderBy('config_id')
+            ->orderBy('slug')
+            ->get();
+    }
+
     private function deteksiDuplikasiCluster()
     {
         return DB::table('tweb_wil_clusterdesa')
             ->where('config_id', identitas('id'))
-            ->whereIn(DB::raw('LOWER(TRIM(dusun))'), static function ($query) {
-                $query->selectRaw('LOWER(TRIM(dusun))')
-                    ->from('tweb_wil_clusterdesa')
-                    ->where('config_id', identitas('id'))
-                    ->groupBy(DB::raw('LOWER(TRIM(dusun))'))
-                    ->havingRaw('COUNT(DISTINCT BINARY TRIM(dusun)) > 1');
-            })
-            ->select(DB::raw('LOWER(TRIM(dusun)) as dusun_lower'), 'dusun')
-            ->orderByRaw('TRIM(dusun)')
-            ->get()
-            ->groupBy('dusun_lower')
-            ->map(static fn ($group) => $group->pluck('dusun')->unique()->values()->toArray())
+            ->pluck('dusun')
+            ->groupBy(static fn ($dusun) => strtolower(trim((string) $dusun)))
+            ->filter(static fn ($group): bool => $group->unique()->count() > 1)
+            ->map(static fn ($group) => $group->unique()->sort()->values()->toArray())
             ->values();
     }
 
@@ -527,36 +678,6 @@ class Periksa
         return Menu::where('parrent', '>', 0)
             ->whereDoesntHave('parent')
             ->get();
-    }
-
-    private function deteksiSettingAplikasiTidakLengkap(): array
-    {
-        $configId = identitas('id');
-
-        // Ambil data setting yang seharusnya ada dari seeder
-        $seeder     = new SettingAplikasiSeeder();
-        $dataSeeder = collect($seeder->getData())
-            ->whereNotIn('key', $seeder->unusedKeys())
-            ->pluck('key')
-            ->toArray();
-
-        // Ambil data setting yang ada di database
-        $dataDatabase = SettingAplikasi::where('config_id', $configId)
-            ->pluck('key')
-            ->toArray();
-
-        // Cari setting yang tidak ada di database
-        $settingTidakAda = array_diff($dataSeeder, $dataDatabase);
-
-        if (empty($settingTidakAda)) {
-            return [];
-        }
-
-        // Ambil detail setting yang tidak ada
-        return collect($seeder->getData())
-            ->whereIn('key', $settingTidakAda)
-            ->values()
-            ->toArray();
     }
 
     private function perbaikiAutoincrement(): void
@@ -690,10 +811,71 @@ class Periksa
         LogPenduduk::whereIn('id', array_column($this->periksa['log_penduduk_asing'], 'id'))->delete();
     }
 
+    private function perbaikiPendudukTanpaLogPenduduk(): void
+    {
+        $configId = identitas('id');
+        $userId   = ci_auth()->id ?? User::first()->id;
+
+        foreach ($this->periksa['penduduk_tanpa_log_penduduk'] as $penduduk) {
+            $tglLapor = $penduduk['created_at'] ? date('Y-m-d', strtotime((string) $penduduk['created_at'])) : date('Y-m-d');
+
+            LogPenduduk::create([
+                'config_id'      => $configId,
+                'id_pend'        => $penduduk['id'],
+                'kode_peristiwa' => PeristiwaPendudukEnum::BARU_PINDAH_MASUK->value,
+                'tgl_lapor'      => $tglLapor,
+                'tgl_peristiwa'  => $tglLapor,
+                'created_by'     => $userId,
+                'updated_by'     => $userId,
+            ]);
+
+            log_message('notice', "Berhasil menambahkan log_penduduk untuk penduduk ID {$penduduk['id']} ({$penduduk['nama']}) yang sebelumnya tidak tercatat, agar terhitung di Buku Rekapitulasi Penduduk.");
+        }
+    }
+
+    private function perbaikiPendudukTanpaLogMasuk(): void
+    {
+        $configId = identitas('id');
+        $userId   = ci_auth()->id ?? User::first()->id;
+
+        foreach ($this->periksa['penduduk_tanpa_log_masuk'] as $penduduk) {
+            // Log masuk harus mendahului log keluar. Dipakai created_at bila lebih awal,
+            // selain itu tanggal keluar paling awal — supaya pasangan (+1 masuk, -1 keluar)
+            // jatuh pada periode yang sama dan tidak memunculkan "datang" palsu di bulan berjalan.
+            $tglKeluar = LogPenduduk::where('id_pend', $penduduk['id'])
+                ->whereIn('kode_peristiwa', [
+                    PeristiwaPendudukEnum::MATI->value,
+                    PeristiwaPendudukEnum::PINDAH_KELUAR->value,
+                    PeristiwaPendudukEnum::HILANG->value,
+                ])
+                ->min('tgl_lapor');
+
+            $tglKeluar = $tglKeluar ? date('Y-m-d', strtotime((string) $tglKeluar)) : date('Y-m-d');
+            $tglDibuat = $penduduk['created_at'] ? date('Y-m-d', strtotime((string) $penduduk['created_at'])) : null;
+            $tglLapor  = ($tglDibuat && $tglDibuat <= $tglKeluar) ? $tglDibuat : $tglKeluar;
+
+            LogPenduduk::create([
+                'config_id'      => $configId,
+                'id_pend'        => $penduduk['id'],
+                'kode_peristiwa' => PeristiwaPendudukEnum::BARU_PINDAH_MASUK->value,
+                'tgl_lapor'      => $tglLapor,
+                'tgl_peristiwa'  => $tglLapor,
+                'created_by'     => $userId,
+                'updated_by'     => $userId,
+            ]);
+
+            log_message('notice', "Berhasil menambahkan log penduduk masuk untuk penduduk ID {$penduduk['id']} ({$penduduk['nama']}) yang sebelumnya hanya memiliki log keluar.");
+        }
+    }
+
     private function perbaikiLogKeluargaBermasalah(): void
     {
         $configId = identitas('id');
-        $userId   = ci_auth()->id;
+        // ci_auth()->id kosong pada konteks headless (mis. job Acak Data yang
+        // detached, tanpa sesi login) — tanpa fallback, SQL mentah menghasilkan
+        // "… , AS updated_by" dan perbaiki() gagal total. Samakan dengan pola di
+        // perbaikiKepalaKeluargaGanda (baris 471).
+        $userId   = ci_auth()->id ?? User::first()->id;
         $sql      = "
             INSERT INTO log_keluarga (config_id, id_kk, id_peristiwa, tgl_peristiwa, updated_by)
             SELECT
@@ -720,38 +902,6 @@ class Periksa
         GrupAkses::whereDoesntHave('modul')->delete();
     }
 
-    private function perbaikiSettingAplikasiTidakLengkap(): void
-    {
-        $configId = identitas('id');
-        $userId   = ci_auth()->id ?? 1;
-
-        if (empty($this->periksa['setting_aplikasi_tidak_lengkap'])) {
-            return;
-        }
-
-        // Insert setting yang tidak ada
-        foreach ($this->periksa['setting_aplikasi_tidak_lengkap'] as $setting) {
-            SettingAplikasi::updateOrCreate(
-                [
-                    'config_id' => $configId,
-                    'key'       => $setting['key'],
-                ],
-                [
-                    'judul'      => $setting['judul'],
-                    'value'      => $setting['value'],
-                    'keterangan' => $setting['keterangan'],
-                    'jenis'      => $setting['jenis'],
-                    'option'     => $setting['option'],
-                    'attribute'  => $setting['attribute'],
-                    'kategori'   => $setting['kategori'],
-                    'updated_by' => $userId,
-                ]
-            );
-
-            Log::notice("Setting aplikasi '{$setting['key']}' telah ditambahkan.");
-        }
-    }
-
     private function perbaikiKeluargaKepalaGanda(): void
     {
         $keluarga = $this->periksa['keluarga_kepala_ganda'];
@@ -769,14 +919,6 @@ class Periksa
         $penduduk = $this->periksa['nik_kepala_bukan_kepala_keluarga'];
         if ($penduduk) {
             Penduduk::whereIn('id', array_column($penduduk, 'id'))->update(['kk_level' => SHDKEnum::KEPALA_KELUARGA]);
-        }
-    }
-
-    private function perbaikiKeluargaTanpaNikKepala(): void
-    {
-        $keluarga = $this->periksa['keluarga_tanpa_nik_kepala'];
-        if ($keluarga) {
-            Keluarga::whereIn('id', array_column($keluarga, 'id'))->delete();
         }
     }
 
@@ -833,6 +975,14 @@ class Periksa
                 $this->perbaikiLogPendudukTidakSinkron();
                 break;
 
+            case 'penduduk_tanpa_log_penduduk':
+                $this->perbaikiPendudukTanpaLogPenduduk();
+                break;
+
+            case 'penduduk_tanpa_log_masuk':
+                $this->perbaikiPendudukTanpaLogMasuk();
+                break;
+
             // case 'keluarga_tanpa_nik_kepala':
             //     $this->perbaikiKeluargaTanpaNikKepala();
             //     break;
@@ -841,32 +991,357 @@ class Periksa
                 $this->perbaikiModulAsingGrupAkses();
                 break;
 
-            case 'setting_aplikasi_tidak_lengkap':
-                $this->perbaikiSettingAplikasiTidakLengkap();
-                break;
-
             case 'view_dokumen_hidup_tidak_ada':
-                Artisan::call('db:seed', ['--class' => \Database\Seeders\ViewDokumenHidupSeeder::class, '--force' => true]);
+                $this->runMigration('install/2025_12_22_080512_create_dokumen_hidup_view');
                 break;
 
             case 'view_keluarga_aktif_tidak_ada':
-                Artisan::call('db:seed', ['--class' => \Database\Seeders\ViewKeluargaAktifSeeder::class, '--force' => true]);
+                $this->runMigration('install/2025_12_22_080512_create_keluarga_aktif_view');
                 break;
 
             case 'view_master_inventaris_tidak_ada':
-                Artisan::call('db:seed', ['--class' => \Database\Seeders\ViewMasterInventarisSeeder::class, '--force' => true]);
+                $this->runMigration('install/2025_12_22_080512_create_master_inventaris_view');
                 break;
 
             case 'view_penduduk_hidup_tidak_ada':
-                Artisan::call('db:seed', ['--class' => \Database\Seeders\ViewPendudukHidupSeeder::class, '--force' => true]);
+                $this->runMigration('install/2025_12_22_080512_create_penduduk_hidup_view');
                 break;
 
             case 'view_rekap_mutasi_inventaris_tidak_ada':
-                Artisan::call('db:seed', ['--class' => \Database\Seeders\ViewRekapMutasiInventarisSeeder::class, '--force' => true]);
+                $this->runMigration('install/2025_12_22_080512_create_rekap_mutasi_inventaris_view');
+                break;
+
+            case 'artikel_kategori_orphan':
+                Log::notice('Masalah artikel_kategori_orphan memerlukan tindakan manual melalui antarmuka pengguna (UI).');
+                break;
+
+            case 'artikel_user_orphan':
+                Log::notice('Masalah artikel_user_orphan memerlukan tindakan manual melalui antarmuka pengguna (UI).');
+                break;
+
+            case 'relasi_artikel_kategori_tidak_ada':
+                $this->tambahRelasiArtikelKategori();
+                break;
+
+            case 'relasi_artikel_user_tidak_ada':
+                $this->tambahRelasiArtikelUser();
+                break;
+
+            case 'keuangan_template_tidak_sama':
+                $this->perbaikiKeuanganTemplate();
                 break;
 
             default:
                 break;
+        }
+    }
+
+    public function perbaikiKeuanganTemplateSingleItem(string $currentUuid = '', string $expectedUuid = '', ?string $expectedParentUuid = null, ?string $uraian = null): void
+    {
+        try {
+            DB::transaction(function () {
+                $fkChecksSemula = DB::selectOne('SELECT @@FOREIGN_KEY_CHECKS AS v')->v ?? 1;
+
+                try {
+                    DB::statement('SET FOREIGN_KEY_CHECKS=0;');
+
+                    // 1. Deteksi data tidak sesuai dan alihkan relasi di tabel 'keuangan'
+                    $invalidData = $this->deteksiKeuanganTemplateTidakSama();
+
+                    foreach ($invalidData as $item) {
+                        if (! empty($item['current_uuid']) && ! empty($item['expected_uuid']) && $item['current_uuid'] !== $item['expected_uuid']) {
+                            DB::table('keuangan')
+                                ->where('template_uuid', $item['current_uuid'])
+                                ->update(['template_uuid' => $item['expected_uuid']]);
+
+                            DB::table('keuangan_template')
+                                ->where('parent_uuid', $item['current_uuid'])
+                                ->where('uuid', '!=', $item['expected_uuid'])
+                                ->update(['parent_uuid' => $item['expected_uuid']]);
+                        }
+                    }
+
+                    // 2. Kosongkan & isi ulang tabel 'keuangan_template' dari seeder resmi
+                    DB::table('keuangan_template')->delete();
+
+                    $seederData = \Database\Seeders\KeuanganTemplateSeeder::listData();
+                    $now        = now();
+                    $insertData = [];
+                    $validUuids = [];
+
+                    foreach ($seederData as $template) {
+                        $validUuids[] = $template['uuid'];
+                        $insertData[] = [
+                            'uuid'        => $template['uuid'],
+                            'parent_uuid' => $template['parent_uuid'] ?? null,
+                            'uraian'      => $template['uraian'] ?? '',
+                            'created_by'  => 1,
+                            'updated_by'  => 1,
+                            'created_at'  => $now,
+                            'updated_at'  => $now,
+                        ];
+                    }
+
+                    foreach (array_chunk($insertData, 100) as $chunk) {
+                        DB::table('keuangan_template')->insertOrIgnore($chunk);
+                    }
+
+                    // 3. Pembersihan data invalid di tabel 'keuangan' berdasarkan tahun jika template_uuid tidak terdaftar
+                    $tahunList = DB::table('keuangan')->distinct()->pluck('tahun')->filter()->toArray();
+
+                    if (! empty($tahunList)) {
+                        DB::table('keuangan')
+                            ->whereIn('tahun', $tahunList)
+                            ->whereNotIn('template_uuid', $validUuids)
+                            ->delete();
+                    }
+                } finally {
+                    DB::statement('SET FOREIGN_KEY_CHECKS=' . (int) $fkChecksSemula . ';');
+                }
+            });
+
+            Log::notice('Berhasil memperbaiki struktur keuangan_template dan menyelaraskan data keuangan.');
+        } catch (\Throwable $e) {
+            Log::error('Gagal saat perbaikiKeuanganTemplateSingleItem: ' . $e->getMessage(), [
+                'currentUuid'  => $currentUuid,
+                'expectedUuid' => $expectedUuid,
+                'uraian'       => $uraian,
+                'file'         => $e->getFile(),
+                'line'         => $e->getLine(),
+                'exception'    => $e,
+            ]);
+
+            throw $e;
+        }
+    }
+
+    public function deteksiKeuanganTemplateTidakSama(): array
+    {
+        $seederData    = \Database\Seeders\KeuanganTemplateSeeder::listData();
+        $seederUuidMap = [];
+        $seederMap     = [];
+
+        foreach ($seederData as $item) {
+            $seederUuidMap[$item['uuid']] = $item;
+            $key                          = strtolower(trim($item['uraian']));
+
+            if (! isset($seederMap[$key])) {
+                $seederMap[$key] = [];
+            }
+
+            $seederMap[$key][] = $item;
+        }
+
+        $all_data         = DB::table('keuangan_template')->get();
+        $invalid          = [];
+        $validUuidPattern = '/^\d+(\.\d+)*(-[\d-]+)?$/';
+
+        foreach ($all_data as $row) {
+            $uraianKey            = strtolower(trim($row->uraian));
+            $expected_uuid        = null;
+            $expected_parent_uuid = null;
+            $isAmbiguous          = false;
+            $isUuidValidFormat    = preg_match($validUuidPattern, $row->uuid);
+            $isParentValidFormat  = $row->parent_uuid === null || preg_match($validUuidPattern, $row->parent_uuid);
+
+            if (isset($seederMap[$uraianKey])) {
+                $candidates = $seederMap[$uraianKey];
+                $bestCand   = null;
+
+                // Prioritas 1: Exact match uuid & parent_uuid
+                foreach ($candidates as $cand) {
+                    if ($cand['uuid'] === $row->uuid && $cand['parent_uuid'] === $row->parent_uuid) {
+                        $bestCand = $cand;
+                        break;
+                    }
+                }
+
+                // Prioritas 2: Match uuid
+                if (! $bestCand) {
+                    foreach ($candidates as $cand) {
+                        if ($cand['uuid'] === $row->uuid) {
+                            $bestCand = $cand;
+                            break;
+                        }
+                    }
+                }
+
+                // Prioritas 3: Match parent_uuid
+                if (! $bestCand && $row->parent_uuid) {
+                    foreach ($candidates as $cand) {
+                        if ($cand['parent_uuid'] === $row->parent_uuid) {
+                            $bestCand = $cand;
+                            break;
+                        }
+                    }
+                }
+
+                // Prioritas 4: uraian sama tidak unik di seeder (mis. "Lain-lain") dan tidak ada
+                // kecocokan uuid/parent_uuid sama sekali; jangan asal pilih candidate pertama
+                // karena bisa memindahkan relasi keuangan ke uuid yang salah. Tandai ambigu dan
+                // biarkan admin mengonfirmasi manual.
+                if (! $bestCand) {
+                    if (count($candidates) > 1) {
+                        $isAmbiguous = true;
+                    }
+
+                    $bestCand = $candidates[0];
+                }
+
+                if (! $isAmbiguous) {
+                    $expected_uuid        = $bestCand['uuid'];
+                    $expected_parent_uuid = $bestCand['parent_uuid'];
+                }
+            } else {
+                if (! $isUuidValidFormat) {
+                    $expected_uuid        = '4.1';
+                    $expected_parent_uuid = '4';
+                }
+            }
+
+            if ($isAmbiguous) {
+                $invalid[] = [
+                    'current_uuid'         => $row->uuid,
+                    'current_parent_uuid'  => $row->parent_uuid,
+                    'uraian'               => $row->uraian,
+                    'expected_uuid'        => null,
+                    'expected_parent_uuid' => null,
+                    'problems'             => "uraian '{$row->uraian}' tidak unik di seeder (" . count($candidates) . ' kandidat) dan tidak ada kecocokan uuid/parent_uuid; perlu konfirmasi manual.',
+                    'tindakan'             => 'Perlu Konfirmasi (Ambigu)',
+                ];
+
+                continue;
+            }
+
+            if ($expected_uuid !== null) {
+                $problems = [];
+
+                if ($row->uuid !== $expected_uuid || ! $isUuidValidFormat) {
+                    $problems[] = "uuid = {$row->uuid} (format tidak sesuai, harusnya = {$expected_uuid})";
+                }
+
+                if ($row->parent_uuid !== $expected_parent_uuid || ! $isParentValidFormat) {
+                    $parentExpectStr = $expected_parent_uuid !== null ? "'{$expected_parent_uuid}'" : 'null';
+                    $parentCurrStr   = $row->parent_uuid !== null ? "'{$row->parent_uuid}'" : 'null';
+                    $problems[]      = "parent_uuid = {$parentCurrStr} (format tidak sesuai, harusnya = {$parentExpectStr})";
+                }
+
+                if (! empty($problems)) {
+                    $tindakan = 'Perbarui Parent UUID';
+
+                    if ($row->uuid !== $expected_uuid) {
+                        $tindakan = 'Hapus & Pindahkan Relasi';
+                    }
+
+                    $invalid[] = [
+                        'current_uuid'         => $row->uuid,
+                        'current_parent_uuid'  => $row->parent_uuid,
+                        'uraian'               => $row->uraian,
+                        'expected_uuid'        => $expected_uuid,
+                        'expected_parent_uuid' => $expected_parent_uuid,
+                        'problems'             => implode('; ', $problems),
+                        'tindakan'             => $tindakan,
+                    ];
+                }
+            }
+        }
+
+        return $invalid;
+    }
+
+    private function perbaikiKeuanganTemplate(): void
+    {
+        $this->perbaikiKeuanganTemplateSingleItem();
+    }
+
+    private function deteksiArtikelKategoriOrphan()
+    {
+        return Artikel::withoutGlobalScopes()
+            ->where('config_id', identitas('id'))
+            ->whereNotNull('id_kategori')
+            ->whereDoesntHave('category')
+            ->select(['id', 'judul', 'id_kategori', 'tgl_upload'])
+            ->orderBy('id_kategori')
+            ->get();
+    }
+
+    private function deteksiArtikelUserOrphan()
+    {
+        return Artikel::withoutGlobalScopes()
+            ->where('config_id', identitas('id'))
+            ->whereNotNull('id_user')
+            ->whereDoesntHave('author')
+            ->select(['id', 'judul', 'id_user', 'tgl_upload'])
+            ->orderBy('id_user')
+            ->get();
+    }
+
+    private function cekForeignKeyArtikelKategori(): bool
+    {
+        return DB::table('INFORMATION_SCHEMA.REFERENTIAL_CONSTRAINTS')
+            ->where('CONSTRAINT_SCHEMA', DB::getDatabaseName())
+            ->where('TABLE_NAME', 'artikel')
+            ->where('CONSTRAINT_NAME', 'artikel_kategori_2026_fk')
+            ->where('REFERENCED_TABLE_NAME', 'kategori')
+            ->exists();
+    }
+
+    private function cekForeignKeyArtikelUser(): bool
+    {
+        return DB::table('INFORMATION_SCHEMA.REFERENTIAL_CONSTRAINTS')
+            ->where('CONSTRAINT_SCHEMA', DB::getDatabaseName())
+            ->where('TABLE_NAME', 'artikel')
+            ->where('CONSTRAINT_NAME', 'artikel_kategori_id_user_2026_fk')
+            ->where('REFERENCED_TABLE_NAME', 'user')
+            ->exists();
+    }
+
+    private function tambahRelasiArtikelKategori(): void
+    {
+        // Hapus FK lama jika masih ada
+        $this->hapusForeignKey('artikel_kategori_fk', 'artikel', 'kategori');
+
+        // Bersihkan orphan (seluruh konfigurasi) termasuk update kolom tipe sebagai safety net,
+        // karena tambahForeignKey() tidak mengetahui kolom tipe milik artikel.
+        DB::table('artikel')
+            ->where(static function ($q): void {
+                $q->whereNotNull('id_kategori')
+                    ->whereNotIn('id_kategori', static fn ($sub) => $sub->select('id')->from('kategori'));
+            })
+            ->orWhere('id_kategori', 0)
+            ->update(['id_kategori' => null, 'tipe' => 'dinamis']);
+
+        $berhasil = $this->tambahForeignKey(
+            'artikel_kategori_2026_fk',
+            'artikel',
+            'id_kategori',
+            'kategori',
+            'id',
+            setForeignToNull: false, // sudah dibersihkan di atas
+        );
+
+        if ($berhasil) {
+            Log::notice('Berhasil menambahkan relasi (foreign key) artikel ke kategori.');
+        }
+    }
+
+    private function tambahRelasiArtikelUser(): void
+    {
+        // Hapus FK lama jika masih ada
+        $this->hapusForeignKey('artikel_kategori_id_user_fk', 'artikel', 'user');
+
+        $berhasil = $this->tambahForeignKey(
+            'artikel_kategori_id_user_2026_fk',
+            'artikel',
+            'id_user',
+            'user',
+            'id',
+            setForeignToNull: true,
+            onDeleteAction: 'SET NULL',
+        );
+
+        if ($berhasil) {
+            Log::notice('Berhasil menambahkan relasi (foreign key) artikel ke user.');
         }
     }
 }

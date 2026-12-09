@@ -11,7 +11,7 @@
  * Aplikasi dan source code ini dirilis berdasarkan lisensi GPL V3
  *
  * Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  *
  * Dengan ini diberikan izin, secara gratis, kepada siapa pun yang mendapatkan salinan
  * dari perangkat lunak ini dan file dokumentasi terkait ("Aplikasi Ini"), untuk diperlakukan
@@ -29,7 +29,7 @@
  * @package   OpenSID
  * @author    Tim Pengembang OpenDesa
  * @copyright Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * @copyright Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * @copyright Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  * @license   http://www.gnu.org/licenses/gpl.html GPL V3
  * @link      https://github.com/OpenSID/OpenSID
  *
@@ -39,6 +39,8 @@ defined('BASEPATH') || exit('No direct script access allowed');
 
 use App\Enums\AktifEnum;
 use App\Enums\SasaranEnum;
+use App\Enums\StatusEnum;
+use App\Enums\StatusDasarEnum;
 use App\Imports\BantuanImports;
 use App\Models\Bantuan;
 use App\Models\BantuanPeserta;
@@ -94,9 +96,9 @@ class Program_bantuan extends Admin_Controller
     public function datatables()
     {
         if ($this->input->is_ajax_request()) {
-            $status     = $this->input->get('status') ?? null;
-            $sasaran    = $this->input->get('sasaran') ?? null;
-            $program_id = $this->input->get('program_id') ?? null;
+            $status     = $this->input->post_get('status') ?? null;
+            $sasaran    = $this->input->post_get('sasaran') ?? null;
+            $program_id = $this->input->post_get('program_id') ?? null;
 
             $query = Bantuan::getProgram($program_id)
                 ->status($status)
@@ -108,7 +110,7 @@ class Program_bantuan extends Admin_Controller
                     $openKab = null === $row->config_id ? 'disabled' : '';
 
                     $aksi = View::make('admin.layouts.components.buttons.rincian', [
-                        'url' => "../peserta_bantuan/detail_clear/{$row->id}",
+                        'url' => site_url("peserta_bantuan/detail_clear/{$row->id}"),
                     ])->render();
 
                     $aksi .= View::make('admin.layouts.components.buttons.edit', [
@@ -134,7 +136,8 @@ class Program_bantuan extends Admin_Controller
                 ->editColumn('tampil_tanggal', static fn ($row): string|null => fTampilTgl($row->sdate, $row->edate))
                 ->editColumn('sasaran', static fn ($row): string|null => SasaranEnum::valueOf($row->sasaran))
                 ->editColumn('status_masa_aktif', static fn ($row): string => $row->status_masa_aktif === 'Aktif' ? '<span class="label label-success">' . $row->status_masa_aktif . '</span>' : '<span class="label label-danger">' . $row->status_masa_aktif . '</span>')
-                ->rawColumns(['aksi', 'status_masa_aktif'])
+                ->editColumn('status_publikasi', static fn ($row): string => $row->publikasi == StatusEnum::YA ? '<span class="label label-success">Aktif</span>' : '<span class="label label-danger">Tidak Aktif</span>')
+                ->rawColumns(['aksi', 'status_masa_aktif', 'status_publikasi'])
                 ->make();
         }
 
@@ -150,33 +153,16 @@ class Program_bantuan extends Admin_Controller
             $peserta  = BantuanPeserta::where('program_id', '=', $bantuan)->pluck('peserta');
             $kk_level = Bantuan::where('id', '=', $bantuan)->first()->kk_level;
 
-            switch ($sasaran) {
-                case 1:
-                    $this->get_pilihan_penduduk($cari, $peserta);
-                    break;
-
-                case 2:
-                    $this->get_pilihan_kk($cari, $peserta, $kk_level);
-                    break;
-
-                case 3:
-                    $this->get_pilihan_rtm($cari, $peserta);
-                    break;
-
-                case 4:
-                    $this->get_pilihan_kelompok($cari, $peserta);
-                    break;
-
-                default:
-            }
+            return match ((int) $sasaran) {
+                1 => $this->get_pilihan_penduduk($cari, $peserta),
+                2 => $this->get_pilihan_kk($cari, $peserta, $kk_level),
+                3 => $this->get_pilihan_rtm($cari, $peserta),
+                4 => $this->get_pilihan_kelompok($cari, $peserta),
+                default => show_404(),
+            };
         }
 
         return show_404();
-    }
-
-    public function panduan(): void
-    {
-        view('admin.program_bantuan.panduan');
     }
 
     public function create(): void
@@ -380,7 +366,7 @@ class Program_bantuan extends Admin_Controller
         $list_sasaran = array_keys(unserialize(SASARAN));
 
         foreach ($list_sasaran as $sasaran) {
-            $invalid = Bantuan::peserta_tidak_valid($sasaran);
+            $invalid = array_merge($invalid, Bantuan::peserta_tidak_valid($sasaran));
         }
 
         $duplikat     = [];
@@ -422,6 +408,7 @@ class Program_bantuan extends Admin_Controller
                         ->orWhere('nama', 'like', "%{$cari}%");
                 });
             })
+            ->whereNot('status_dasar', StatusDasarEnum::MATI) // Tidak menampilkan penduduk yang sudah mati
             ->whereNotIn('nik', $peserta)
             ->paginate(10);
 
@@ -459,6 +446,7 @@ class Program_bantuan extends Admin_Controller
                 });
             })
             ->whereIn('tweb_penduduk.kk_level', $kk_level)
+            ->whereNot('tweb_penduduk.status_dasar', StatusDasarEnum::MATI) // Tidak menampilkan penduduk yang sudah mati
             ->whereNotIn('keluarga_aktif.no_kk', $peserta)
             ->orderBy('tweb_penduduk.id_kk')
             ->paginate(10);
@@ -485,6 +473,7 @@ class Program_bantuan extends Admin_Controller
                         ->orWhere('id_rtm', 'like', "%{$cari}%");
                 });
             })
+            ->whereNot('status_dasar', StatusDasarEnum::MATI) // Tidak menampilkan penduduk yang sudah mati
             ->whereHas('rtm', static function ($query) use ($peserta): void {
                 $query->whereNotIn('no_kk', $peserta);
             })
@@ -514,6 +503,7 @@ class Program_bantuan extends Admin_Controller
                         ->orWhere('tweb_penduduk.nama', 'like', "%{$cari}%");
                 });
             })
+            ->whereNot('tweb_penduduk.status_dasar', StatusDasarEnum::MATI) // Tidak menampilkan penduduk yang sudah mati
             ->whereNotIn('kelompok.id', $peserta)
             ->paginate(10);
 
@@ -536,6 +526,7 @@ class Program_bantuan extends Admin_Controller
         $this->form_validation->set_rules('sdate', 'Tanggal awal', 'required');
         $this->form_validation->set_rules('edate', 'Tanggal akhir', 'required');
         $this->form_validation->set_rules('asaldana', 'Asal Dana', 'required');
+        $this->form_validation->set_rules('publikasi', 'Publikasi', 'required');
     }
 
     private function validasi_bantuan(array $post): array
@@ -547,13 +538,14 @@ class Program_bantuan extends Admin_Controller
 
         return [
             // Ambil dan bersihkan data input
-            'sasaran'  => $post['cid'],
-            'nama'     => nomor_surat_keputusan($post['nama']),
-            'ndesc'    => htmlentities((string) $post['ndesc']),
-            'asaldana' => $post['asaldana'],
-            'sdate'    => date('Y-m-d', strtotime((string) $post['sdate'])),
-            'edate'    => date('Y-m-d', strtotime((string) $post['edate'])),
-            'kk_level' => $kk_level,
+            'sasaran'   => $post['cid'],
+            'nama'      => nomor_surat_keputusan($post['nama']),
+            'ndesc'     => htmlentities((string) $post['ndesc']),
+            'asaldana'  => $post['asaldana'],
+            'sdate'     => date('Y-m-d', strtotime((string) $post['sdate'])),
+            'edate'     => date('Y-m-d', strtotime((string) $post['edate'])),
+            'kk_level'  => $kk_level,
+            'publikasi' => $post['publikasi'],
         ];
     }
 }

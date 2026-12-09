@@ -11,7 +11,7 @@
  * Aplikasi dan source code ini dirilis berdasarkan lisensi GPL V3
  *
  * Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  *
  * Dengan ini diberikan izin, secara gratis, kepada siapa pun yang mendapatkan salinan
  * dari perangkat lunak ini dan file dokumentasi terkait ("Aplikasi Ini"), untuk diperlakukan
@@ -29,7 +29,7 @@
  * @package   OpenSID
  * @author    Tim Pengembang OpenDesa
  * @copyright Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * @copyright Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * @copyright Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  * @license   http://www.gnu.org/licenses/gpl.html GPL V3
  * @link      https://github.com/OpenSID/OpenSID
  *
@@ -125,98 +125,23 @@ class Keluar extends Admin_Controller
     public function datatables()
     {
         if ($this->input->is_ajax_request()) {
-            $canDelete       = can('h');
             $canUpdate       = can('u');
-            $state           = $this->input->get('state') ?? 'arsip';
-            $tahun           = $this->input->get('tahun');
-            $bulan           = $this->input->get('bulan');
-            $jenis           = $this->input->get('jenis');
+            $state           = $this->input->post_get('state') ?? 'arsip';
             $idJabatanKades  = kades()->id;
             $idJabatanSekdes = sekdes()->id;
             $jabatanId       = $this->isAdmin->jabatan_id;
             $operator        = false;
-            $isAdmin         = $this->isAdmin;
-            $redirectDelete  = '';
-            if (setting('tte')) {
-                switch($state) {
-                    case 'masuk':
-                        $redirectDelete = 'masuk';
-                        break;
+            $redirectDelete  = match ($state) {
+                'masuk' => setting('tte') ? 'masuk' : '',
+                'tolak' => setting('tte') ? 'ditolak' : '',
+                default => '',
+            };
 
-                    case 'tolak':
-                        $redirectDelete = 'ditolak';
-                        break;
-
-                    default:
-                }
-            }
             if (setting('verifikasi_kades') || setting('verifikasi_sekdes')) {
                 $operator = ! in_array($jabatanId, [$idJabatanKades, $idJabatanKades]);
             }
 
-            return datatables()->of(LogSurat::withOnly([
-                'formatSuratArsip:id,nama,kode_surat,jenis,format_nomor_global,format_nomor',
-                'penduduk:id,nama',
-                'pamong:pamong_id,pamong_nama',
-                'tolak.user:id,nama',
-                'logPerubahanSurat:id,log_surat_id',
-                'arsipKeluar:id,arsip_id',
-                'user:id,nama',
-            ])->select([
-                'id',
-                'no_surat',
-                'id_format_surat',
-                'id_pend',
-                'nama_non_warga',
-                'nik_non_warga',
-                'input',
-                'keterangan as ket',
-                'nama_pamong',
-                'tanggal',
-                'id_user',
-                'status',
-                'verifikasi_operator',
-                'verifikasi_sekdes',
-                'verifikasi_kades',
-                'tte',
-                'lock',
-                'nama_surat',
-                'lampiran',
-                'urls_id',
-                'log_verifikasi',
-                'kecamatan',
-                'pemohon',
-                'tahun',
-                'config_id',
-                'deleted_at',
-            ])
-                ->when($tahun, static fn ($q) => $q->whereYear('tanggal', $tahun))
-                ->when($bulan, static fn ($q) => $q->whereMonth('tanggal', $bulan))
-                ->when($jenis, static fn ($q) => $q->where('id_format_surat', $jenis))
-                ->when(($jabatanId == $idJabatanKades && setting('verifikasi_kades') == 1), static fn ($q) => $q->selectRaw('verifikasi_kades as verifikasi'))
-                // ->when(($jabatanId == $idJabatanSekdes && setting('verifikasi_sekdes') == 1 ), static fn ($q) => $q->selectRaw('verifikasi_sekdes as verifikasi')->where(static fn($r) => $q->whereIn('verifikasi_sekdes', [1,0])->orWhereNull('verifikasi_operator')))
-                ->when(($jabatanId == $idJabatanSekdes && setting('verifikasi_sekdes') == 1), static fn ($q) => $q->selectRaw('verifikasi_sekdes as verifikasi'))
-                ->when(! in_array($jabatanId, [$idJabatanKades, $idJabatanSekdes]), static fn ($q) => $q->selectRaw('verifikasi_operator as verifikasi'))
-                ->when($state == 'arsip', static function ($q) use ($isAdmin, $jabatanId, $idJabatanKades, $idJabatanSekdes) {
-                    $listJabatan = [
-                        'jabatan_id'        => $jabatanId,
-                        'jabatan_kades_id'  => $idJabatanKades,
-                        'jabatan_sekdes_id' => $idJabatanSekdes,
-                    ];
-
-                    return $q->arsip($isAdmin, $listJabatan);
-                })
-                ->when($state == 'masuk', static function ($q) use ($isAdmin, $jabatanId, $idJabatanKades, $idJabatanSekdes) {
-                    $listJabatan = [
-                        'jabatan_id'        => $jabatanId,
-                        'jabatan_kades_id'  => $idJabatanKades,
-                        'jabatan_sekdes_id' => $idJabatanSekdes,
-                    ];
-
-                    return $q->masuk($isAdmin, $listJabatan);
-                })
-                ->when($state == 'tolak', static fn ($q) => $q->ditolak())
-                ->whereNull('deleted_at'))
+            return datatables()->of($this->sumberData())
                 ->addIndexColumn()
                 ->addColumn('aksi', static function ($row) use ($state, $canUpdate, $operator, $jabatanId, $idJabatanKades, $idJabatanSekdes, $redirectDelete): string {
                     $aksi          = '';
@@ -240,7 +165,7 @@ class Keluar extends Admin_Controller
                                 'confirmDelete' => true,
                             ])->render();
                         }
-                        if (User::superAdmin() && ! setting('tte') && $row->status != 0) {
+                        if (User::superAdmin()->exists() && ! setting('tte') && $row->status != 0) {
                             if ($row->lock !== StatusEnum::YA) {
                                 $aksi .= View::make('admin.layouts.components.buttons.edit', [
                                     'url'   => 'keluar/ajax_edit_surat/' . $row->id,
@@ -296,11 +221,12 @@ class Keluar extends Admin_Controller
                             if (is_file($row->rtfFile())) {
                                 $aksi .= View::make('admin.layouts.components.buttons.btn', [
                                     'url'        => ci_route('keluar.unduh.rtf', $row->id),
-                                    'judul'      => 'Unduh Surat RTF',
+                                    'judul'      => 'Unduh RTF',
                                     'icon'       => 'fa fa-file-word-o',
-                                    'type'       => 'bg-purple',
+                                    'type'       => 'bg-gray',
                                     'buttonOnly' => true,
                                     'blank'      => true,
+                                    'attribut'   => 'title="RTF - bukan arsip resmi (derivative)"',
                                 ])->render();
                             }
                             if (is_file($row->pdfFile())) {
@@ -323,7 +249,7 @@ class Keluar extends Admin_Controller
                                 ])->render();
                             }
                         }
-                        if ($row->urls_id) {
+                        if ($row->urls_id && $row->tte == 1) {
                             if (! $row->log_verifikasi) {
                                 $aksi .= View::make('admin.layouts.components.buttons.btn', [
                                     'url'        => ci_route('keluar.qrcode', $row->urls_id),
@@ -457,7 +383,6 @@ class Keluar extends Admin_Controller
 
     public function editSurat($idLogSurat)
     {
-        $this->set_hak_akses_rfm();
         $log_surat          = LogSurat::with(['logPerubahanSurat'])->find($idLogSurat)->toArray();
         $log_surat['input'] = json_decode($log_surat['input'], 1);
         $input              = $log_surat['input'];
@@ -551,7 +476,10 @@ class Keluar extends Admin_Controller
             case kades()->id:
                 $current = 'verifikasi_kades';
                 $next    = (setting('tte') && in_array($surat->formatSurat->jenis, FormatSurat::TINYMCE)) ? 'tte' : null;
-                $log     = (setting('tte')) ? 'TTE' : null;
+                // log_verifikasi 'TTE' hanya relevan kalau surat benar-benar diteruskan ke
+                // tahap tte ($next === 'tte'). Surat RTF tidak mendukung tte via passphrase,
+                // jadi jangan diberi label "Menunggu TTE" walau setting tte aktif.
+                $log = $next === 'tte' ? 'TTE' : null;
                 break;
 
                 // verifikasi sekdes
@@ -620,7 +548,7 @@ class Keluar extends Admin_Controller
             $kirimPesan = setting('notifikasi_pengajuan_surat');
             $kirimFCM   = str_replace(array_keys($pesanFCM), array_values($pesanFCM), $kirimPesan);
             $judul      = 'Pengajuan Surat - ' . $pesan['[judul_surat]'];
-            $payload    = '/permohonan/surat/periksa/' . $id . '/Periksa Surat';
+            $payload    = '/permohonan/surat/periksa/' . $id . '/' . rawurlencode('Periksa Surat');
 
             // log ke notifikasi
             $isi_notifikasi = [
@@ -883,7 +811,7 @@ class Keluar extends Admin_Controller
         }
     }
 
-    public function perorangan($id): void
+    public function perorangan($id = null): void
     {
         $data['penduduk'] = $id ? Penduduk::find($id) : null;
 
@@ -905,10 +833,11 @@ class Keluar extends Admin_Controller
                         $aksi .= View::make('admin.layouts.components.buttons.btn', [
                             'buttonOnly' => true,
                             'url'        => ci_route($row->rtfFile()),
-                            'type'       => 'bg-purple',
+                            'type'       => 'bg-gray',
                             'icon'       => 'fa fa-file-word-o',
                             'blank'      => true,
-                            'judul'      => 'Unduh Surat RTF',
+                            'judul'      => 'Unduh RTF',
+                            'attribut'   => 'title="RTF - bukan arsip resmi (derivative)"',
                         ])->render();
                     }
                     if (is_file($row->pdfFile())) {
@@ -971,46 +900,49 @@ class Keluar extends Admin_Controller
         view('admin.surat.keluar.graph', $data);
     }
 
-    public function unduh($tipe, $id, $preview = false): void
+    public function unduh($tipe, $id, $preview = false)
     {
         $berkas = LogSurat::find($id);
+
         if ($tipe == 'tinymce') {
-            $this->tinymce->cetak_surat($id);
-        } else {
-            if ($tipe == 'pdf') {
-                $berkas->nama_surat = basename($berkas->nama_surat, 'rtf') . 'pdf';
-            }
-            ambilBerkas($tipe == 'lampiran' ? $berkas->lampiran : $berkas->nama_surat, $this->controller, null, LOKASI_ARSIP, (bool) $preview);
+            return $this->tinymce->cetak_surat($id);
         }
+
+        if ($tipe == 'pdf') {
+            $berkas->nama_surat = basename($berkas->nama_surat, 'rtf') . 'pdf';
+        }
+        // Catatan: File RTF yang diunduh adalah derivative (bukan arsip resmi).
+        // Arsip resmi hanya berisi file PDF yang bersifat immutable.
+        // File RTF disimpan di LOKASI_ARSIP hanya untuk backward-compatibility dengan arsip lama.
+        return ambilBerkas($tipe == 'lampiran' ? $berkas->lampiran : $berkas->nama_surat, $this->controller, null, LOKASI_ARSIP, (bool) $preview);
     }
 
-    public function dialog_cetak($aksi = ''): void
+    public function dialog_cetak($aksi = '')
     {
-        $data                = $this->modal_penandatangan();
-        $data['aksi']        = $aksi;
-        $data['form_action'] = ci_route('keluar.cetak', $aksi);
-        view('admin.layouts.components.ttd_pamong', $data);
+        $data              = $this->modal_penandatangan();
+        $data['aksi']      = $aksi;
+        $data['field_nik'] = false;
+        $data['field_ttd'] = true;
+        $data['action']    = ci_route("keluar.cetak.{$aksi}");
+
+        return view('admin.layouts.components.ajax-cetak-bersama', $data);
     }
 
-    public function cetak($aksi = ''): void
+    public function cetak($aksi = '')
     {
-        $listJabatan = [
-            'jabatan_id'        => $this->isAdmin->jabatan_id,
-            'jabatan_kades_id'  => kades()->id,
-            'jabatan_sekdes_id' => sekdes()->id,
-        ];
         $data['aksi']           = $aksi;
         $data['input']          = $this->input->post();
         $data['pamong_ttd']     = Pamong::selectData()->where(['pamong_id' => $this->input->post('pamong_ttd')])->first()->toArray();
         $data['pamong_ketahui'] = Pamong::selectData()->where(['pamong_id' => $this->input->post('pamong_ketahui')])->first()->toArray();
-        $data['main']           = LogSurat::withOnly(['formatSurat', 'penduduk', 'pamong', 'user'])->whereNull('deleted_at')->arsip($this->isAdmin, $listJabatan)->orderBy('tanggal', 'desc')->get();
+        $data['main']           = datatables($this->sumberData())->prepareQuery()->results();
+        $data['start']          = app('datatables.request')->start();
 
         //pengaturan data untuk format cetak/ unduh
         $data['file']      = 'Data Arsip Layanan Desa ';
         $data['isi']       = 'admin.surat.keluar.cetak';
         $data['letak_ttd'] = ['2', '2', '3'];
 
-        view('admin.layouts.components.format_cetak', $data);
+        return view('admin.layouts.components.format_cetak', $data);
     }
 
     public function qrcode($id = null): void
@@ -1087,7 +1019,7 @@ class Keluar extends Admin_Controller
 
     public function dataPenduduk(int $id): void
     {
-        $penduduk = Penduduk::withOnly(['wilayah'])->findOrFail($id);
+        $penduduk = Penduduk::withOnly(['wilayah', 'keluarga.wilayah'])->findOrFail($id);
         $data     = [
             'ttl'         => $penduduk->tempatlahir . ' / ' . tgl_indo($penduduk->tanggallahir) . ' (' . $penduduk->usia . ')',
             'alamat'      => $penduduk->alamat_wilayah,
@@ -1110,6 +1042,84 @@ class Keluar extends Admin_Controller
         ];
 
         return json($data);
+    }
+
+    protected function sumberData()
+    {
+        $state           = $this->input->post_get('state') ?? 'arsip';
+        $tahun           = $this->input->post_get('tahun');
+        $bulan           = $this->input->post_get('bulan');
+        $jenis           = $this->input->post_get('jenis');
+        $idJabatanKades  = kades()->id;
+        $idJabatanSekdes = sekdes()->id;
+        $jabatanId       = $this->isAdmin->jabatan_id;
+        $isAdmin         = $this->isAdmin;
+        // Tentukan kolom verifikasi berdasarkan pengaturan
+        $verifikasiKades  = setting('verifikasi_kades') ? 'verifikasi_kades' : 'verifikasi_operator';
+        $verifikasiSekdes = setting('verifikasi_sekdes') ? 'verifikasi_sekdes' : 'verifikasi_operator';
+
+        return LogSurat::withOnly([
+            'formatSuratArsip:id,nama,kode_surat,jenis,format_nomor_global,format_nomor',
+            'penduduk:id,nama',
+            'pamong:pamong_id,pamong_nama',
+            'tolak.user:id,nama',
+            'logPerubahanSurat:id,log_surat_id',
+            'arsipKeluar:id,arsip_id',
+            'user:id,nama',
+        ])->select([
+            'id',
+            'no_surat',
+            'id_format_surat',
+            'id_pend',
+            'nama_non_warga',
+            'nik_non_warga',
+            'input',
+            'keterangan as ket',
+            'nama_pamong',
+            'tanggal',
+            'id_user',
+            'status',
+            'verifikasi_operator',
+            'verifikasi_sekdes',
+            'verifikasi_kades',
+            'tte',
+            'lock',
+            'nama_surat',
+            'lampiran',
+            'urls_id',
+            'log_verifikasi',
+            'kecamatan',
+            'pemohon',
+            'tahun',
+            'config_id',
+            'deleted_at',
+        ])
+            ->when($tahun, static fn ($q) => $q->whereYear('tanggal', $tahun))
+            ->when($bulan, static fn ($q) => $q->whereMonth('tanggal', $bulan))
+            ->when($jenis, static fn ($q) => $q->where('id_format_surat', $jenis))
+            ->when($jabatanId == $idJabatanKades, static fn ($q) => $q->selectRaw("{$verifikasiKades} as verifikasi"))
+            ->when($jabatanId == $idJabatanSekdes, static fn ($q) => $q->selectRaw("{$verifikasiSekdes} as verifikasi"))
+            ->when(! in_array($jabatanId, [$idJabatanKades, $idJabatanSekdes]), static fn ($q) => $q->selectRaw('verifikasi_operator as verifikasi'))
+            ->when($state == 'arsip', static function ($q) use ($isAdmin, $jabatanId, $idJabatanKades, $idJabatanSekdes) {
+                $listJabatan = [
+                    'jabatan_id'        => $jabatanId,
+                    'jabatan_kades_id'  => $idJabatanKades,
+                    'jabatan_sekdes_id' => $idJabatanSekdes,
+                ];
+
+                return $q->arsip($isAdmin, $listJabatan);
+            })
+            ->when($state == 'masuk', static function ($q) use ($isAdmin, $jabatanId, $idJabatanKades, $idJabatanSekdes) {
+                $listJabatan = [
+                    'jabatan_id'        => $jabatanId,
+                    'jabatan_kades_id'  => $idJabatanKades,
+                    'jabatan_sekdes_id' => $idJabatanSekdes,
+                ];
+
+                return $q->masuk($isAdmin, $listJabatan);
+            })
+            ->when($state == 'tolak', static fn ($q) => $q->ditolak())
+            ->whereNull('deleted_at');
     }
 
     private function show(array $dataView): void

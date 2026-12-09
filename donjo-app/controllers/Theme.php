@@ -11,7 +11,7 @@
  * Aplikasi dan source code ini dirilis berdasarkan lisensi GPL V3
  *
  * Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  *
  * Dengan ini diberikan izin, secara gratis, kepada siapa pun yang mendapatkan salinan
  * dari perangkat lunak ini dan file dokumentasi terkait ("Aplikasi Ini"), untuk diperlakukan
@@ -29,19 +29,22 @@
  * @package   OpenSID
  * @author    Tim Pengembang OpenDesa
  * @copyright Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * @copyright Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * @copyright Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  * @license   http://www.gnu.org/licenses/gpl.html GPL V3
  * @link      https://github.com/OpenSID/OpenSID
  *
  */
 
+use App\Actions\Theme\ActivateTheme;
 use App\Models\Theme as ThemeModel;
 use App\Traits\Upload;
+use Illuminate\Contracts\Support\Responsable;
 use Illuminate\Pagination\LengthAwarePaginator;
+use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Str;
 use Modules\Pelanggan\Services\PelangganService;
 use Spatie\Image\Image;
-use Spatie\Image\Manipulations;
 
 defined('BASEPATH') || exit('No direct script access allowed');
 
@@ -56,7 +59,6 @@ class Theme extends Admin_Controller
     {
         parent::__construct();
         isCan('b');
-        $this->load->helper('theme');
     }
 
     public function index()
@@ -65,39 +67,54 @@ class Theme extends Admin_Controller
 
         $kategori    = request()->get('kategori');
         $currentPage = request()->get('page', 1);
-        $perPage     = 10;
+        $perPage     = 9;
 
-        $themeList = $themeModel = ThemeModel::query()
-            ->when($kategori == 'umum', static fn ($query) => $query->where('sistem', 1))
-            ->when($kategori == 'premium', static fn ($query) => $query->where('sistem', 0))
-            ->orderBy('sistem', 'desc')
-            ->paginate($perPage);
-
-        $themeOrder = collect(PelangganService::apiPelangganPemesanan()?->body?->pemesanan ?? [])
+        $themeOrder = collect([])
             ->flatMap(static fn ($item) => collect($item?->layanan ?? [])
                 ->map(static fn ($layanan) => (array) $layanan))
             ->filter(static fn ($layanan) => ($layanan['nama_kategori'] ?? null) === 'Tema');
 
-        try {
-            $response = Http::withToken(setting('layanan_opendesa_token'))
-                ->acceptJson()
-                ->get(config_item('server_layanan') . '/api/v1/themes', [
-                    'kategori' => match ($kategori) {
-                        'umum'    => 1,
-                        'premium' => 2,
-                        default   => null,
-                    },
-                    'page'     => $currentPage,
-                    'per_page' => $perPage,
-                ])
-                ->throw()
-                ->json();
+        // Fetch all themes from database without pagination
+        $themeModel = ThemeModel::query()
+            ->when($kategori == 'umum', static fn ($query) => $query->where('sistem', 1))
+            ->when($kategori == 'premium', static fn ($query) => $query->where('sistem', 0))
+            ->orderBy('sistem', 'desc')
+            ->orderBy('versi', 'desc')
+            ->get();
 
-            $themeApi = collect($response['data'])->map(static fn ($theme) => new ThemeModel([
+        $allThemes = $themeModel->toArray();
+
+        $themeApi = [];
+
+        try {
+            $page = 1;
+            do {
+                $response = Http::withToken(setting('layanan_opendesa_token'))
+                    ->acceptJson()
+                    ->get(config_item('server_layanan') . '/api/v1/themes', [
+                        'kategori' => match ($kategori) {
+                            'umum'    => 1,
+                            'premium' => 2,
+                            default   => null,
+                        },
+                        'page'     => $page,
+                        'per_page' => 100,
+                    ])
+                    ->throw()
+                    ->json();
+
+                $data = $response['data'] ?? [];
+                $themeApi = array_merge($themeApi, $data);
+
+                $lastPage = $response['meta']['last_page'] ?? 1;
+                $page++;
+            } while ($page <= $lastPage);
+
+            $themeApiMapped = collect($themeApi)->map(static fn ($theme) => [
                 'id'           => null,
                 'config_id'    => null,
                 'nama'         => $theme['name'],
-                'slug'         => "desa-{$theme['alias']}",
+                'slug'         => 'desa-' . Str::slug($theme['alias']),
                 'versi'        => $theme['version'],
                 'sistem'       => 0,
                 'path'         => null,
@@ -115,33 +132,68 @@ class Theme extends Admin_Controller
                 'totalInstall' => $theme['totalInstall'] ?? 0,
                 'marketplace'  => true,
                 'providers'    => $theme['providers'] ?? null,
-            ]));
+            ])->toArray();
 
-            $mergedThemes = collect($themeModel->items())->merge($themeApi->toArray())->unique('slug');
-
-            $themeList = new LengthAwarePaginator(
-                $mergedThemes,
-                $themeModel->total() + $response['meta']['total'],
-                $perPage,
-                $currentPage,
-                ['path' => request()->url(), 'query' => request()->query()]
-            );
+            $allThemes = collect($allThemes)->merge($themeApiMapped)->toArray();
         } catch (Throwable $e) {
             logger()->error($e);
         }
 
+        // Group themes by normalized slug and get the latest version of each theme
+        $groupedThemes = collect($allThemes)
+            ->groupBy(static function ($theme) {
+                // Hapus prefix 'desa-' dari slug untuk pengelompokan yang konsisten
+                return preg_replace('/^(desa-)+/', '', $theme['slug']);
+            })
+            ->map(static function ($group) {
+                // Cari apakah ada data tema lokal (dari database) dan remote (dari API)
+                $dbTheme = $group->first(static fn ($t) => !($t['marketplace'] ?? false));
+                $apiTheme = $group->first(static fn ($t) => ($t['marketplace'] ?? false));
+
+                if ($dbTheme && $apiTheme) {
+                    $vDb = ltrim($dbTheme['versi'], 'vV');
+                    $vApi = ltrim($apiTheme['versi'], 'vV');
+
+                    // Jika versi API lebih baru, pakai versi API tapi pertahankan status instalasi lokal (id, path, status, dll)
+                    if (version_compare($vApi, $vDb, '>')) {
+                        return array_merge($dbTheme, [
+                            'versi'      => $apiTheme['versi'],
+                            'thumbnail'  => $apiTheme['thumbnail'] ?? $dbTheme['thumbnail'],
+                            'keterangan' => $apiTheme['keterangan'] ?? $dbTheme['keterangan'],
+                        ]);
+                    }
+
+                    return $dbTheme;
+                }
+
+                // Jika hanya ada salah satu (DB saja atau API saja), pilih versi terbaru di dalam grup tersebut
+                return $group->reduce(
+                    static function ($latest, $current) {
+                        $vCurrent = ltrim($current['versi'], 'vV');
+                        $vLatest = ltrim($latest['versi'], 'vV');
+                        return version_compare($vCurrent, $vLatest, '>') ? $current : $latest;
+                    },
+                    $group->first()
+                );
+            })
+            ->values()
+            ->sortBy([
+                ['status', 'desc'], // Aktif tema di atas
+                ['sistem', 'desc'], // Tema sistem di atas tema premium
+                ['nama', 'asc'], // Pengurutan berdasarkan nama untuk konsistensi paginasi
+            ])
+            ->toArray();
+
+        // Apply pagination on the merged and deduplicated list
+        $themeList = new LengthAwarePaginator(
+            array_slice($groupedThemes, ($currentPage - 1) * $perPage, $perPage),
+            count($groupedThemes),
+            $perPage,
+            $currentPage,
+            ['path' => request()->url(), 'query' => request()->query()]
+        );
+
         return view('admin.theme.index', compact('kategori', 'themeOrder', 'themeList'));
-    }
-
-    public function unggah()
-    {
-        // isMultiDB();
-        // isSiapPakai();
-        isCan('u');
-
-        $form_action = site_url('theme/proses-unggah');
-
-        return view('admin.theme.unggah', ['form_action' => $form_action]);
     }
 
     public function unduh()
@@ -195,22 +247,16 @@ class Theme extends Admin_Controller
 
             redirect_with($tema['status'] ? 'success' : 'error', $tema['data']);
         } catch (Throwable $e) {
+            if ($e instanceof Responsable) {
+                throw $e;
+            }
+
             logger()->error($e);
 
             redirect_with('error', 'Gagal mengunduh tema');
         }
     }
 
-    public function proses_unggah(): void
-    {
-        // isMultiDB();
-        // isSiapPakai();
-        isCan('u');
-
-        $tema = $this->unggah_tema();
-
-        redirect_with($tema['status'] ? 'success' : 'error', $tema['data']);
-    }
 
     public function pengaturan($id = '')
     {
@@ -260,10 +306,7 @@ class Theme extends Admin_Controller
     {
         isCan('u');
 
-        $status = ThemeModel::findOrFail($id);
-        $status->update(['status' => 1]);
-
-        ThemeModel::where('id', '!=', $id)->update(['status' => 0]);
+        (new ActivateTheme())->handle($id);
 
         redirect_with('success', 'Berhasil Ubah Data');
     }
@@ -300,30 +343,6 @@ class Theme extends Admin_Controller
         redirect_with('success', 'Berhasil Memindai Tema');
     }
 
-    protected function unggah_tema()
-    {
-        $this->load->library('Upload');
-
-        $nama_tema               = mt_rand(1000, 9999) . '-tema';
-        $config['upload_path']   = sys_get_temp_dir();
-        $config['allowed_types'] = 'zip';
-        $config['overwrite']     = true;
-        $config['max_size']      = max_upload() * 5 * 1024;
-        $config['file_name']     = $nama_tema . '.zip';
-
-        $this->upload->initialize($config);
-
-        if ($this->upload->do_upload('userfile')) {
-            $upload = $this->upload->data();
-
-            return $this->extractAndValidateTheme($upload);
-        }
-
-        return [
-            'status' => false,
-            'data'   => $this->upload->display_errors(),
-        ];
-    }
 
     protected function extractAndValidateTheme($upload)
     {
@@ -335,6 +354,17 @@ class Theme extends Admin_Controller
             return [
                 'status' => false,
                 'data'   => 'Tema tidak valid',
+            ];
+        }
+
+        // Validasi setiap nama entry untuk mencegah path traversal RCE
+        if (($entry = validate_zip_entries($zip)) !== true) {
+            $zip->close();
+            unlink($upload['full_path']);
+
+            return [
+                'status' => false,
+                'data'   => 'Tema mengandung path ilegal: ' . $entry,
             ];
         }
 
@@ -355,6 +385,9 @@ class Theme extends Admin_Controller
         }
 
         theme_scan();
+
+        Artisan::call('view:clear');
+        cache()->flush();
 
         return [
             'status' => true,
@@ -400,7 +433,7 @@ class Theme extends Admin_Controller
             ],
             callback: static function ($uploadData) use ($tema, $key, $namaTema) {
                 Image::load($uploadData['full_path'])
-                    ->format(Manipulations::FORMAT_WEBP)
+                    ->format('webp')
                     ->save("{$uploadData['file_path']}{$uploadData['raw_name']}.webp");
 
                 // Hapus original file

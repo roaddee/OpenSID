@@ -65,6 +65,7 @@
                 serverSide: true,
                 ajax: {
                     url: "{{ ci_route('pengaduan_admin.datatables') }}",
+                    method: 'POST',
                     data: function(req) {
                         req.status = $('#status').val();
                     },
@@ -120,8 +121,12 @@
             });
 
             $('select[name="status"]').on('change', function() {
-                $(this).val();
                 TableData.ajax.reload();
+            });
+
+            $('[data-status]').on('click', function() {
+                var status = $(this).data('status');
+                $('#status').val(status).trigger('change');
             });
 
             if (hapus == 0) {

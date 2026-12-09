@@ -11,7 +11,7 @@
  * Aplikasi dan source code ini dirilis berdasarkan lisensi GPL V3
  *
  * Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  *
  * Dengan ini diberikan izin, secara gratis, kepada siapa pun yang mendapatkan salinan
  * dari perangkat lunak ini dan file dokumentasi terkait ("Aplikasi Ini"), untuk diperlakukan
@@ -29,7 +29,7 @@
  * @package   OpenSID
  * @author    Tim Pengembang OpenDesa
  * @copyright Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * @copyright Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * @copyright Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  * @license   http://www.gnu.org/licenses/gpl.html GPL V3
  * @link      https://github.com/OpenSID/OpenSID
  *
@@ -37,55 +37,23 @@
 
 namespace App\Console\Commands\Modules;
 
-use Illuminate\Console\GeneratorCommand;
-
-class SeedMakeCommand extends GeneratorCommand
+class SeedMakeCommand extends BaseModuleMakeCommand
 {
-    /**
-     * The console command name.
-     *
-     * @var string
-     */
-    protected $signature = 'module:make-seeder {name} {module}';
+    protected $signature   = 'make:seeder {name} {--module=}';
+    protected $description = 'Create a new seeder (optionally for a specific module)';
 
-    /**
-     * Execute the console command.
-     */
-    public function handle(): void
+    protected function stub(): string
     {
-        parent::handle();
-        $this->info('Seeder has been created successfully!');
+        return 'app/Console/Commands/Modules/Stubs/seed.stub';
     }
 
-    /**
-     * Get the stub file for the generator.
-     *
-     * @return string
-     */
-    protected function getStub()
+    protected function moduleFolder(): string
     {
-        return base_path('app/Console/Commands/Modules/Stubs/seed.stub');
+        return 'Database/Seeders';
     }
 
-    /**
-     * Get the destination class path.
-     *
-     * @param string $name
-     *
-     * @return string
-     */
-    protected function getPath($name)
+    protected function defaultNamespace(): string
     {
-        return base_path('Modules/' . $this->argument('module') . '/Database/Seeders/' . $this->argument('name') . '.php');
-    }
-
-    /**
-     * Get the root namespace for the class.
-     *
-     * @return string
-     */
-    protected function rootNamespace()
-    {
-        return 'Modules\\' . $this->argument('module') . '\Database\Seeders';
+        return 'Database\\Seeders';
     }
 }

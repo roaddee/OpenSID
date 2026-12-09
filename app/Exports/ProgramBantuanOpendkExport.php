@@ -11,7 +11,7 @@
  * Aplikasi dan source code ini dirilis berdasarkan lisensi GPL V3
  *
  * Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  *
  * Dengan ini diberikan izin, secara gratis, kepada siapa pun yang mendapatkan salinan
  * dari perangkat lunak ini dan file dokumentasi terkait ("Aplikasi Ini"), untuk diperlakukan
@@ -29,7 +29,7 @@
  * @package   OpenSID
  * @author    Tim Pengembang OpenDesa
  * @copyright Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * @copyright Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * @copyright Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  * @license   http://www.gnu.org/licenses/gpl.html GPL V3
  * @link      https://github.com/OpenSID/OpenSID
  *
@@ -42,7 +42,16 @@ use Rap2hpoutre\FastExcel\FastExcel;
 
 class ProgramBantuanOpendkExport
 {
-    protected $fields = [
+    protected $queryFields = [
+        'id',
+        'nama',
+        'sasaran',
+        'ndesc',
+        'sdate',
+        'edate',
+        'asaldana',
+    ];
+    protected $exportFields = [
         'id',
         'nama',
         'sasaran',
@@ -61,16 +70,21 @@ class ProgramBantuanOpendkExport
     public function data()
     {
         $kodeDesa   = identitas()->kode_desa;
-        $dataExport = Bantuan::get($this->fields)->map(static function ($item) use ($kodeDesa) {
+        $dataExport = Bantuan::get($this->queryFields)->map(static function ($item) use ($kodeDesa) {
             $data = collect($item->toArray());
             $data->prepend(kode_wilayah($kodeDesa), 'desa_id');
-            $data->put('status', $data->get('status') ? 1 : 0);
+
+            $status = ! $item->sdate?->isFuture() && ! $item->edate?->endOfDay()?->isPast();
+            $data->put('status', $status ? 1 : 0);
 
             return $data->toArray();
         })->toArray();
 
         if (empty($dataExport)) {
-            return [emptyData($this->fields)];
+            $empty = collect(emptyData($this->exportFields));
+            $empty->prepend(kode_wilayah($kodeDesa), 'desa_id');
+
+            return [$empty->toArray()];
         }
 
         return $dataExport;

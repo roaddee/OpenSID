@@ -11,7 +11,7 @@
  * Aplikasi dan source code ini dirilis berdasarkan lisensi GPL V3
  *
  * Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  *
  * Dengan ini diberikan izin, secara gratis, kepada siapa pun yang mendapatkan salinan
  * dari perangkat lunak ini dan file dokumentasi terkait ("Aplikasi Ini"), untuk diperlakukan
@@ -29,7 +29,7 @@
  * @package   OpenSID
  * @author    Tim Pengembang OpenDesa
  * @copyright Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * @copyright Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * @copyright Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  * @license   http://www.gnu.org/licenses/gpl.html GPL V3
  * @link      https://github.com/OpenSID/OpenSID
  *
@@ -144,7 +144,7 @@ defined('DECADE') || define('DECADE', 315_360_000);
  *
  * Automatic base url
  */
-define('APP_URL', (((isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] == 'on') || FORCE_HTTPS == true) ? 'https' : 'http') . '://' . ($_SERVER['HTTP_HOST'] ?? '') . str_replace(basename($_SERVER['SCRIPT_NAME']), '', $_SERVER['SCRIPT_NAME']));
+define('APP_URL', env('APP_URL', (((isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] == 'on') || FORCE_HTTPS == true) ? 'https' : 'http') . '://' . ($_SERVER['HTTP_HOST'] ?? '') . str_replace(basename($_SERVER['SCRIPT_NAME']), '', $_SERVER['SCRIPT_NAME'])));
 
 /**
  * Custom path folder
@@ -157,7 +157,11 @@ define('KEHADIRAN', 'kehadiran');
 /**
  * Custom path directory
  */
-define('DESAPATH', 'desa' . DIRECTORY_SEPARATOR);
+// Absolut, bukan relatif terhadap folder kerja PHP. Sebelum index.php dipindah ke
+// public/, folder kerja kebetulan selalu sama dengan root proyek sehingga path
+// relatif 'desa/' ikut benar. Setelah pemindahan folder kerja menjadi public/,
+// sehingga path harus ditambatkan ke FCPATH agar tetap menunjuk root proyek.
+define('DESAPATH', FCPATH . 'desa' . DIRECTORY_SEPARATOR);
 define('DESAPATHPERMISSION', 0755);
 define('RESOURCESPATH', 'resources' . DIRECTORY_SEPARATOR);
 define('STORAGEPATH', 'storage' . DIRECTORY_SEPARATOR);
@@ -198,6 +202,10 @@ define('LAYANAN_LOGO', 'assets/images/layanan/logo.png');
 // Folder
 define('LOKASI_LOGO_DESA', 'desa/logo/');
 define('LOKASI_ARSIP', 'desa/arsip/');
+// Folder penyimpanan file RTF sementara (derivative, BUKAN arsip resmi).
+// File RTF tidak boleh disimpan di LOKASI_ARSIP karena RTF adalah format
+// yang dapat diubah dan tidak layak menjadi arsip resmi (immutable).
+define('LOKASI_RTF_SEMENTARA', 'desa/upload/rtf/');
 define('LOKASI_CACHE', 'desa/cache/');
 define('LOKASI_CONFIG_DESA', 'desa/config/');
 define('LOKASI_LAMPIRAN_SURAT_DESA', 'desa/template-surat/lampiran/');
@@ -229,9 +237,12 @@ define('LOKASI_PENDAFTARAN', 'desa/upload/pendaftaran');
 define('LOKASI_ICON_MENU_ANJUNGAN', 'desa/anjungan/menu/');
 define('LATAR_LOGIN', 'desa/pengaturan/siteman/images/');
 define('LOKASI_FOTO_DTKS', 'desa/upload/dtks/');
+define('LOKASI_FOTO_DTSEN', 'desa/upload/dtsen/');
 define('LOKASI_FONT_DESA', 'desa/upload/fonts/');
 define('LOKASI_ICON_SOSMED', 'desa/upload/sosmed/');
 define('LOKASI_SINERGI_PROGRAM', 'desa/upload/widgets/');
+define('LOKASI_PENGAJUAN_IZIN', 'desa/upload/pengajuan_izin/');
+define('LOKASI_CATATAN_HARIAN', 'desa/upload/catatan_harian/');
 define('CONFIG_THEMES', 'desa/upload/themes/');
 
 // File
@@ -241,26 +252,6 @@ define('FONT_SYSTEM_TINYMCE', ['Andale Mono', 'Arial', 'Arial Black', 'Bali Simb
 
 // Pesan Notifikasi
 define('SYARAT_SANDI', 'Harus 8 sampai 20 karakter dan sekurangnya berisi satu angka dan satu huruf besar dan satu huruf kecil dan satu karakter khusus');
-
-// Info Sistem
-define('EKSTENSI_WAJIB', serialize([
-    'curl',
-    'fileinfo',
-    'gd',
-    'iconv',
-    'json',
-    'mbstring',
-    'mysqli',
-    'mysqlnd',
-    'tidy',
-    'zip',
-    'exif',
-]));
-define('minPhpVersion', '8.1.0');
-define('maxPhpVersion', '8.3.0');
-define('minMySqlVersion', '5.6.0');
-define('maxMySqlVersion', '8.0.0');
-define('minMariaDBVersion', '10.3.0');
 
 // Pindahan dari referensi_model.php
 define('JENIS_PERATURAN_DESA', serialize([
@@ -434,3 +425,17 @@ define('PENOLONG_MATI', serialize([
     '3' => 'Kepolisian',
     '4' => 'Lainnya',
 ]));
+
+// ======================================================================
+// PEMETAAN - Batas panjang kolom nama pada tabel pemetaan
+// (garis, line, area, polygon, point, lokasi) yang di DB = VARCHAR(50)
+// ======================================================================
+defined('PEMETAAN_NAMA_MAX_LENGTH') || define('PEMETAAN_NAMA_MAX_LENGTH', 50);
+
+// ======================================================================
+// TABLE HEADERS - Untuk menghindari typo pada header tabel
+// ======================================================================
+
+// Header Umum
+define('HEADER_TELEPON', 'No. Telepon');
+define('HEADER_PEKERJAAN', 'Pekerjaan');

@@ -11,7 +11,7 @@
  * Aplikasi dan source code ini dirilis berdasarkan lisensi GPL V3
  *
  * Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  *
  * Dengan ini diberikan izin, secara gratis, kepada siapa pun yang mendapatkan salinan
  * dari perangkat lunak ini dan file dokumentasi terkait ("Aplikasi Ini"), untuk diperlakukan
@@ -29,7 +29,7 @@
  * @package   OpenSID
  * @author    Tim Pengembang OpenDesa
  * @copyright Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * @copyright Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * @copyright Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  * @license   http://www.gnu.org/licenses/gpl.html GPL V3
  * @link      https://github.com/OpenSID/OpenSID
  *
@@ -42,7 +42,6 @@ use App\Models\Theme;
 use Closure;
 use Exception;
 use Spatie\Image\Image;
-use Spatie\Image\Manipulations;
 
 trait Upload
 {
@@ -56,8 +55,8 @@ trait Upload
                 'max_size'      => max_upload() * 1024,
                 'overwrite'     => true,
             ],
-            callback: static function ($uploadData) {
-                $extension = strtolower(pathinfo($uploadData['full_path'], PATHINFO_EXTENSION));
+            callback: static function (array $uploadData): string {
+                $extension = strtolower(pathinfo((string) $uploadData['full_path'], PATHINFO_EXTENSION));
                 $filePath  = $uploadData['file_path'];
                 $rawName   = $uploadData['raw_name'];
 
@@ -84,13 +83,13 @@ trait Upload
                     Image::load($uploadData['full_path'])
                         ->width(440)
                         ->height(440)
-                        ->format(Manipulations::FORMAT_WEBP)
+                        ->format('webp')
                         ->save("{$filePath}kecil_{$rawName}.webp");
 
                     Image::load($uploadData['full_path'])
                         ->width(880)
                         ->height(880)
-                        ->format(Manipulations::FORMAT_WEBP)
+                        ->format('webp')
                         ->save("{$filePath}sedang_{$rawName}.webp");
                 }
 
@@ -102,7 +101,7 @@ trait Upload
         );
     }
 
-    public function uploadImgSetting(&$data)
+    public function uploadImgSetting(array &$data): void
     {
         // TODO : Jika sudah dipisahkan, buat agar upload gambar dinamis/bisa menyesuaikan dengan kebutuhan tema (u/ Modul Pengaturan Tema)
         if ($data['latar_website']) {
@@ -111,11 +110,7 @@ trait Upload
             $data['latar_website'] = setting('latar_website');
         }
 
-        if ($data['latar_login']) {
-            $data['latar_login'] = $this->uploadGambar('latar_login', LATAR_LOGIN);
-        } else {
-            $data['latar_login'] = setting('latar_login');
-        }
+        $data['latar_login'] = $data['latar_login'] ? $this->uploadGambar('latar_login', LATAR_LOGIN) : setting('latar_login');
 
         if ($data['latar_login_mandiri']) {
             $data['latar_login_mandiri'] = $this->uploadGambar('latar_login_mandiri', LATAR_LOGIN);
@@ -162,8 +157,8 @@ trait Upload
         return $this->upload(
             file: $file,
             config: $config,
-            callback: static function ($uploadData) use ($size, $favicon, $webp, $lokasi, $old_filename) {
-                $ext      = strtolower(pathinfo($uploadData['full_path'], PATHINFO_EXTENSION));
+            callback: static function (array $uploadData) use ($size, $favicon, $webp, $lokasi, $old_filename): string {
+                $ext      = strtolower(pathinfo((string) $uploadData['full_path'], PATHINFO_EXTENSION));
                 $filePath = $uploadData['file_path'];
                 $rawName  = $uploadData['raw_name'];
                 $fullPath = $uploadData['full_path'];
@@ -183,13 +178,13 @@ trait Upload
                     }
 
                     if ($favicon) {
-                        Image::load($fullPath)->width(16)->height(16)->save("{$filePath}favicon.ico");
+                        Image::load($fullPath)->width(16)->height(16)->format('png')->save("{$filePath}favicon.ico");
 
                         copyFavicon();
                     }
 
                     if ($webp) {
-                        Image::load($fullPath)->format(Manipulations::FORMAT_WEBP)->save("{$filePath}{$rawName}.webp");
+                        Image::load($fullPath)->format('webp')->save("{$filePath}{$rawName}.webp");
 
                         unlink($fullPath);
 
@@ -252,14 +247,14 @@ trait Upload
             $nama_file = (new Checker(get_app_key(), $nama_file))->encrypt();
 
             Image::load($tempPng)
-                ->format(Manipulations::FORMAT_WEBP)
+                ->format('webp')
                 ->width(500) // Atur sesuai kebutuhan
                 ->height(500)
                 ->save($lokasi . $nama_file);
 
             // Buat thumbnail kecil
             Image::load($tempPng)
-                ->format(Manipulations::FORMAT_WEBP)
+                ->format('webp')
                 ->width(100)
                 ->height(100)
                 ->save($lokasi . 'kecil_' . $nama_file);
@@ -283,8 +278,8 @@ trait Upload
                 'max_size'      => max_upload() * 1024,
                 'overwrite'     => true,
             ],
-            callback: static function ($uploadData) use ($old_foto, $dimensi) {
-                $extension = strtolower(pathinfo($uploadData['full_path'], PATHINFO_EXTENSION));
+            callback: static function (array $uploadData) use ($old_foto, $dimensi): string {
+                $extension = strtolower(pathinfo((string) $uploadData['full_path'], PATHINFO_EXTENSION));
                 $filePath  = $uploadData['file_path'];
                 // $rawName   = $fupload_name;
                 $rawName = $uploadData['raw_name'];
@@ -301,7 +296,7 @@ trait Upload
                 $dimensi = generateDimensi($dimensi);
 
                 Image::load($uploadData['full_path'])
-                    ->format(Manipulations::FORMAT_WEBP)
+                    ->format('webp')
                     ->width($dimensi['width'])
                     ->height($dimensi['height'])
                     ->save("{$filePath}{$rawName}.webp");
@@ -323,13 +318,13 @@ trait Upload
      *
      * @return array|string|null Mengembalikan nama file yang diunggah jika berhasil, array dengan pesan kesalahan jika gagal, atau null.
      */
-    protected function upload($file, $config = [], $redirectUrl = null, ?Closure $callback = null)
+    protected function upload($file, array $config = [], $redirectUrl = null, ?Closure $callback = null)
     {
         $isAjax = request()->ajax();
         $CI     = &get_instance();
 
         if (! is_dir($config['upload_path'])) {
-            folder($config['upload_path'], '0755', 'htaccess1');
+            folder($config['upload_path'], 0755, 'htaccess1');
         }
 
         $CI->load->library('upload');
@@ -357,7 +352,7 @@ trait Upload
 
             return $uploadData['file_name'];
         } catch (Exception $e) {
-            logger()->errror($e);
+            logger()->error($e);
 
             if ($isAjax) {
                 return json(['error' => $e->getMessage()], 400);
@@ -369,13 +364,13 @@ trait Upload
         return null;
     }
 
-    protected function uploadAll($file, $config = [], $redirectUrl = null, ?Closure $callback = null)
+    protected function uploadAll($file, array $config = [], $redirectUrl = null, ?Closure $callback = null)
     {
         $isAjax = request()->ajax();
         $CI     = &get_instance();
 
         if (! is_dir($config['upload_path'])) {
-            folder($config['upload_path'], '0755', 'htaccess1');
+            folder($config['upload_path'], 0755, 'htaccess1');
         }
 
         $CI->load->library('upload');
@@ -403,7 +398,7 @@ trait Upload
 
             return $uploadData['file_name'];
         } catch (Exception $e) {
-            logger()->errror($e);
+            logger()->error($e);
 
             if ($isAjax) {
                 return json(['error' => $e->getMessage()], 400);

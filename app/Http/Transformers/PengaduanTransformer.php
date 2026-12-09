@@ -11,7 +11,7 @@
  * Aplikasi dan source code ini dirilis berdasarkan lisensi GPL V3
  *
  * Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  *
  * Dengan ini diberikan izin, secara gratis, kepada siapa pun yang mendapatkan salinan
  * dari perangkat lunak ini dan file dokumentasi terkait ("Aplikasi Ini"), untuk diperlakukan
@@ -29,7 +29,7 @@
  * @package   OpenSID
  * @author    Tim Pengembang OpenDesa
  * @copyright Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * @copyright Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * @copyright Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  * @license   http://www.gnu.org/licenses/gpl.html GPL V3
  * @link      https://github.com/OpenSID/OpenSID
  *
@@ -44,12 +44,27 @@ use League\Fractal\TransformerAbstract;
 
 class PengaduanTransformer extends TransformerAbstract
 {
-    public function transform(Pengaduan $pengaduan)
+    public function transform(Pengaduan $pengaduan): array
     {
-        $pengaduan->foto = $this->urlAsset($pengaduan->foto);
-        $pengaduan->nama = setting('sembunyikan_sensor_nama_pelapor') ? sensorNama($pengaduan->nama) : $pengaduan->nama;
+        $nama = setting('sembunyikan_sensor_nama_pelapor') ? sensorNama($pengaduan->nama) : $pengaduan->nama;
 
-        return $pengaduan->toArray();
+        return [
+            'id'          => $pengaduan->id,
+            'judul'       => $pengaduan->judul,
+            'isi'         => mb_strimwidth($pengaduan->isi, 0, 50, '…'),
+            'status'      => $pengaduan->status,
+            'nama'        => $nama,
+            'foto'        => $this->urlAsset($pengaduan->foto),
+            'created_at'  => tgl_indo2($pengaduan->created_at),
+            'updated_at'  => tgl_indo2($pengaduan->updated_at),
+            'child_count' => $pengaduan->child_count,
+            'child'       => $pengaduan->child->map(static fn ($reply): array => [
+                'id'         => $reply->id,
+                'nama'       => $reply->nama,
+                'isi'        => $reply->isi,
+                'created_at' => tgl_indo2($reply->created_at),
+            ])->values()->all(),
+        ];
     }
 
     private function urlAsset(?string $file = '')

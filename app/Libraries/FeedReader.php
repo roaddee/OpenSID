@@ -11,7 +11,7 @@
  * Aplikasi dan source code ini dirilis berdasarkan lisensi GPL V3
  *
  * Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  *
  * Dengan ini diberikan izin, secara gratis, kepada siapa pun yang mendapatkan salinan
  * dari perangkat lunak ini dan file dokumentasi terkait ("Aplikasi Ini"), untuk diperlakukan
@@ -29,7 +29,7 @@
  * @package   OpenSID
  * @author    Tim Pengembang OpenDesa
  * @copyright Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * @copyright Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * @copyright Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  * @license   http://www.gnu.org/licenses/gpl.html GPL V3
  * @link      https://github.com/OpenSID/OpenSID
  *
@@ -37,22 +37,46 @@
 
 namespace App\Libraries;
 
+use Exception;
+
 defined('BASEPATH') || exit('No direct script access allowed');
 
 class FeedReader
 {
-    public $items;
+    private array $items = [];
     private FeedParser $parser;
 
-    public function __construct()
-    {
-        $this->buka_feed();
-    }
-
-    private function buka_feed(): void
+    /**
+     * Create a new FeedReader instance
+     *
+     * @param string $url Feed URL to parse
+     *
+     * @throws Exception
+     */
+    public function __construct(string $url)
     {
         $this->parser = new FeedParser();
-        $this->parser->parse(setting('link_feed'));
+        if (! $this->parser->parse($url)) {
+            throw new Exception('Failed to parse feed from: ' . $url);
+        }
         $this->items = $this->parser->getItems();
+    }
+
+    /**
+     * Get parsed feed items
+     *
+     * @return array List of feed items
+     */
+    public function getItems(): array
+    {
+        return $this->items;
+    }
+
+    /**
+     * Get total number of items
+     */
+    public function getTotalItems(): int
+    {
+        return count($this->items);
     }
 }

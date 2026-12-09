@@ -11,7 +11,7 @@
  * Aplikasi dan source code ini dirilis berdasarkan lisensi GPL V3
  *
  * Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  *
  * Dengan ini diberikan izin, secara gratis, kepada siapa pun yang mendapatkan salinan
  * dari perangkat lunak ini dan file dokumentasi terkait ("Aplikasi Ini"), untuk diperlakukan
@@ -29,7 +29,7 @@
  * @package   OpenSID
  * @author    Tim Pengembang OpenDesa
  * @copyright Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * @copyright Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * @copyright Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  * @license   http://www.gnu.org/licenses/gpl.html GPL V3
  * @link      https://github.com/OpenSID/OpenSID
  *
@@ -41,8 +41,32 @@ use League\Fractal\TransformerAbstract;
 
 class PetaTransformer extends TransformerAbstract
 {
-    public function transform($peta)
+    /**
+     * Kolom identitas desa yang boleh tampil di endpoint peta publik.
+     */
+    private const DESA_FIELDS = ['nama_desa', 'kode_desa', 'path', 'lat', 'lng', 'zoom'];
+
+    /**
+     * Whitelist kunci payload peta publik. Jangan pernah `return $peta->toArray()`
+     * mentah di sini: payload bisa memuat model ber-relasi `tweb_penduduk`
+     * sehingga berisiko membocorkan data pribadi warga (NIK, TTL, nama ortu,
+     * telepon, koordinat rumah, dst) tanpa autentikasi.
+     */
+    private const ALLOWED_KEYS = [
+        'id', 'desa', 'wilayah', 'dusun_gis', 'rw_gis', 'rt_gis',
+        'lokasi', 'garis', 'area', 'lokasi_pembangunan', 'persil',
+        'list_ref', 'list_bantuan', 'list_dusun', 'title',
+        'pengaturan', 'tampilkan_cdesa', 'covid',
+    ];
+
+    public function transform($peta): array
     {
-        return $peta->toArray();
+        $data = collect($peta)->only(self::ALLOWED_KEYS)->toArray();
+
+        if (isset($data['desa'])) {
+            $data['desa'] = collect($data['desa'])->only(self::DESA_FIELDS)->toArray();
+        }
+
+        return $data;
     }
 }

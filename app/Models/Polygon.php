@@ -11,7 +11,7 @@
  * Aplikasi dan source code ini dirilis berdasarkan lisensi GPL V3
  *
  * Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  *
  * Dengan ini diberikan izin, secara gratis, kepada siapa pun yang mendapatkan salinan
  * dari perangkat lunak ini dan file dokumentasi terkait ("Aplikasi Ini"), untuk diperlakukan
@@ -29,7 +29,7 @@
  * @package   OpenSID
  * @author    Tim Pengembang OpenDesa
  * @copyright Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * @copyright Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * @copyright Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  * @license   http://www.gnu.org/licenses/gpl.html GPL V3
  * @link      https://github.com/OpenSID/OpenSID
  *
@@ -45,6 +45,40 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 defined('BASEPATH') || exit('No direct script access allowed');
 
+/**
+ * @property int $id
+ * @property int $config_id
+ * @property string $nama
+ * @property string|null $simbol
+ * @property string|null $color
+ * @property int|null $tipe
+ * @property int|null $parrent
+ * @property int $enabled
+ * @property-read \Illuminate\Database\Eloquent\Collection<int, Polygon> $children
+ * @property-read int|null $children_count
+ * @property-read mixed $parrent_id
+ * @property-read string $status_label
+ * @property-read Polygon|null $parent
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Polygon active()
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Polygon child(int $parent)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Polygon inactive()
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Polygon newModelQuery()
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Polygon newQuery()
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Polygon query()
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Polygon root()
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Polygon status(?int $status = null)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Polygon subPolygon()
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Polygon whereColor($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Polygon whereConfigId($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Polygon whereEnabled($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Polygon whereId($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Polygon whereNama($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Polygon whereParrent($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Polygon whereSimbol($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Polygon whereTipe($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Polygon withoutConfigId($configId = '')
+ * @mixin \Eloquent
+ */
 class Polygon extends BaseModel
 {
     use ConfigId;

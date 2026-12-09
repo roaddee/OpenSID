@@ -11,7 +11,7 @@
  * Aplikasi dan source code ini dirilis berdasarkan lisensi GPL V3
  *
  * Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  *
  * Dengan ini diberikan izin, secara gratis, kepada siapa pun yang mendapatkan salinan
  * dari perangkat lunak ini dan file dokumentasi terkait ("Aplikasi Ini"), untuk diperlakukan
@@ -29,22 +29,42 @@
  * @package   OpenSID
  * @author    Tim Pengembang OpenDesa
  * @copyright Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * @copyright Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * @copyright Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  * @license   http://www.gnu.org/licenses/gpl.html GPL V3
  * @link      https://github.com/OpenSID/OpenSID
  *
  */
 
-use Symfony\Component\Console\Input\ArgvInput;
-use Symfony\Component\Console\Output\ConsoleOutput;
-
 class Artisan extends CI_Controller
 {
     public function index(): void
     {
-        $kernel = app(Illuminate\Contracts\Console\Kernel::class);
+        $args = array_slice($_SERVER['argv'] ?? [], 2);
 
-        exit($kernel->handle(new ArgvInput(), new ConsoleOutput()));
+        $_SERVER['argv'] = array_merge(['artisan'], $args);
+        $_SERVER['argc'] = count($_SERVER['argv']);
+
+        $kernel = app()->make(Illuminate\Contracts\Console\Kernel::class);
+
+        $status = $kernel->handle(
+            $input = new Symfony\Component\Console\Input\ArgvInput,
+            new Symfony\Component\Console\Output\ConsoleOutput
+        );
+
+        /*
+        |--------------------------------------------------------------------------
+        | Shutdown The Application
+        |--------------------------------------------------------------------------
+        |
+        | Once Artisan has finished running, we will fire off the shutdown events
+        | so that any final work may be done by the application before we shut
+        | down the process. This is the last thing to happen to the request.
+        |
+        */
+
+        $kernel->terminate($input, $status);
+
+        exit($status);
     }
 
     public function _remap()

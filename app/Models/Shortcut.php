@@ -11,7 +11,7 @@
  * Aplikasi dan source code ini dirilis berdasarkan lisensi GPL V3
  *
  * Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  *
  * Dengan ini diberikan izin, secara gratis, kepada siapa pun yang mendapatkan salinan
  * dari perangkat lunak ini dan file dokumentasi terkait ("Aplikasi Ini"), untuk diperlakukan
@@ -29,7 +29,7 @@
  * @package   OpenSID
  * @author    Tim Pengembang OpenDesa
  * @copyright Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * @copyright Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * @copyright Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  * @license   http://www.gnu.org/licenses/gpl.html GPL V3
  * @link      https://github.com/OpenSID/OpenSID
  *
@@ -50,6 +50,38 @@ use Spatie\EloquentSortable\SortableTrait;
 
 defined('BASEPATH') || exit('No direct script access allowed');
 
+/**
+ * @property int $id
+ * @property int $config_id
+ * @property string $judul
+ * @property string|null $raw_query
+ * @property string|null $icon
+ * @property string|null $warna
+ * @property int $urut
+ * @property int $status
+ * @property \Illuminate\Support\Carbon|null $created_at
+ * @property \Illuminate\Support\Carbon|null $updated_at
+ * @property-read mixed $akses
+ * @property-read mixed $count
+ * @property-read mixed $link
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Shortcut newModelQuery()
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Shortcut newQuery()
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Shortcut ordered(string $direction = 'asc')
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Shortcut query()
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Shortcut status($status = null)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Shortcut whereConfigId($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Shortcut whereCreatedAt($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Shortcut whereIcon($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Shortcut whereId($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Shortcut whereJudul($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Shortcut whereRawQuery($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Shortcut whereStatus($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Shortcut whereUpdatedAt($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Shortcut whereUrut($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Shortcut whereWarna($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Shortcut withoutConfigId($configId = '')
+ * @mixin \Eloquent
+ */
 class Shortcut extends BaseModel
 {
     use ConfigId;
@@ -91,7 +123,7 @@ class Shortcut extends BaseModel
     {
         $list_icon = [];
 
-        $file = FCPATH . 'assets/fonts/fontawesome.txt';
+        $file = PUBLICPATH . 'assets/fonts/fontawesome.txt';
 
         if (file_exists($file)) {
             $list_icon = file_get_contents($file);
@@ -105,9 +137,10 @@ class Shortcut extends BaseModel
 
     public static function querys()
     {
-        $isAdmin = get_instance()->session->isAdmin->pamong->jabatan_id;
+        $user    = auth('admin')->user();
+        $isAdmin = $user?->pamong?->jabatan_id;
 
-        return cache()->rememberForever('shortcut_' . ci_auth()->id, static function () use ($isAdmin): array {
+        return cache()->rememberForever('shortcut_' . $user->id, static function () use ($isAdmin): array {
             $activeShortcut = self::where('status', '=', '1')->orderBy('urut')->get();
 
             $shorcutModules = (new ShortcutModule())->scan();
@@ -279,13 +312,13 @@ class Shortcut extends BaseModel
                         'link'   => 'keluar',
                         'akses'  => 'arsip-layanan',
                         'jumlah' => LogSurat::whereNull('deleted_at')
-                            ->when($isAdmin->jabatan_id == kades()->id, static fn ($q) => $q->when(setting('tte') == 1, static fn ($tte) => $tte->where('tte', '=', 1))
+                            ->when($isAdmin == kades()->id, static fn ($q) => $q->when(setting('tte') == 1, static fn ($tte) => $tte->where('tte', '=', 1))
                                 ->when(setting('tte') == 0, static fn ($tte) => $tte->where('verifikasi_kades', '=', '1'))
                                 ->orWhere(static function ($verifikasi): void {
                                     $verifikasi->whereNull('verifikasi_operator');
                                 }))
-                            ->when($isAdmin->jabatan_id == sekdes()->id, static fn ($q) => $q->where('verifikasi_sekdes', '=', '1')->orWhereNull('verifikasi_operator'))
-                            ->when($isAdmin == null || ! in_array($isAdmin->jabatan_id, RefJabatan::getKadesSekdes()), static fn ($q) => $q->where('verifikasi_operator', '=', '1')
+                            ->when($isAdmin == sekdes()->id, static fn ($q) => $q->where('verifikasi_sekdes', '=', '1')->orWhereNull('verifikasi_operator'))
+                            ->when($isAdmin == null || ! in_array($isAdmin, RefJabatan::getKadesSekdes()), static fn ($q) => $q->where('verifikasi_operator', '=', '1')
                                 ->orWhereNull('verifikasi_operator'))
                             ->count(),
                     ],

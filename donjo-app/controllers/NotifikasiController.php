@@ -11,7 +11,7 @@
  * Aplikasi dan source code ini dirilis berdasarkan lisensi GPL V3
  *
  * Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  *
  * Dengan ini diberikan izin, secara gratis, kepada siapa pun yang mendapatkan salinan
  * dari perangkat lunak ini dan file dokumentasi terkait ("Aplikasi Ini"), untuk diperlakukan
@@ -29,7 +29,7 @@
  * @package   OpenSID
  * @author    Tim Pengembang OpenDesa
  * @copyright Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * @copyright Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * @copyright Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  * @license   http://www.gnu.org/licenses/gpl.html GPL V3
  * @link      https://github.com/OpenSID/OpenSID
  *
@@ -57,21 +57,21 @@ class NotifikasiController extends Admin_Controller
     {
         if ($this->input->is_ajax_request()) {
             $query = auth('admin')->user()->notifications()
-                ->when($this->input->get('status') === 'read', static function ($q) {
+                ->when($this->input->post_get('status') === 'read', static function ($q) {
                     $q->whereNotNull('read_at');
                 })
-                ->when($this->input->get('status') === 'unread', static function ($q) {
+                ->when($this->input->post_get('status') === 'unread', static function ($q) {
                     $q->whereNull('read_at');
                 })
-                ->when($this->input->get('kategori'), function ($q) {
-                    $q->where('data->category', $this->input->get('kategori'));
+                ->when($this->input->post_get('kategori'), function ($q) {
+                    $q->where('data->category', $this->input->post_get('kategori'));
                 })
                 ->orderBy('created_at', 'desc');
 
             return datatables($query)
                 ->addIndexColumn()
                 ->addColumn('ceklist', static function ($row) {
-                    if (can('h')) {
+                    if (can('u') || can('h')) {
                         return '<input type="checkbox" name="id_cb[]" value="' . $row->id . '"/>';
                     }
                 })

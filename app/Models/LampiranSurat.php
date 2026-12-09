@@ -11,7 +11,7 @@
  * Aplikasi dan source code ini dirilis berdasarkan lisensi GPL V3
  *
  * Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  *
  * Dengan ini diberikan izin, secara gratis, kepada siapa pun yang mendapatkan salinan
  * dari perangkat lunak ini dan file dokumentasi terkait ("Aplikasi Ini"), untuk diperlakukan
@@ -29,7 +29,7 @@
  * @package   OpenSID
  * @author    Tim Pengembang OpenDesa
  * @copyright Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * @copyright Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * @copyright Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  * @license   http://www.gnu.org/licenses/gpl.html GPL V3
  * @link      https://github.com/OpenSID/OpenSID
  *
@@ -40,6 +40,39 @@ namespace App\Models;
 use App\Traits\Author;
 use App\Traits\ConfigId;
 
+/**
+ * @property int $id
+ * @property int $config_id
+ * @property string|null $slug
+ * @property string $nama
+ * @property int $jenis
+ * @property string|null $template
+ * @property string|null $template_desa
+ * @property int $status
+ * @property \Illuminate\Support\Carbon|null $created_at
+ * @property int|null $created_by
+ * @property \Illuminate\Support\Carbon|null $updated_at
+ * @property int|null $updated_by
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|LampiranSurat active()
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|LampiranSurat jenis(?mixed $value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|LampiranSurat newModelQuery()
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|LampiranSurat newQuery()
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|LampiranSurat query()
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|LampiranSurat whereConfigId($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|LampiranSurat whereCreatedAt($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|LampiranSurat whereCreatedBy($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|LampiranSurat whereId($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|LampiranSurat whereJenis($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|LampiranSurat whereNama($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|LampiranSurat whereSlug($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|LampiranSurat whereStatus($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|LampiranSurat whereTemplate($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|LampiranSurat whereTemplateDesa($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|LampiranSurat whereUpdatedAt($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|LampiranSurat whereUpdatedBy($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|LampiranSurat withoutConfigId($configId = '')
+ * @mixin \Eloquent
+ */
 class LampiranSurat extends BaseModel
 {
     use Author;

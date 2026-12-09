@@ -11,7 +11,7 @@
  * Aplikasi dan source code ini dirilis berdasarkan lisensi GPL V3
  *
  * Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  *
  * Dengan ini diberikan izin, secara gratis, kepada siapa pun yang mendapatkan salinan
  * dari perangkat lunak ini dan file dokumentasi terkait ("Aplikasi Ini"), untuk diperlakukan
@@ -29,7 +29,7 @@
  * @package   OpenSID
  * @author    Tim Pengembang OpenDesa
  * @copyright Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * @copyright Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * @copyright Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  * @license   http://www.gnu.org/licenses/gpl.html GPL V3
  * @link      https://github.com/OpenSID/OpenSID
  *
@@ -43,7 +43,6 @@ use App\Models\PembangunanDokumentasi;
 use App\Traits\Upload;
 use Illuminate\Support\Facades\View;
 use Spatie\Image\Image;
-use Spatie\Image\Manipulations;
 
 class Pembangunan_dokumentasi extends Admin_Controller
 {
@@ -94,7 +93,7 @@ class Pembangunan_dokumentasi extends Admin_Controller
 
                     return '';
                 })
-                ->editColumn('persentase', static fn ($row): string => (strpos($row->persentase, '%') === false) ? $row->persentase . '%' : $row->persentase)
+                ->editColumn('persentase', static fn ($row): string => e($row->persentase))
                 ->orderColumn('persentase', static function ($query, $order): void {
                     $query->orderByRaw("CONVERT(persentase, SIGNED) {$order}");
                 })
@@ -130,11 +129,20 @@ class Pembangunan_dokumentasi extends Admin_Controller
     {
         isCan('u');
 
-        $post                   = $this->input->post();
-        $data['id_pembangunan'] = $post['id_pembangunan'];
+        $post = $this->input->post();
+
+        // Validasi persentase: hanya boleh angka dan karakter %
+        $persentase = $post['persentase'] ?: $post['id_persentase'];
+        if (! preg_match('/^\d{1,3}%?$/', $persentase)) {
+            redirect_with('error', 'Format persentase tidak valid', ci_route('pembangunan_dokumentasi.dokumentasi', $post['id_pembangunan']));
+
+            return;
+        }
+
+        $data['id_pembangunan'] = (int) $post['id_pembangunan'];
         $data['gambar']         = $this->upload_gambar_pembangunan('gambar', $post['id_pembangunan']);
-        $data['persentase']     = $post['persentase'] ?: $post['id_persentase'];
-        $data['keterangan']     = $post['keterangan'];
+        $data['persentase']     = htmlspecialchars(strip_tags($persentase), ENT_QUOTES, 'UTF-8');
+        $data['keterangan']     = htmlspecialchars(strip_tags($post['keterangan']), ENT_QUOTES, 'UTF-8');
         $data['created_at']     = date('Y-m-d H:i:s');
         $data['updated_at']     = date('Y-m-d H:i:s');
 
@@ -156,12 +164,20 @@ class Pembangunan_dokumentasi extends Admin_Controller
     {
         isCan('u');
 
-        $post                   = $this->input->post();
+        $post = $this->input->post();
+
+        // Validasi persentase: hanya boleh angka dan karakter %
+        $persentase = $post['persentase'] ?: $post['id_persentase'];
+        if (! preg_match('/^\d{1,3}%?$/', $persentase)) {
+            redirect_with('error', 'Format persentase tidak valid', ci_route('pembangunan_dokumentasi.dokumentasi', $post['id_pembangunan']));
+
+            return;
+        }
+
         $update                 = PembangunanDokumentasi::findOrFail($id);
-        $data['id_pembangunan'] = $post['id_pembangunan'];
-        $data['gambar']         = $this->upload_gambar_pembangunan('gambar', $post['id_pembangunan'], $update->gambar);
-        $data['persentase']     = $post['persentase'] ?: $post['id_persentase'];
-        $data['keterangan']     = $post['keterangan'];
+        $data['id_pembangunan'] = (int) $post['id_pembangunan'];
+        $data['persentase']     = htmlspecialchars(strip_tags($persentase), ENT_QUOTES, 'UTF-8');
+        $data['keterangan']     = htmlspecialchars(strip_tags($post['keterangan']), ENT_QUOTES, 'UTF-8');
         $data['updated_at']     = date('Y-m-d H:i:s');
 
         if ($update->update($data)) {
@@ -198,7 +214,7 @@ class Pembangunan_dokumentasi extends Admin_Controller
         $data['pamong_ttd']     = Pamong::selectData()->where(['pamong_id' => $this->input->post('pamong_ttd')])->first()->toArray();
         $data['pamong_ketahui'] = Pamong::selectData()->where(['pamong_id' => $this->input->post('pamong_ketahui')])->first()->toArray();
         $data['pembangunan']    = Pembangunan::with('wilayah')->find($id) ?? show_404();
-        $data['dokumentasi']    = PembangunanDokumentasi::where('id_pembangunan', $id)->get();
+        $data['dokumentasi']    = PembangunanDokumentasi::where('id_pembangunan', $id)->orderByRaw('CAST(COALESCE(NULLIF(REPLACE(persentase, "%", ""), ""), "0") AS UNSIGNED INTEGER)')->get();
 
         if ($aksi == 'unduh') {
             header('Content-type: application/octet-stream');
@@ -232,7 +248,7 @@ class Pembangunan_dokumentasi extends Admin_Controller
             redirectUrl: ci_route('pembangunan_dokumentasi.dokumentasi', $id),
             callback: static function ($uploadData) {
                 Image::load($uploadData['full_path'])
-                    ->format(Manipulations::FORMAT_WEBP)
+                    ->format('webp')
                     ->save("{$uploadData['file_path']}{$uploadData['raw_name']}.webp");
 
                 // Hapus original file

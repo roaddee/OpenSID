@@ -11,7 +11,7 @@
  * Aplikasi dan source code ini dirilis berdasarkan lisensi GPL V3
  *
  * Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  *
  * Dengan ini diberikan izin, secara gratis, kepada siapa pun yang mendapatkan salinan
  * dari perangkat lunak ini dan file dokumentasi terkait ("Aplikasi Ini"), untuk diperlakukan
@@ -29,7 +29,7 @@
  * @package   OpenSID
  * @author    Tim Pengembang OpenDesa
  * @copyright Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * @copyright Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * @copyright Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  * @license   http://www.gnu.org/licenses/gpl.html GPL V3
  * @link      https://github.com/OpenSID/OpenSID
  *
@@ -67,20 +67,16 @@ trait ProvidesConvenienceMethods
 
     /**
      * Set the response builder callback.
-     *
-     * @return void
      */
-    public static function buildResponseUsing(BaseClosure $callback)
+    public static function buildResponseUsing(BaseClosure $callback): void
     {
         static::$responseBuilder = $callback;
     }
 
     /**
      * Set the error formatter callback.
-     *
-     * @return void
      */
-    public static function formatErrorsUsing(BaseClosure $callback)
+    public static function formatErrorsUsing(BaseClosure $callback): void
     {
         static::$errorFormatter = $callback;
     }
@@ -106,24 +102,19 @@ trait ProvidesConvenienceMethods
     /**
      * Dispatch a job to its appropriate handler.
      *
-     * @param mixed $job
-     *
      * @return mixed
      */
-    public function dispatch($job)
+    public function dispatch(mixed $job)
     {
-        return app(Dispatcher::class)->dispatch($job);
+        return app(Dispatcher::class)->dispatch();
     }
 
     /**
      * Dispatch a command to its appropriate handler in the current process.
      *
-     * @param mixed $job
-     * @param mixed $handler
-     *
      * @return mixed
      */
-    public function dispatchNow($job, $handler = null)
+    public function dispatchNow(mixed $job, mixed $handler = null)
     {
         return app(Dispatcher::class)->dispatchNow($job, $handler);
     }
@@ -135,7 +126,7 @@ trait ProvidesConvenienceMethods
      */
     protected function extractInputFromRules(Request $request, array $rules)
     {
-        return $request->only(collect($rules)->keys()->map(static fn ($rule) => Str::contains($rule, '.') ? explode('.', $rule)[0] : $rule)->unique()->toArray());
+        return $request->only(collect($rules)->keys()->map(static fn ($rule): int|string => Str::contains($rule, '.') ? explode('.', (string) $rule)[0] : $rule)->unique()->toArray());
     }
 
     /**
@@ -189,16 +180,14 @@ trait ProvidesConvenienceMethods
     protected function withInput(?array $input = null)
     {
         $this->session->set_flashdata('_old_input', $this->removeFilesFromInput(
-            null !== $input ? $input : app('request')->input()
+            $input ?? app('request')->input()
         ));
     }
 
     /**
      * Remove all uploaded files form the given input array.
-     *
-     * @return array
      */
-    protected function removeFilesFromInput(array $input)
+    protected function removeFilesFromInput(array $input): array
     {
         foreach ($input as $key => $value) {
             if (is_array($value)) {

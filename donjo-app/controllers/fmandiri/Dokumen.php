@@ -11,7 +11,7 @@
  * Aplikasi dan source code ini dirilis berdasarkan lisensi GPL V3
  *
  * Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  *
  * Dengan ini diberikan izin, secara gratis, kepada siapa pun yang mendapatkan salinan
  * dari perangkat lunak ini dan file dokumentasi terkait ("Aplikasi Ini"), untuk diperlakukan
@@ -29,7 +29,7 @@
  * @package   OpenSID
  * @author    Tim Pengembang OpenDesa
  * @copyright Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * @copyright Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * @copyright Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  * @license   http://www.gnu.org/licenses/gpl.html GPL V3
  * @link      https://github.com/OpenSID/OpenSID
  *
@@ -67,7 +67,7 @@ class Dokumen extends Mandiri_Controller
                         $aksi .= '<a href="' . $deleteUrl . '" title="Hapus" class="btn btn-danger btn-sm"><i class="fa fa-trash"></i></a> ';
                     }
 
-                    return $aksi . ('<a target="_blank" href="' . $downloadUrl . '" title="Unduh" class="btn bg-purple btn-sm"><i class="fa fa-eye"></i></a>');
+                    return $aksi . ('<a target="_blank" href="' . $downloadUrl . '" title="Lihat" class="btn bg-purple btn-sm"><i class="fa fa-eye"></i></a>');
                 })
                 ->editColumn('id_syarat', static fn ($data) => SyaratSurat::where('ref_syarat_id', $data->id_syarat)->first()->ref_syarat_nama)
                 ->editColumn('tgl_upload', static fn ($data) => tgl_indo2($data->tgl_upload))
@@ -120,6 +120,7 @@ class Dokumen extends Mandiri_Controller
             $dataInsert               = DokumenModel::validasi($this->input->post());
             $id_pend                  = $dataInsert['id_pend'];
             $dataInsert['satuan']     = $this->upload_dokumen();
+            $dataInsert['dok_warga']  = StatusEnum::YA;
             $dataInsert['updated_by'] = $dataInsert['id_pend'];
             $dataInsert['created_by'] = $dataInsert['id_pend'];
             $dokumen                  = DokumenModel::create($dataInsert);
@@ -149,6 +150,7 @@ class Dokumen extends Mandiri_Controller
     {
         try {
             $dataUpdate               = DokumenModel::validasi($this->input->post());
+            $dataUpdate['dok_warga']  = StatusEnum::YA;
             $dataUpdate['updated_by'] = $dataUpdate['id_pend'];
             if (isset($_FILES['satuan']) && $_FILES['satuan']['error'] == UPLOAD_ERR_OK) {
                 $dataUpdate['satuan'] = $this->upload_dokumen();

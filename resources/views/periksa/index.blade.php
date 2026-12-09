@@ -21,6 +21,8 @@
     <link rel="stylesheet" href="{{ asset('css/skins/_all-skins.min.css') }}">
     <!-- Select2 -->
     <link rel="stylesheet" href="{{ asset('bootstrap/css/select2.min.css') }}">
+    <!-- DataTables -->
+    <link rel="stylesheet" href="{{ asset('bootstrap/css/dataTables.bootstrap.min.css') }}">
 </head>
 
 <body class="hold-transition skin-blue layout-top-nav">
@@ -102,6 +104,8 @@
                                 </div>
                             </div>
                             @else
+                            @include('periksa.masalah.keuangan_template_tidak_sama')
+
                             @if (in_array('kode_kelompok', $masalah))
                             <div class="panel panel-default">
                                 <div class="panel-body">
@@ -680,6 +684,76 @@
                             </div>
                             @endif
 
+                            @if (in_array('penduduk_tanpa_log_penduduk', $masalah))
+                            <div class="panel panel-default">
+                                <div class="panel-body">
+                                    <strong>Terdeteksi penduduk berstatus hidup tanpa log penduduk</strong>
+                                    <div class="table-responsive">
+                                        <table class="table table-bordered table-hover">
+                                            <tr>
+                                                <th>NIK</th>
+                                                <th>Nama</th>
+                                                <th>Alamat</th>
+                                            </tr>
+                                            @foreach ($penduduk_tanpa_log_penduduk as $penduduk)
+                                            <tr>
+                                                <td>{{ $penduduk['nik'] }}</td>
+                                                <td>{{ $penduduk['nama'] }}</td>
+                                                <td>{{ $penduduk['alamat_sekarang'] }}</td>
+                                            </tr>
+                                            @endforeach
+                                        </table>
+                                    </div>
+                                    <p>Penduduk ini berstatus hidup tapi tidak memiliki riwayat peristiwa di log
+                                        penduduk (biasanya karena data diperbaiki langsung lewat database), sehingga
+                                        tidak pernah ikut terhitung di Buku Rekapitulasi Penduduk meski sudah tampil
+                                        di jumlah penduduk dashboard. Klik tombol Perbaiki Data untuk menambahkan
+                                        log penduduk (baru pindah masuk) bagi penduduk tersebut. <br><a href="#"
+                                            data-href="{{ ci_route('periksa.perbaikiSebagian', 'penduduk_tanpa_log_penduduk') }}"
+                                            class="btn btn-sm btn-social btn-danger" role="button"
+                                            title="Perbaiki masalah data" data-toggle="modal"
+                                            data-target="#confirm-backup"
+                                            data-body="Apakah sudah melakukan backup database/folder desa?"><i
+                                                class="fa fa fa-wrench"></i>Perbaiki Data</a></p>
+                                </div>
+                            </div>
+                            @endif
+
+                            @if (in_array('penduduk_tanpa_log_masuk', $masalah))
+                            <div class="panel panel-default">
+                                <div class="panel-body">
+                                    <strong>Terdeteksi penduduk punya log keluar tanpa log masuk</strong>
+                                    <div class="table-responsive">
+                                        <table class="table table-bordered table-hover">
+                                            <tr>
+                                                <th>NIK</th>
+                                                <th>Nama</th>
+                                                <th>Alamat</th>
+                                            </tr>
+                                            @foreach ($penduduk_tanpa_log_masuk as $penduduk)
+                                            <tr>
+                                                <td>{{ $penduduk['nik'] }}</td>
+                                                <td>{{ $penduduk['nama'] }}</td>
+                                                <td>{{ $penduduk['alamat_sekarang'] }}</td>
+                                            </tr>
+                                            @endforeach
+                                        </table>
+                                    </div>
+                                    <p>Penduduk ini punya riwayat peristiwa keluar (mati/pindah/hilang) tapi tidak
+                                        punya satu pun riwayat peristiwa masuk (lahir/pindah masuk), sehingga
+                                        dikurangi dari saldo Buku Rekapitulasi Penduduk tanpa pernah ditambahkan.
+                                        Klik tombol Perbaiki Data untuk menambahkan log penduduk (baru pindah masuk)
+                                        bagi penduduk tersebut. <br><a href="#"
+                                            data-href="{{ ci_route('periksa.perbaikiSebagian', 'penduduk_tanpa_log_masuk') }}"
+                                            class="btn btn-sm btn-social btn-danger" role="button"
+                                            title="Perbaiki masalah data" data-toggle="modal"
+                                            data-target="#confirm-backup"
+                                            data-body="Apakah sudah melakukan backup database/folder desa?"><i
+                                                class="fa fa fa-wrench"></i>Perbaiki Data</a></p>
+                                </div>
+                            </div>
+                            @endif
+
                             @if (in_array('log_keluarga_bermasalah', $masalah))
                             <div class="panel panel-default">
                                 <div class="panel-body">
@@ -1118,6 +1192,195 @@
                             </div>
                             @endif
 
+                            @if (in_array('data_duplikatartikel', $masalah))
+                            <div class="panel panel-default">
+                                <div class="panel-body">
+                                    <strong>Terdeteksi data Duplikat Artikel (slug + config_id)</strong><br><br>
+
+                                    <div class="table-responsive">
+                                        <table class="table table-bordered">
+                                            <tr>
+                                                <th>ID</th>
+                                                <th>Slug</th>
+                                                <th>Tanggal Upload</th>
+                                                <th>Aksi</th>
+                                            </tr>
+
+                                            @foreach ($data_duplikatartikel as $data)
+                                            <tr>
+                                                <td>{{ $data['id'] }}</td>
+                                                <td>{{ $data['slug'] }}</td>
+                                                <td>{{ $data['tgl_upload'] }}</td>
+                                                <td>Duplikat slug</td>
+                                            </tr>
+
+                                            <tr>
+                                                <td colspan="4">
+                                                    <form class="form-dataduplikatartikel"
+                                                        action="{{ ci_route('periksa.dataduplikatartikel') }}"
+                                                        method="post">
+
+                                                        <input type="hidden" name="id" value="{{ $data['id'] }}">
+
+                                                        <div class="row">
+                                                            <div class="col-md-6 mb-3">
+                                                                <label>Perbaiki Slug Artikel</label>
+                                                                <input name="slug"
+                                                                    class="form-control input-sm"
+                                                                    maxlength="200"
+                                                                    type="text"
+                                                                    placeholder="Slug Baru"
+                                                                    required>
+                                                            </div>
+                                                        </div>
+
+                                                        <br>
+                                                        <button type="submit"
+                                                                class="btn btn-sm btn-danger">
+                                                            Simpan Perubahan
+                                                        </button>
+                                                    </form>
+                                                    <br>
+                                                </td>
+                                            </tr>
+                                            @endforeach
+
+                                        </table>
+                                    </div>
+                                </div>
+                            </div>
+                            @endif
+
+                            @if (in_array('artikel_kategori_orphan', $masalah))
+                            <div class="panel panel-default">
+                                <div class="panel-body">
+                                    <strong>Terdeteksi artikel dengan kategori tidak valid (id_kategori tidak ada di tabel kategori)</strong><br><br>
+                                    <div class="table-responsive">
+                                        <table class="table table-bordered" id="tbl-artikel-kategori-orphan">
+                                            <tr>
+                                                <th>ID</th>
+                                                <th>Judul</th>
+                                                <th>ID Kategori (Tidak Valid)</th>
+                                                <th>Kategori Pengganti <small class="text-muted">(default: kosongkan)</small></th>
+                                                <th>Tanggal Upload</th>
+                                            </tr>
+                                            @foreach ($artikel_kategori_orphan as $item)
+                                            <tr>
+                                                <td>{{ $item['id'] }}</td>
+                                                <td>{{ $item['judul'] }}</td>
+                                                <td><span class="label label-danger">{{ $item['id_kategori'] }}</span></td>
+                                                <td>
+                                                    <select name="artikel_kategori[{{ $item['id'] }}]"
+                                                            class="form-control input-sm select-kategori-pengganti"
+                                                            style="min-width:160px">
+                                                        <option value="">&mdash; Kosongkan (NULL) &mdash;</option>
+                                                        @foreach ($daftar_kategori_aktif ?? [] as $k)
+                                                        <option value="{{ $k['id'] }}">{{ $k['kategori'] }}</option>
+                                                        @endforeach
+                                                    </select>
+                                                </td>
+                                                <td>{{ $item['tgl_upload'] }}</td>
+                                            </tr>
+                                            @endforeach
+                                        </table>
+                                    </div>
+                                    <p class="text-muted" style="margin-top:6px">Setelah disimpan, relasi foreign key <code>artikel &rarr; kategori</code> akan otomatis ditambahkan kembali.</p>
+                                    <p><button type="button"
+                                            class="btn btn-sm btn-social btn-danger btn-perbaiki-kategori-orphan"><i
+                                                class="fa fa fa-wrench"></i>Perbaiki Data</button>
+                                    </p>
+                                </div>
+                            </div>
+                            @endif
+
+                            @if (in_array('relasi_artikel_kategori_tidak_ada', $masalah))
+                            <div class="panel panel-warning">
+                                <div class="panel-heading"><strong>Relasi artikel &rarr; kategori tidak ditemukan</strong></div>
+                                <div class="panel-body">
+                                    <p>Foreign key <code>artikel_kategori_fk</code> (<code>artikel.id_kategori</code> &rarr; <code>kategori.id</code>) tidak ditemukan di database.</p>
+                                    @if (in_array('artikel_kategori_orphan', $masalah))
+                                    <div class="alert alert-warning">
+                                        <i class="fa fa-exclamation-triangle"></i>
+                                        Selesaikan perbaikan data artikel dengan kategori tidak valid di atas terlebih dahulu sebelum menambahkan relasi.
+                                    </div>
+                                    @else
+                                    <p>Data artikel sudah bersih. Klik tombol berikut untuk menambahkan kembali foreign key relasi artikel ke kategori.
+                                        <br><button type="button"
+                                            class="btn btn-sm btn-social btn-warning btn-perbaiki-relasi-ajax"
+                                            data-masalah="relasi_artikel_kategori_tidak_ada"
+                                            data-label="Tambahkan foreign key relasi artikel ke kategori"><i
+                                                class="fa fa fa-link"></i>Tambahkan Relasi</button>
+                                    </p>
+                                    @endif
+                                </div>
+                            </div>
+                            @endif
+
+                            @if (in_array('artikel_user_orphan', $masalah))
+                            <div class="panel panel-default">
+                                <div class="panel-body">
+                                    <strong>Terdeteksi artikel dengan penulis tidak valid (id_user tidak ada di tabel user)</strong><br><br>
+                                    <div class="table-responsive">
+                                        <table class="table table-bordered" id="tbl-artikel-user-orphan">
+                                            <tr>
+                                                <th>ID</th>
+                                                <th>Judul</th>
+                                                <th>ID User (Tidak Valid)</th>
+                                                <th>User Pengganti <small class="text-muted">(default: kosongkan)</small></th>
+                                                <th>Tanggal Upload</th>
+                                            </tr>
+                                            @foreach ($artikel_user_orphan as $item)
+                                            <tr>
+                                                <td>{{ $item['id'] }}</td>
+                                                <td>{{ $item['judul'] }}</td>
+                                                <td><span class="label label-danger">{{ $item['id_user'] }}</span></td>
+                                                <td>
+                                                    <select name="artikel_user[{{ $item['id'] }}]"
+                                                            class="form-control input-sm select-user-pengganti"
+                                                            style="min-width:160px">
+                                                        <option value="">— Kosongkan (NULL) —</option>
+                                                        @foreach ($daftar_user_aktif ?? [] as $u)
+                                                        <option value="{{ $u['id'] }}">{{ $u['nama'] }}{{ $u['username'] ? ' (' . $u['username'] . ')' : '' }}</option>
+                                                        @endforeach
+                                                    </select>
+                                                </td>
+                                                <td>{{ $item['tgl_upload'] }}</td>
+                                            </tr>
+                                            @endforeach
+                                        </table>
+                                    </div>
+                                    <p class="text-muted" style="margin-top:6px">Setelah disimpan, relasi foreign key <code>artikel &rarr; user</code> akan otomatis ditambahkan kembali.</p>
+                                    <p><button type="button"
+                                            class="btn btn-sm btn-social btn-danger btn-perbaiki-user-orphan"><i
+                                                class="fa fa fa-wrench"></i>Perbaiki Data</button>
+                                    </p>
+                                </div>
+                            </div>
+                            @endif
+
+                            @if (in_array('relasi_artikel_user_tidak_ada', $masalah))
+                            <div class="panel panel-warning">
+                                <div class="panel-heading"><strong>Relasi artikel &rarr; user tidak ditemukan</strong></div>
+                                <div class="panel-body">
+                                    <p>Foreign key <code>artikel_kategori_id_user_fk</code> (<code>artikel.id_user</code> &rarr; <code>user.id</code>) tidak ditemukan di database.</p>
+                                    @if (in_array('artikel_user_orphan', $masalah))
+                                    <div class="alert alert-warning">
+                                        <i class="fa fa-exclamation-triangle"></i>
+                                        Selesaikan perbaikan data artikel dengan penulis tidak valid di atas terlebih dahulu sebelum menambahkan relasi.
+                                    </div>
+                                    @else
+                                    <p>Data artikel sudah bersih. Klik tombol berikut untuk menambahkan kembali foreign key relasi artikel ke user.
+                                        <br><button type="button"
+                                            class="btn btn-sm btn-social btn-warning btn-perbaiki-relasi-ajax"
+                                            data-masalah="relasi_artikel_user_tidak_ada"
+                                            data-label="Tambahkan foreign key relasi artikel ke user"><i
+                                                class="fa fa fa-link"></i>Tambahkan Relasi</button>
+                                    </p>
+                                    @endif
+                                </div>
+                            </div>
+                            @endif
+
                             @if (in_array('data_cluster', $masalah))
                             <div class="panel panel-default">
                                 <div class="panel-body">
@@ -1245,33 +1508,51 @@
                                 <div class="panel-body">
                                     <strong>Terdeteksi kepala keluarga berada pada lebih dari satu keluarga<br></strong>
                                     <hr>
-                                    <div class="table-responsive">
-                                        <table class="table table-bordered table-hover">
-                                            <tr>
-                                                <th>Nama</th>
-                                                <th>NIK</th>
-                                                <th>No KK</th>
-                                            </tr>
-                                            @foreach ($keluarga_kepala_ganda as $item)
-                                            <tr>
-                                                <td>{{ $item['kepala_keluarga']['nama'] }}</td>
-                                                <td>{{ $item['kepala_keluarga']['nik'] }}</td>
-                                                <td>{{ $item['no_kk'] }}</td>
-                                            </tr>
-                                            @endforeach
-                                        </table>
-                                    </div>
-                                    <p>Klik tombol Perbaiki untuk memperbaiki no_anggota ganda dengan (1) menambah id
-                                        ke masing-masing no_anggota. Untuk melihat no_anggota yang diubah harap periksa
-                                        berkas logs. <br><a href="#"
-                                            data-href="{{ ci_route('periksa.perbaikiSebagian', 'keluarga_kepala_ganda') }}"
-                                            class="btn btn-sm btn-social btn-danger" role="button"
-                                            title="Perbaiki masalah data" data-toggle="modal"
-                                            data-target="#confirm-backup"
-                                            data-body="Apakah sudah melakukan backup database/folder desa?"><i
-                                                class="fa fa fa-wrench"></i>Perbaiki Data</a>
-                                    </p>
-                                </div>
+                                                                         <div class="table-responsive">
+                                                                            <table class="table table-bordered table-hover">
+                                                                                <tr>
+                                                                                    <th>Nama</th>
+                                                                                    <th>NIK</th>
+                                                                                    <th>No KK</th>
+                                                                                    <th>Status Kepala Keluarga</th>
+                                                                                    <th>Aksi Tambahan</th>
+                                                                                </tr>
+                                                                                @foreach ($keluarga_kepala_ganda as $item)
+                                                                                <tr>
+                                                                                    <td>{{ $item['kepala_keluarga']['nama'] }}</td>
+                                                                                    <td>{{ $item['kepala_keluarga']['nik'] }}</td>
+                                                                                    <td>{{ $item['no_kk'] }}</td>
+                                                                                    <td>
+                                                                                        @if ($item['kepala_keluarga']['status_dasar'] != 1)
+                                                                                            <span class="label label-danger">Tidak Aktif (Meninggal/Pindah/Hilang)</span>
+                                                                                        @else
+                                                                                            <span class="label label-success">Aktif</span>
+                                                                                        @endif
+                                                                                    </td>
+                                                                                    <td>
+                                                                                        @if ($item['kepala_keluarga']['status_dasar'] != 1)
+                                                                                            <a href="#"
+                                                                                            data-href="{{ ci_route('periksa.lepas_kaitan_kk_lama', $item['id']) }}"
+                                                                                            class="btn btn-sm btn-social btn-warning"
+                                                                                            title="Lepas Kaitan KK Lama" data-toggle="modal"
+                                                                                            data-target="#confirm-backup"
+                                                                                            data-body="Tindakan ini akan mengosongkan NIK Kepala Keluarga pada KK No: {{ $item['no_kk'] }}. Ini digunakan untuk kasus di mana kepala keluarga ini sudah tidak aktif (misal: meninggal) dan anggota keluarganya telah membuat KK baru, tetapi kaitan dengan KK lama ini masih terdeteksi. Yakin ingin melanjutkan?">
+                                                                                            <i class="fa fa-unlink"></i> Lepas Kaitan
+                                                                                        </a>
+                                                                                        @endif
+                                                                                    </td>
+                                                                                </tr>
+                                                                                @endforeach
+                                                                            </table>
+                                                                        </div>
+                                                                        <p>Tombol <strong>Perbaiki Data</strong> di bawah ini adalah untuk memperbaiki masalah umum no_anggota ganda. Gunakan tombol <strong>Lepas Kaitan</strong> pada baris spesifik di atas jika masalahnya sesuai dengan skenario kepala keluarga yang sudah tidak aktif. <br><a href="#"
+                                                                                data-href="{{ ci_route('periksa.perbaikiSebagian', 'keluarga_kepala_ganda') }}"
+                                                                                class="btn btn-sm btn-social btn-danger" role="button"
+                                                                                title="Perbaiki masalah data" data-toggle="modal"
+                                                                                data-target="#confirm-backup"
+                                                                                data-body="Apakah sudah melakukan backup database/folder desa?"><i
+                                                                                    class="fa fa fa-wrench"></i>Perbaiki Data</a>
+                                                                        </p>                                </div>
                             </div>
                             @endif
 
@@ -1356,47 +1637,6 @@
                             'periksa.keluarga_tanpa_nik_kepala')
                             @includeWhen(in_array('modul_asing', $masalah), 'periksa.modul_asing')
 
-                            @if (in_array('setting_aplikasi_tidak_lengkap', $masalah))
-                                <div class="panel panel-default">
-                                    <div class="panel-body">
-                                        <strong>Terdeteksi setting aplikasi tidak lengkap</strong>
-                                        <div class="table-responsive">
-                                            <table class="table table-bordered table-hover">
-                                                <thead>
-                                                    <tr>
-                                                        <th>No</th>
-                                                        <th>Key</th>
-                                                        <th>Judul</th>
-                                                        <th>Kategori</th>
-                                                        <th>Keterangan</th>
-                                                    </tr>
-                                                </thead>
-                                                <tbody>
-                                                    @foreach ($setting_aplikasi_tidak_lengkap ?? [] as $setting)
-                                                        <tr>
-                                                            <td>{{ $loop->iteration }}</td>
-                                                            <td><code>{{ $setting['key'] }}</code></td>
-                                                            <td>{{ $setting['judul'] }}</td>
-                                                            <td><span class="label label-info">{{ $setting['kategori'] }}</span></td>
-                                                            <td>{{ $setting['keterangan'] }}</td>
-                                                        </tr>
-                                                    @endforeach
-                                                </tbody>
-                                            </table>
-                                        </div>
-                                        <p>Klik tombol Perbaiki untuk menambahkan setting aplikasi yang hilang ke database. 
-                                            <br><a href="#"
-                                                data-href="{{ ci_route('periksa.perbaikiSebagian', 'setting_aplikasi_tidak_lengkap') }}"
-                                                class="btn btn-sm btn-social btn-danger" role="button"
-                                                title="Perbaiki masalah data" data-toggle="modal"
-                                                data-target="#confirm-backup"
-                                                data-body="Apakah sudah melakukan backup database/folder desa?"><i
-                                                    class="fa fa fa-wrench"></i>Perbaiki Data</a>
-                                        </p>
-                                    </div>
-                                </div>
-                            @endif
-
                             @php
                             $excludePerbaikiSemua = ['klasifikasi_surat_ganda', 'log_keluarga_ganda',
                             'log_penduduk_tidak_sinkron', 'kepala_keluarga_ganda', 'tgllahir_null_kosong',
@@ -1466,6 +1706,9 @@
     <script src="{{ asset('bootstrap/js/jquery.min.js') }}"></script>
     <!-- Bootstrap 3.3.7 -->
     <script src="{{ asset('bootstrap/js/bootstrap.min.js') }}"></script>
+    <!-- DataTables -->
+    <script src="{{ asset('bootstrap/js/jquery.dataTables.min.js') }}"></script>
+    <script src="{{ asset('bootstrap/js/dataTables.bootstrap.min.js') }}"></script>
     <!-- SlimScroll -->
     <script src="{{ asset('bootstrap/js/jquery.slimscroll.min.js') }}"></script>
     <!-- FastClick -->
@@ -1474,6 +1717,8 @@
     <script src="{{ asset('js/adminlte.min.js') }}"></script>
     <!-- Select2 -->
     <script src="{{ asset('bootstrap/js/select2.full.min.js') }}"></script>
+    <!-- SweetAlert2 -->
+    <script src="{{ asset('js/sweetalert2/sweetalert2.all.min.js') }}"></script>
     {{-- @if (!setting('inspect_element'))
     <script src="{{ asset('js/disabled.min.js') }}"></script>
     @endif --}}
@@ -1557,7 +1802,7 @@
             });
 
             $.ajax({
-                type: 'POST',
+                method: 'POST',
                 url: $(this).attr('action'),
                 data: formData,
                 success: function(data) {
@@ -1589,7 +1834,7 @@
             });
 
             $.ajax({
-                type: 'POST',
+                method: 'POST',
                 url: $(this).attr('action'),
                 data: formData,
                 success: function(data) {
@@ -1619,7 +1864,37 @@
             });
 
             $.ajax({
-                type: 'POST',
+                method: 'POST',
+                url: $(this).attr('action'),
+                data: formData,
+                success: function(data) {
+                    if (data.status) {
+                        alert('Data berhasil diperbarui');
+                        location.reload();
+                    } else {
+                        alert('Data gagal diperbarui');
+                    }
+                },
+                error: function() {
+                    alert('Data gagal diperbarui');
+                }
+            });
+        });
+
+        $('.form-dataduplikatartikel').on('submit', function(e) {
+            e.preventDefault();
+
+            let csrfTokenName = '{{ $token_name }}';
+            let csrfTokenValue = '{{ $token_value }}';
+
+            let formData = $(this).serializeArray();
+            formData.push({
+                name: csrfTokenName,
+                value: csrfTokenValue
+            });
+
+            $.ajax({
+                method: 'POST',
                 url: $(this).attr('action'),
                 data: formData,
                 success: function(data) {
@@ -1652,7 +1927,7 @@
             });
 
             $.ajax({
-                type: 'POST',
+                method: 'POST',
                 url: $(this).attr('action'),
                 data: formData,
                 success: function(data) {
@@ -1684,7 +1959,7 @@
             });
 
             $.ajax({
-                type: 'POST',
+                method: 'POST',
                 url: $(this).attr('action'),
                 data: formData,
                 success: function(data) {
@@ -1724,6 +1999,172 @@
                 return markup;
             },
         })
+
+        // SweetAlert handler khusus untuk perbaiki artikel_user_orphan (pilihan null atau ganti user)
+        $(document).on('click', '.btn-perbaiki-kategori-orphan', function () {
+            const url  = '{{ route('periksa.perbaiki.artikel_kategori_orphan') }}';
+            const csrf = { name: '{{ $token_name }}', value: '{{ $token_value }}' };
+
+            Swal.fire({
+                title: 'Konfirmasi',
+                html: '<p class="text-warning"><strong>Pastikan sudah melakukan backup database/folder desa sebelum melanjutkan.</strong></p>' +
+                    '<p>Artikel akan diperbarui sesuai pilihan Kategori Pengganti di tabel. Setelah itu relasi foreign key <code>artikel &rarr; kategori</code> akan ditambahkan kembali.</p>',
+                icon: 'warning',
+                showCancelButton: true,
+                confirmButtonColor: '#d33',
+                cancelButtonColor: '#6c757d',
+                confirmButtonText: '<i class="fa fa-check"></i> Ya, Perbaiki',
+                cancelButtonText: '<i class="fa fa-times"></i> Batal',
+                allowOutsideClick: false,
+            }).then(function (result) {
+                if (!result.isConfirmed) return;
+
+                Swal.fire({
+                    title: 'Memproses...',
+                    text: 'Mohon tunggu, sedang memperbaiki data.',
+                    allowOutsideClick: false,
+                    allowEscapeKey: false,
+                    showConfirmButton: false,
+                    didOpen: function () { Swal.showLoading(); }
+                });
+
+                const postData = {};
+                postData[csrf.name] = csrf.value;
+                $('#tbl-artikel-kategori-orphan .select-kategori-pengganti').each(function () {
+                    postData[$(this).attr('name')] = $(this).val();
+                });
+
+                $.post(url, postData)
+                    .done(function (response) {
+                        if (response.status) {
+                            Swal.fire({
+                                title: 'Berhasil',
+                                text: 'Data berhasil diperbaiki.',
+                                icon: 'success',
+                                confirmButtonText: 'OK',
+                                timer: 2000,
+                                timerProgressBar: true,
+                            }).then(function () { location.reload(); });
+                        } else {
+                            Swal.fire('Gagal', response.message || 'Terjadi kesalahan.', 'error');
+                        }
+                    })
+                    .fail(function (xhr) {
+                        const res = xhr.responseJSON || {};
+                        Swal.fire('Gagal', res.message || 'Terjadi kesalahan saat memproses permintaan.', 'error');
+                    });
+            });
+        });
+
+        $(document).on('click', '.btn-perbaiki-user-orphan', function () {
+            const url  = '{{ route('periksa.perbaiki.artikel_user_orphan') }}';
+            const csrf = { name: '{{ $token_name }}', value: '{{ $token_value }}' };
+
+            Swal.fire({
+                title: 'Konfirmasi',
+                html: '<p class="text-warning"><strong>Pastikan sudah melakukan backup database/folder desa sebelum melanjutkan.</strong></p>' +
+                    '<p>Artikel akan diperbarui sesuai pilihan User Pengganti di tabel. Setelah itu relasi foreign key <code>artikel &rarr; user</code> akan ditambahkan kembali.</p>',
+                icon: 'warning',
+                showCancelButton: true,
+                confirmButtonColor: '#d33',
+                cancelButtonColor: '#6c757d',
+                confirmButtonText: '<i class="fa fa-check"></i> Ya, Perbaiki',
+                cancelButtonText: '<i class="fa fa-times"></i> Batal',
+                allowOutsideClick: false,
+            }).then(function (result) {
+                if (!result.isConfirmed) return;
+
+                Swal.fire({
+                    title: 'Memproses...',
+                    text: 'Mohon tunggu, sedang memperbaiki data.',
+                    allowOutsideClick: false,
+                    allowEscapeKey: false,
+                    showConfirmButton: false,
+                    didOpen: function () { Swal.showLoading(); }
+                });
+
+                // Kumpulkan data per baris dari tabel
+                const postData = {};
+                postData[csrf.name] = csrf.value;
+                $('#tbl-artikel-user-orphan .select-user-pengganti').each(function () {
+                    const name = $(this).attr('name');  // artikel_user[id]
+                    const val  = $(this).val();         // '' atau id user
+                    // Gunakan bracket notation agar $.post mengirim array asosiatif
+                    postData[name] = val;
+                });
+
+                $.post(url, postData)
+                    .done(function (response) {
+                        if (response.status) {
+                            Swal.fire({
+                                title: 'Berhasil',
+                                text: 'Data berhasil diperbaiki.',
+                                icon: 'success',
+                                confirmButtonText: 'OK',
+                                timer: 2000,
+                                timerProgressBar: true,
+                            }).then(function () { location.reload(); });
+                        } else {
+                            Swal.fire('Gagal', response.message || 'Terjadi kesalahan.', 'error');
+                        }
+                    })
+                    .fail(function (xhr) {
+                        const res = xhr.responseJSON || {};
+                        Swal.fire('Gagal', res.message || 'Terjadi kesalahan saat memproses permintaan.', 'error');
+                    });
+            });
+        });
+
+        // SweetAlert AJAX handler untuk tombol perbaiki relasi artikel
+        $(document).on('click', '.btn-perbaiki-relasi-ajax', function () {
+            const masalah = $(this).data('masalah');
+            const label   = $(this).data('label') || 'Lanjutkan perbaikan ini?';
+            const url     = '{{ route('periksa.perbaiki.pilihan') }}';
+            const csrf    = { name: '{{ $token_name }}', value: '{{ $token_value }}' };
+
+            Swal.fire({
+                title: 'Konfirmasi',
+                html: '<p>' + label + '</p><p class="text-warning"><strong>Pastikan sudah melakukan backup database/folder desa.</strong></p>',
+                icon: 'warning',
+                showCancelButton: true,
+                confirmButtonColor: '#d33',
+                cancelButtonColor: '#6c757d',
+                confirmButtonText: '<i class="fa fa-check"></i> Ya, Perbaiki',
+                cancelButtonText: '<i class="fa fa-times"></i> Batal',
+                allowOutsideClick: false,
+            }).then(function (result) {
+                if (!result.isConfirmed) return;
+
+                Swal.fire({
+                    title: 'Memproses...',
+                    text: 'Mohon tunggu, sedang memperbaiki data.',
+                    allowOutsideClick: false,
+                    allowEscapeKey: false,
+                    showConfirmButton: false,
+                    didOpen: function () { Swal.showLoading(); }
+                });
+
+                $.post(url, { 'pilihan[]': masalah, [csrf.name]: csrf.value })
+                    .done(function (response) {
+                        if (response.status) {
+                            Swal.fire({
+                                title: 'Berhasil',
+                                text: 'Data berhasil diperbaiki.',
+                                icon: 'success',
+                                confirmButtonText: 'OK',
+                                timer: 2000,
+                                timerProgressBar: true,
+                            }).then(function () { location.reload(); });
+                        } else {
+                            Swal.fire('Gagal', response.message || 'Terjadi kesalahan.', 'error');
+                        }
+                    })
+                    .fail(function (xhr) {
+                        const res = xhr.responseJSON || {};
+                        Swal.fire('Gagal', res.message || 'Terjadi kesalahan saat memproses permintaan.', 'error');
+                    });
+            });
+        });
     </script>
 </body>
 

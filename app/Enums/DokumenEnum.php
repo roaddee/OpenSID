@@ -11,7 +11,7 @@
  * Aplikasi dan source code ini dirilis berdasarkan lisensi GPL V3
  *
  * Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  *
  * Dengan ini diberikan izin, secara gratis, kepada siapa pun yang mendapatkan salinan
  * dari perangkat lunak ini dan file dokumentasi terkait ("Aplikasi Ini"), untuk diperlakukan
@@ -29,7 +29,7 @@
  * @package   OpenSID
  * @author    Tim Pengembang OpenDesa
  * @copyright Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * @copyright Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * @copyright Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  * @license   http://www.gnu.org/licenses/gpl.html GPL V3
  * @link      https://github.com/OpenSID/OpenSID
  *
@@ -44,6 +44,7 @@ class DokumenEnum extends BaseEnum
     public const INFORMASI_PUBLIK      = 1;
     public const KEPUTUSAN_KEPALA_DESA = 2;
     public const PERATURAN             = 3;
+    public const KELOMPOK              = 4;
 
     /**
      * Override method all()
@@ -54,6 +55,7 @@ class DokumenEnum extends BaseEnum
             self::INFORMASI_PUBLIK      => 'Informasi Publik',
             self::KEPUTUSAN_KEPALA_DESA => 'Keputusan Kepala Desa',
             self::PERATURAN             => 'Peraturan',
+            self::KELOMPOK              => 'Kelompok',
         ];
     }
 }

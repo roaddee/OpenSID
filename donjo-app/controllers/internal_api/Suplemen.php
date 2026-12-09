@@ -11,7 +11,7 @@
  * Aplikasi dan source code ini dirilis berdasarkan lisensi GPL V3
  *
  * Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  *
  * Dengan ini diberikan izin, secara gratis, kepada siapa pun yang mendapatkan salinan
  * dari perangkat lunak ini dan file dokumentasi terkait ("Aplikasi Ini"), untuk diperlakukan
@@ -29,7 +29,7 @@
  * @package   OpenSID
  * @author    Tim Pengembang OpenDesa
  * @copyright Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * @copyright Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * @copyright Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  * @license   http://www.gnu.org/licenses/gpl.html GPL V3
  * @link      https://github.com/OpenSID/OpenSID
  *
@@ -37,7 +37,9 @@
 
 use App\Http\Transformers\SuplemenTerdataTransformer;
 use App\Http\Transformers\SuplemenTransformer;
+use App\Models\Menu;
 use App\Models\Penduduk;
+use App\Models\Suplemen as SuplemenModel;
 use App\Repositories\SuplemenRepository;
 use App\Repositories\SuplemenTerdataRepository;
 
@@ -68,16 +70,40 @@ class Suplemen extends Api_Controller
         return show_404();
     }
 
-    public function list()
+    public function index()
     {
         $suplemen = new SuplemenRepository();
         json($this->fractal($suplemen->list(), new SuplemenTransformer(), 'suplemen'));
     }
 
-    public function anggota($suplemen)
+    public function detail($slug)
     {
-        $suplemenTerdata = new SuplemenTerdataRepository($suplemen);
+        $suplemen = SuplemenModel::whereSlug($slug)->first();
+        if ($suplemen === null || ! $this->menuSuplemenAktif($suplemen->id)) {
+            return show_404();
+        }
+
+        json($this->fractal($suplemen, new SuplemenTransformer(), 'suplemen'));
+    }
+
+    public function anggota($slug)
+    {
+        $suplemen = SuplemenModel::whereSlug($slug)->first();
+        if ($suplemen === null || ! $this->menuSuplemenAktif($suplemen->id)) {
+            return show_404();
+        }
+
+        $suplemenTerdata = new SuplemenTerdataRepository($suplemen->id);
         json($this->fractal($suplemenTerdata->list(), new SuplemenTerdataTransformer(), 'suplemen_terdata'));
+    }
+
+    /**
+     * Data suplemen hanya boleh tersaji ke publik bila menunya dipublikasikan admin
+     * (menu aktif) — samakan dengan Suplemen@detail pada sisi web. Lihat issue #6999.
+     */
+    private function menuSuplemenAktif($idSuplemen): bool
+    {
+        return Menu::active()->whereLink("data-suplemen/{$idSuplemen}")->exists();
     }
 
     private function get_pilihan_penduduk($cari, $terdata)

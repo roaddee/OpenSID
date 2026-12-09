@@ -83,7 +83,7 @@
     <script>
         $(document).ready(function() {
             var level = "{{ $level }}";
-            var refreshOrder = {{ $refreshOrder ? true : false }};
+            var refreshOrder = {{ !empty($refreshOrder) ? 'true' : 'false' }};
 
             var TableData = $('#tabeldata').DataTable({
                 responsive: true,
@@ -91,6 +91,7 @@
                 serverSide: true,
                 ajax: {
                     url: "{{ ci_route('wilayah.datatables') }}?parent={{ $parent }}&level={{ $level }}",
+                    method: 'POST',
                     data: function(req) {}
                 },
                 columns: [{

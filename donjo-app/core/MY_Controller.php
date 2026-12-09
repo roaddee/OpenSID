@@ -11,7 +11,7 @@
  * Aplikasi dan source code ini dirilis berdasarkan lisensi GPL V3
  *
  * Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  *
  * Dengan ini diberikan izin, secara gratis, kepada siapa pun yang mendapatkan salinan
  * dari perangkat lunak ini dan file dokumentasi terkait ("Aplikasi Ini"), untuk diperlakukan
@@ -29,7 +29,7 @@
  * @package   OpenSID
  * @author    Tim Pengembang OpenDesa
  * @copyright Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * @copyright Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * @copyright Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  * @license   http://www.gnu.org/licenses/gpl.html GPL V3
  * @link      https://github.com/OpenSID/OpenSID
  *
@@ -39,7 +39,6 @@ defined('BASEPATH') || exit('No direct script access allowed');
 
 use App\Enums\FirebaseEnum;
 use App\Enums\StatusEnum;
-use App\Http\Middleware\SecurityHeaders;
 use App\Libraries\Database;
 use App\Libraries\Tracker;
 use App\Models\Config;
@@ -48,11 +47,12 @@ use App\Models\FcmTokenMandiri;
 use App\Models\LogNotifikasiAdmin;
 use App\Models\LogNotifikasiMandiri;
 use App\Models\PendudukMandiri;
+use App\Models\SettingAplikasi;
 use App\Models\User;
 use App\Repositories\SettingAplikasiRepository;
-use App\Services\MasaAktifAkunService;
 use App\Traits\ProvidesConvenienceMethods;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\View;
 
 /**
  * @property CI_Benchmark        $benchmark
@@ -76,6 +76,7 @@ class MY_Controller extends CI_Controller
     public $includes;
     public $theme;
     public $template;
+    public \OpenSID\Middleware|null $middleware = null;
 
     /**
      * Ambil item dari array POST.
@@ -116,23 +117,82 @@ class MY_Controller extends CI_Controller
     {
         parent::__construct();
 
-        // SecurityHeaders::handle();
+        // OpenSID/OpenSID#11931 Fase 3.5: daftarkan instance controller yang
+        // BARU SELESAI dikonstruksi ke container Laravel SEBELUM baris apa pun
+        // di bawah ini yang bisa memicu add-on (mis. checkMigration() ->
+        // PenjagaPermintaan -> Modules\Pelanggan\Services\CekService) meminta
+        // app()->make(\CI_Controller::class). Tanpanya, permintaan itu mencoba
+        // membangun instance CI_Controller BARU lewat reflection container --
+        // konstruksi kedua yang bertumpuk itu fatal di load_class('Session')
+        // (Session dimuat lewat mekanisme khusus $this->load->library(), bukan
+        // load_class() generik yang dipanggil ulang oleh foreach(is_loaded())
+        // di CI_Controller::__construct() -- construction pertama aman karena
+        // urutan normal, construction kedua/bertumpuk ini yang gagal).
+        if (! app()->bound(\CI_Controller::class)) {
+            app()->instance(\CI_Controller::class, $this);
+        }
+
+        if ($this->middleware === null) {
+            $this->middleware = new OpenSID\Middleware();
+        }
+
+        // throttle requests
+        $this->middleware->run('ThrottleRequests');
 
         $error = $this->session->db_error;
-        if ($error['code'] == 1049 && ! $this->db) {
-            return;
+        if (isset($error['code']) && $error['code'] == 1049 && ! $this->db) {
+            // Database sempat gagal pada request sebelumnya. Jangan langsung berhenti:
+            // coba sambungkan ulang — database bisa saja sudah pulih. Jika berhasil,
+            // bersihkan flag dan lanjutkan alur normal sehingga aplikasi sembuh sendiri
+            // tanpa perlu logout/hapus cookie. Jika masih gagal, pertahankan perilaku
+            // lama (berhenti) agar halaman koneksi_database tetap bisa diakses.
+            try {
+                $this->load->database();
+            } catch (\Throwable) {
+                // biarkan $this->db tetap null
+            }
+
+            if (! $this->db || ! $this->db->conn_id) {
+                return;
+            }
+
+            $this->session->unset_userdata('db_error');
         }
-        $this->load->driver('cache', ['adapter' => 'file', 'backup' => 'dummy']);
         $this->controller = strtolower($this->router->fetch_class());
         $this->request    = $this->input->post();
+
+        if (! $this->session->instalasi) {
+            try {
+                $desa = identitas();
+            } catch (Exception) {
+            }
+        }
+
+        View::share([
+            'errors'      => $this->session->errors ?: new \Illuminate\Support\ViewErrorBag(),
+            'ci'          => $this,
+            'desa'        => $desa ?? null,
+            'auth'        => auth('admin')->user(),
+            'session'     => $this->session,
+            'token_name'  => $this->security->get_csrf_token_name(),
+            'token_value' => $this->security->get_csrf_hash(),
+        ]);
 
         $this->cekConfig();
 
         SettingAplikasiRepository::applySettingCI($this);
-        (new Database())->checkMigration();
+
+        View::composer('*', function ($view): void {
+            foreach (SettingAplikasi::$sensitiveKeys as $key) {
+                unset($this->setting->{$key});
+            }
+        });
+
+        if (! app()->environment('testing')) {
+            (new Database())->checkMigration();
+        }
+
         (new Tracker())->trackDesa();
-        // Jalankan trigger penonaktifan akun bila diaktifkan pada setting dan mode manual
-        $this->maybeRunDeactivateAccounts();
     }
 
     public function create_log_notifikasi_admin($next, $isi): void
@@ -254,40 +314,6 @@ class MY_Controller extends CI_Controller
         $this->create_log_notifikasi_penduduk($isi);
     }
 
-    /**
-     * Men-trigger proses penonaktifan akun secara otomatis pada setiap akses publik
-     * jika setting mengizinkan dan mode trigger adalah 'manual'.
-     * Menggunakan cache file untuk rate-limit agar tidak berjalan di setiap request.
-     */
-    protected function maybeRunDeactivateAccounts(): void
-    {
-        try {
-            // Skip jika fitur nonaktif, mode bukan manual, atau di area admin
-            if (
-                ! setting('masa_akun_pengguna')
-                || setting('jenis_trigger_nonaktifkan_akun') !== 'manual'
-                || $this instanceof Admin_Controller
-            ) {
-                return;
-            }
-
-            // Rate limit: sekali setiap 10 menit per config_id
-            $configId = identitas('id');
-            $cacheKey = "last_deactivate_accounts_{$configId}";
-            $interval = 10 * 60;
-
-            cache()->remember($cacheKey, $interval, static function () {
-                $service = new MasaAktifAkunService();
-                $service->deactivateInactiveAccounts();
-
-                return true;
-            });
-        } catch (Throwable $e) {
-            // Jangan ganggu request user jika ada kesalahan, cukup log
-            log_message('error', 'Gagal menjalankan maybeRunDeactivateAccounts: ' . $e->getMessage());
-        }
-    }
-
     private function cekConfig(): void
     {
         // jika belum install
@@ -295,28 +321,39 @@ class MY_Controller extends CI_Controller
             redirect('install');
         }
 
-        $this->load->database();
+        try {
+            $this->load->database();
 
-        // Tambahkan model yg akan diautoload di sini. Seeder di load disini setelah
-        // installer berhasil dijalankan dengan kondisi folder desa sudah ada.
-        $this->load->model(['seeders/seeder']);
+            // Tambahkan model yg akan diautoload di sini. Seeder di load disini setelah
+            // installer berhasil dijalankan dengan kondisi folder desa sudah ada.
+            $this->load->model(['seeders/seeder']);
 
-        $appKey   = get_app_key();
-        $appKeyDb = Config::first();
+            $appKey   = get_app_key();
+            $appKeyDb = Config::first();
 
-        if (Config::count() === 0) {
-            $this->session->cek_app_key = true;
-            show_error('Silakan tambah desa baru melalui console');
-        } elseif (Config::count() > 1) {
-            $appKeyDb = Config::appKey()->first();
+            if (Config::count() === 0) {
+                $this->session->cek_app_key = true;
+                show_error('Silakan tambah desa baru melalui console');
+            } elseif (Config::count() > 1) {
+                $appKeyDb = Config::appKey()->first();
+            }
+
+            if (! empty($appKeyDb->app_key) && $appKey !== $appKeyDb->app_key) {
+                $this->session->cek_app_key = true;
+                redirect('koneksi_database/config');
+            }
+
+            $this->cek_anjungan = $this->cekAnjungan();
+        } catch (\Throwable $e) {
+            // Jika database tidak tersedia, arahkan ke halaman koneksi_database
+            if (! $this->db || ! $this->db->conn_id) {
+                logger()->error('Database connection error: ' . $e->getMessage());
+                $_SESSION['db_error'] = ['code' => 1049, 'message' => $e->getMessage()];
+                redirect('koneksi_database');
+            }
+
+            throw $e;
         }
-
-        if (! empty($appKeyDb->app_key) && $appKey !== $appKeyDb->app_key) {
-            $this->session->cek_app_key = true;
-            redirect('koneksi_database/config');
-        }
-
-        $this->cek_anjungan = $this->cekAnjungan();
     }
 
     /**
@@ -324,27 +361,42 @@ class MY_Controller extends CI_Controller
      */
     private function cekAnjungan(): array
     {
-        $ip           = $this->input->ip_address();
         $macAddress   = $this->session->mac_address;
         $anjunganUuid = $this->session->anjungan_uuid;
 
+        // Auto-restore dari Cookie jika session kosong tapi cookie ada
+        $restoreFromCookie = false;
+        if (! $anjunganUuid && isset($_COOKIE['anjungan_uuid'])) {
+            $cookieUuid = $_COOKIE['anjungan_uuid'];
+            if (preg_match('/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i', $cookieUuid)) {
+                $anjunganUuid      = $cookieUuid;
+                $restoreFromCookie = true;
+            }
+        }
+
+        // jika sesi tidak berisi pengenal apa pun, jangan ambil row generik
+        if (! $macAddress && ! $anjunganUuid) {
+            return [];
+        }
+
         try {
             $data = DB::table('anjungan')
-                ->where(static function ($query) use ($macAddress, $ip) {
+                ->where(static function ($query) use ($macAddress, $anjunganUuid) {
                     if ($macAddress) {
                         $query->orWhere('mac_address', $macAddress);
                     }
-                    if (isset($_COOKIE['pengunjung'])) {
-                        $query->orWhere('id_pengunjung', $_COOKIE['pengunjung']);
-                    }
-                    if ($ip) {
-                        $query->orWhere('ip_address', $ip);
+                    if ($anjunganUuid) {
+                        $query->orWhere('uuid', $anjunganUuid);
                     }
                 })
                 ->where('status', StatusEnum::YA)
                 ->where('config_id', identitas('id'))
                 ->orderBy('tipe')
                 ->first();
+
+            if ($data && $restoreFromCookie) {
+                $this->session->set_userdata('anjungan_uuid', $anjunganUuid);
+            }
 
             if ($data) {
                 $data->tipe = json_decode($data->tipe, true) ?? [];

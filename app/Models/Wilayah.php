@@ -11,7 +11,7 @@
  * Aplikasi dan source code ini dirilis berdasarkan lisensi GPL V3
  *
  * Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  *
  * Dengan ini diberikan izin, secara gratis, kepada siapa pun yang mendapatkan salinan
  * dari perangkat lunak ini dan file dokumentasi terkait ("Aplikasi Ini"), untuk diperlakukan
@@ -29,7 +29,7 @@
  * @package   OpenSID
  * @author    Tim Pengembang OpenDesa
  * @copyright Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * @copyright Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * @copyright Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  * @license   http://www.gnu.org/licenses/gpl.html GPL V3
  * @link      https://github.com/OpenSID/OpenSID
  *
@@ -40,6 +40,7 @@ namespace App\Models;
 use App\Casts\Path;
 use App\Casts\Zoom;
 use App\Enums\JenisKelaminEnum;
+use App\Enums\StatusDasarEnum;
 use App\Traits\ConfigId;
 use App\Traits\ShortcutCache;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -49,6 +50,61 @@ use Spatie\EloquentSortable\SortableTrait;
 
 defined('BASEPATH') || exit('No direct script access allowed');
 
+/**
+ * @property int $id
+ * @property int $config_id
+ * @property string $rt
+ * @property string $rw
+ * @property string $dusun
+ * @property int|null $id_kepala
+ * @property string|null $lat
+ * @property string|null $lng
+ * @property int|null $zoom
+ * @property mixed|null $path
+ * @property string|null $map_tipe
+ * @property string|null $warna
+ * @property string|null $border
+ * @property int|null $urut
+ * @property int|null $urut_cetak
+ * @property-read string $alamat
+ * @property-read \Illuminate\Database\Eloquent\Collection<int, \App\Models\Keluarga> $keluargaAktif
+ * @property-read int|null $keluarga_aktif_count
+ * @property-read \App\Models\PendudukSaja|null $kepala
+ * @property-read \Illuminate\Database\Eloquent\Collection<int, \App\Models\PendudukHidup> $pendudukPria
+ * @property-read int|null $penduduk_pria_count
+ * @property-read \Illuminate\Database\Eloquent\Collection<int, \App\Models\PendudukHidup> $pendudukWanita
+ * @property-read int|null $penduduk_wanita_count
+ * @property-read \Illuminate\Database\Eloquent\Collection<int, Wilayah> $rts
+ * @property-read int|null $rts_count
+ * @property-read \Illuminate\Database\Eloquent\Collection<int, Wilayah> $rwAll
+ * @property-read int|null $rw_all_count
+ * @property-read \Illuminate\Database\Eloquent\Collection<int, Wilayah> $rws
+ * @property-read int|null $rws_count
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Wilayah dusun()
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Wilayah newModelQuery()
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Wilayah newQuery()
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Wilayah ordered(string $direction = 'asc')
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Wilayah query()
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Wilayah rt($dusun = null, $rw = null)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Wilayah rw($dusun = null)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Wilayah whereBorder($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Wilayah whereConfigId($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Wilayah whereDusun($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Wilayah whereId($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Wilayah whereIdKepala($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Wilayah whereLat($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Wilayah whereLng($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Wilayah whereMapTipe($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Wilayah wherePath($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Wilayah whereRt($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Wilayah whereRw($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Wilayah whereUrut($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Wilayah whereUrutCetak($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Wilayah whereWarna($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Wilayah whereZoom($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Wilayah withoutConfigId($configId = '')
+ * @mixin \Eloquent
+ */
 class Wilayah extends BaseModel
 {
     use ConfigId;
@@ -233,11 +289,9 @@ class Wilayah extends BaseModel
 
     public function keluargaAktif()
     {
-        return $this->hasManyThrough(KeluargaAktif::class, Wilayah::class, 'dusun', 'id_cluster', 'dusun')
-            ->whereHas('kepalaKeluarga', static function ($q) {
-                $q->whereNotNull('id_kk')
-                    ->where('kk_level', 1)
-                    ->where('status_dasar', 1);
+        return $this->hasManyThrough(Keluarga::class, Wilayah::class, 'dusun', 'id_cluster', 'dusun')
+            ->whereHas('kepalaKeluarga', static function ($q): void {
+                $q->where('status_dasar', StatusDasarEnum::HIDUP);
             });
     }
 

@@ -20,6 +20,41 @@
         margin-top: 5px;
         margin-bottom: 5px;
     }
+
+    @media (max-width: 767px) {
+        .box-header .btn-toolbar {
+            display: flex !important;
+            flex-direction: row !important;
+            flex-wrap: wrap !important;
+            gap: 8px !important;
+        }
+
+        .box-header .btn-toolbar .btn-group,
+        .box-header .btn-toolbar > .btn {
+            flex: 1 1 calc(50% - 4px) !important;
+            display: block !important;
+            margin: 0 !important;
+            float: none !important;
+        }
+
+        .box-header .btn-toolbar .btn-group:first-child,
+        .box-header .btn-toolbar > .btn:first-child,
+        .box-header .btn-toolbar .btn-group:last-child,
+        .box-header .btn-toolbar > .btn:last-child {
+            flex: 1 1 100% !important;
+        }
+
+        .box-header .btn-toolbar .btn-group .btn,
+        .box-header .btn-toolbar > .btn {
+            width: 100% !important;
+            display: block !important;
+            text-align: left !important;
+            white-space: normal !important;
+            height: auto !important;
+            padding-top: 8px !important;
+            padding-bottom: 8px !important;
+        }
+    }
 </style>
 @endpush
 
@@ -29,14 +64,12 @@
     <div class="box-header with-border">
         <div class="btn-toolbar" role="toolbar">
             <!-- Dokumen Management -->
-            <div class="btn-group" role="group">
-                <x-btn-button
-                    :url="'penduduk/dokumen/' . $penduduk->id"
-                    judul="Manajemen Dokumen"
-                    icon="fa fa-book"
-                    type="btn-success"
-                />
-            </div>
+            <x-btn-button
+                :url="'penduduk/dokumen/' . $penduduk->id"
+                judul="Manajemen Dokumen"
+                icon="fa fa-book"
+                type="btn-success"
+            />
 
             <!-- Edit and Print Actions -->
             @if (can('u') && $penduduk->status_dasar == App\Enums\StatusDasarEnum::HIDUP)
@@ -58,7 +91,7 @@
 
             <!-- Family Actions -->
             @if ($penduduk->keluarga->no_kk && $penduduk->status_dasar == App\Enums\StatusDasarEnum::HIDUP && !empty($penduduk->id_kk))
-                <div class="btn-group" role="group">
+                <div class="btn-group btn-group-vertical" role="group">
                     <x-btn-button
                         :url="'keluarga/anggota/' . $penduduk->id_kk"
                         judul="Anggota Keluarga"
@@ -89,23 +122,19 @@
                     ];
                 @endphp
                 
-                <div class="btn-group" role="group">
-                    <x-split-button
-                        judul="Tambah Penduduk"
-                        :list="$listTambahPenduduk"
-                        icon="fa fa-plus"
-                        type="btn-success"
-                    />
-                </div>
+                <x-split-button
+                    judul="Tambah Penduduk"
+                    :list="$listTambahPenduduk"
+                    icon="fa fa-plus"
+                    type="btn-success"
+                />
             @endif
 
             <!-- Back Button -->
-            <div class="btn-group" role="group">
-                <x-kembali-button
-                    url="penduduk/clear"
-                    judul="Kembali Ke Daftar Penduduk"
-                />
-            </div>
+            <x-kembali-button
+                url="penduduk/clear"
+                judul="Kembali Ke Daftar Penduduk"
+            />
         </div>
     </div>
     <div class="box-body">
@@ -267,7 +296,7 @@
                                             <td>{{ strtoupper($penduduk->pendidikan_sedang) }}</td>
                                         </tr>
                                         <tr>
-                                            <td>Pekerjaan</td>
+                                            <td><?= HEADER_PEKERJAAN ?></td>
                                             <td>:</td>
                                             <td>{{ strtoupper($penduduk->pekerjaan) }}</td>
                                         </tr>
@@ -344,9 +373,19 @@
                                             <th colspan="3" class="subtitle_head"><strong>ALAMAT</strong></th>
                                         </tr>
                                         <tr>
-                                            <td>Alamat</td>
+                                            <td>Alamat KK</td>
                                             <td>:</td>
                                             <td>{{ strtoupper($penduduk->keluarga->alamat) }}</td>
+                                        </tr>
+                                        <tr>
+                                            <td>Alamat Sekarang</td>
+                                            <td>:</td>
+                                            <td>{{ strtoupper($penduduk->alamat_sekarang) }}</td>
+                                        </tr>
+                                        <tr>
+                                            <td>Alamat Sebelumnya</td>
+                                            <td>:</td>
+                                            <td>{{ strtoupper($penduduk->alamat_sebelumnya) }}</td>
                                         </tr>
                                         <tr>
                                             <td>Dusun</td>
@@ -357,11 +396,6 @@
                                             <td>RT/ RW</td>
                                             <td>:</td>
                                             <td>{{ strtoupper($penduduk->wilayah->rt) }} / {{ $penduduk->wilayah->rw }}</td>
-                                        </tr>
-                                        <tr>
-                                            <td>Alamat Sebelumnya</td>
-                                            <td>:</td>
-                                            <td>{{ strtoupper($penduduk->alamat_sebelumnya) }}</td>
                                         </tr>
                                         <tr>
                                             <td>Nomor Telepon</td>
@@ -391,7 +425,7 @@
                                             <td>:</td>
                                             <td>{{ strtoupper($penduduk->statusPerkawinan) }}</td>
                                         </tr>
-                                        @if ($penduduk->status_kawin != 1)
+                                        @if ($penduduk->status_kawin == App\Enums\StatusKawinEnum::KAWIN)
                                             <tr>
                                                 <td>Akta perkawinan</td>
                                                 <td>:</td>
@@ -403,7 +437,7 @@
                                                 <td>{{ tgl_indo_out($penduduk->tanggalperkawinan) }}</td>
                                             </tr>
                                         @endif
-                                        @if ($penduduk->status_kawin != 1 && $penduduk->status_kawin != 2)
+                                        @if ($penduduk->status_kawin == App\Enums\StatusKawinEnum::CERAIHIDUP || $penduduk->status_kawin == App\Enums\StatusKawinEnum::CERAIMATI)
                                             <tr>
                                                 <td>Akta perceraian</td>
                                                 <td>:</td>
@@ -424,7 +458,7 @@
                                             <td>{{ $penduduk->golongan_darah ?? 'TIDAK TAHU' }}</td>
                                         </tr>
                                         <tr>
-                                            <td>Cacat</td>
+                                            <td>Disabilitas</td>
                                             <td>:</td>
                                             <td>{{ $penduduk->cacat }}</td>
                                         </tr>

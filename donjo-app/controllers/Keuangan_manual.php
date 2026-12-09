@@ -11,7 +11,7 @@
  * Aplikasi dan source code ini dirilis berdasarkan lisensi GPL V3
  *
  * Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  *
  * Dengan ini diberikan izin, secara gratis, kepada siapa pun yang mendapatkan salinan
  * dari perangkat lunak ini dan file dokumentasi terkait ("Aplikasi Ini"), untuk diperlakukan
@@ -29,7 +29,7 @@
  * @package   OpenSID
  * @author    Tim Pengembang OpenDesa
  * @copyright Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * @copyright Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * @copyright Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  * @license   http://www.gnu.org/licenses/gpl.html GPL V3
  * @link      https://github.com/OpenSID/OpenSID
  *
@@ -49,8 +49,9 @@ class Keuangan_manual extends Admin_Controller
     use ApiResponseHelpers;
     use Upload;
 
-    public $modul_ini     = 'keuangan';
-    public $sub_modul_ini = 'input-data';
+    public $modul_ini           = 'keuangan';
+    public $sub_modul_ini       = 'input-data';
+    public $kategori_pengaturan = 'Keuangan';
     private $tahun;
     private $nama_file;
     private array $data_siskeudes = [
@@ -82,10 +83,10 @@ class Keuangan_manual extends Admin_Controller
         if ($this->input->is_ajax_request()) {
             $query = Keuangan::with('template')
                 ->whereRaw('length(template_uuid) <= 5')
-                ->when($this->input->get('jenis_anggaran'), static function ($query, $jenis) {
+                ->when($this->input->post_get('jenis_anggaran'), static function ($query, $jenis) {
                     $query->where('template_uuid', 'like', "{$jenis}%");
                 })
-                ->when($this->input->get('tahun_anggaran'), static function ($query, $tahun) {
+                ->when($this->input->post_get('tahun_anggaran'), static function ($query, $tahun) {
                     $query->where('tahun', $tahun);
                 }, static function ($query) {
                     $query->where('tahun', date('Y'));
@@ -227,7 +228,6 @@ class Keuangan_manual extends Admin_Controller
     public function impor_data(): void
     {
         isCan('b');
-        $this->sub_modul_ini = 'impor-data';
         $data['form_action'] = ci_route('keuangan_manual.proses_impor');
         view('admin.keuangan.impor_data', $data);
     }
@@ -251,19 +251,16 @@ class Keuangan_manual extends Admin_Controller
     // data tahun anggaran untuk keperluan dropdown pada plugin keuangan di text editor
     public function cek_tahun_manual(): void
     {
-        $list_tahun = Keuangan::tahunAnggaran()->get()->map(static function ($item) {
-            return [
-                'text'  => (string) $item->tahun,
-                'value' => (string) $item->tahun,
-            ];
-        })->toArray();
+        $list_tahun = Keuangan::tahunAnggaran()->get()->map(static fn ($item) => [
+            'text'  => (string) $item->tahun,
+            'value' => (string) $item->tahun,
+        ])->toArray();
         echo json_encode($list_tahun, JSON_THROW_ON_ERROR);
     }
 
     private function confirmationForm(): void
     {
         isCan('b');
-        $this->sub_modul_ini  = 'impor-data';
         $data['form_action']  = ci_route('keuangan_manual.proses_impor');
         $data['confirmation'] = 1;
         $data['tahun']        = $this->tahun;
@@ -282,7 +279,7 @@ class Keuangan_manual extends Admin_Controller
                     if (isset($templateTahun[$kodeCoa])) {
                         $obj = $templateTahun[$kodeCoa];
 
-                        switch($key) {
+                        switch ($key) {
                             case 'keuangan_ta_rab_rinci':
                                 $obj->anggaran = $item->sum('AnggaranStlhPAK');
                                 break;
@@ -341,7 +338,6 @@ class Keuangan_manual extends Admin_Controller
             if (! $this->tahun) {
                 redirect_with('error', 'File tidak berisi data siskeudes', ci_route('keuangan_manual.impor_data'));
             }
-
         } else {
             redirect_with('error', 'File harus dalam format .zip', ci_route('keuangan_manual.impor_data'));
         }

@@ -11,7 +11,7 @@
  * Aplikasi dan source code ini dirilis berdasarkan lisensi GPL V3
  *
  * Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  *
  * Dengan ini diberikan izin, secara gratis, kepada siapa pun yang mendapatkan salinan
  * dari perangkat lunak ini dan file dokumentasi terkait ("Aplikasi Ini"), untuk diperlakukan
@@ -29,84 +29,11 @@
  * @package   OpenSID
  * @author    Tim Pengembang OpenDesa
  * @copyright Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * @copyright Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * @copyright Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  * @license   http://www.gnu.org/licenses/gpl.html GPL V3
  * @link      https://github.com/OpenSID/OpenSID
  *
  */
-
-define('FOTO_DEFAULT_PRIA', base_url('assets/images/pengguna/kuser.png'));
-define('FOTO_DEFAULT_WANITA', base_url('assets/images/pengguna/wuser.png'));
-
-define('MIME_TYPE_SIMBOL', serialize([
-    'image/png',
-    'image/x-png',
-]));
-
-define('EXT_SIMBOL', serialize([
-    '.png',
-]));
-
-define('MIME_TYPE_DOKUMEN', serialize([
-    'application/x-download',
-    'application/pdf',
-    'application/ppt',
-    'application/pptx',
-    'application/excel',
-    'application/msword',
-    'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-    'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-    'text/rtf',
-    'application/powerpoint',
-    'application/vnd.ms-powerpoint',
-    'application/vnd.ms-excel',
-    'application/msexcel',
-]));
-
-define('EXT_DOKUMEN', serialize([
-    '.pdf',
-    '.ppt',
-    '.pptx',
-    '.pps',
-    '.ppsx',
-    '.doc',
-    '.docx',
-    '.rtf',
-    '.xls',
-    '.xlsx',
-]));
-
-define('MIME_TYPE_GAMBAR', serialize([
-    'image/jpeg',
-    'image/pjpeg',
-    'image/png',
-    'image/x-png',
-    'image/gif',
-    'image/webp',
-]));
-
-define('EXT_GAMBAR', serialize([
-    '.jpg',
-    '.jpeg',
-    '.png',
-    '.gif',
-    '.webp',
-]));
-
-define('MIME_TYPE_ARSIP', serialize([
-    'application/rar',
-    'application/x-rar',
-    'application/x-rar-compressed',
-    'application/octet-stream',
-    'application/zip',
-    'application/x-zip',
-    'application/x-zip-compressed',
-]));
-
-define('EXT_ARSIP', serialize([
-    '.zip',
-    '.rar',
-]));
 
 /**
  * Tambahkan suffix unik ke nama file dan batasi panjang total nama file jika diperlukan.
@@ -157,44 +84,6 @@ function tambahSuffixUniqueKeNamaFile($namaFile, $urlEncode = true, $delimiter =
 }
 
 /**
- * Ambil foto profil berdasarkan parameter
- */
-function AmbilFoto(?string $foto, string $ukuran = 'kecil_', ?string $sex = '1', string $lokasi = LOKASI_USER_PICT): string
-{
-    $sex       = $sex ?: '1';
-    $file_foto = Foto_Default($foto, $sex);
-
-    if ($foto == $file_foto) {
-        $ukuran    = ($ukuran == 'kecil_') ? 'kecil_' : '';
-        $file_foto = base_url($lokasi . $ukuran . $foto);
-
-        if (! file_exists(FCPATH . $lokasi . $ukuran . $foto)) {
-            $file_foto = Foto_Default(null, $sex);
-        }
-    }
-
-    return $file_foto;
-}
-
-/**
- * Ambil foto default berdasarkan parameter
- */
-function Foto_Default(?string $foto, ?string $sex = '1'): string
-{
-    if (! in_array($foto, ['kuser.png', 'wuser.png']) && ($foto !== null && $foto !== '' && $foto !== '0')) {
-        return $foto;
-    }
-    if (($foto == 'kuser.png') || $sex == 1) {
-        return FOTO_DEFAULT_PRIA;
-    }
-    if (($foto == 'wuser.png') || $sex == 2) {
-        return FOTO_DEFAULT_WANITA;
-    }
-
-    return FOTO_DEFAULT_PRIA;
-}
-
-/**
  * Unggah foto
  */
 function UploadFoto(?string $fupload_name, ?string $old_foto, string $dimensi = '200x200', string $lokasi = LOKASI_USER_PICT): bool
@@ -224,31 +113,33 @@ function UploadFoto(?string $fupload_name, ?string $old_foto, string $dimensi = 
     return true;
 }
 
+function get_google_drive_direct_url($url)
+{
+    if (strpos($url, 'drive.google.com') !== false) {
+        preg_match('/\/d\/([a-zA-Z0-9_-]+)/', $url, $matches);
+        $fileId = $matches[1] ?? null;
+        if ($fileId) {
+            return "https://drive.google.com/thumbnail?id={$fileId}";
+        }
+    }
+
+    return $url;
+}
+
 function AmbilGaleri(string $foto, string $ukuran)
 {
-    return base_url(LOKASI_GALERI . $ukuran . '_' . $foto);
-}
-
-// $file_upload = $_FILES['<lokasi>']
-function TipeFile(array $file_upload)
-{
-    $lokasi_file = $file_upload['tmp_name'];
-    if (empty($lokasi_file)) {
-        return '';
-    }
-    if (isPHP($file_upload['tmp_name'], $file_upload['name'])) {
-        return 'application/x-php';
-    }
-    if (function_exists('finfo_open')) {
-        $finfo     = finfo_open(FILEINFO_MIME_TYPE);
-        $tipe_file = finfo_file($finfo, $lokasi_file);
-        finfo_close($finfo);
-    } else {
-        $tipe_file = $file_upload['type'];
+    if (filter_var($foto, FILTER_VALIDATE_URL)) {
+        return get_google_drive_direct_url($foto);
     }
 
-    return $tipe_file;
+    $relatif = LOKASI_GALERI . $ukuran . '_' . $foto;
+
+    return versi_foto($relatif, base_url($relatif));
 }
+
+// TipeFile() dan DeteksiMimeType() dipindahkan ke app/Helpers/pict_helper.php
+// (di-autoload composer) agar bisa dipakai tanpa memuat helper CI ini,
+// dan agar lebih mudah diuji lewat unit test.
 
 // $file_upload = $_FILES['<lokasi>']
 function UploadError(array $file_upload): bool
@@ -308,10 +199,12 @@ function UploadGallery(string $fupload_name, $old_foto = '', $tipe_file = ''): b
 function AmbilFotoArtikel(string $foto, string $ukuran)
 {
     if (filter_var($foto, FILTER_VALIDATE_URL)) {
-        return $foto;
+        return get_google_drive_direct_url($foto);
     }
 
-    return base_url(LOKASI_FOTO_ARTIKEL . $ukuran . '_' . $foto);
+    $relatif = LOKASI_FOTO_ARTIKEL . $ukuran . '_' . $foto;
+
+    return versi_foto($relatif, base_url($relatif));
 }
 
 function UploadArtikel(string $fupload_name, $gambar): bool
@@ -680,7 +573,10 @@ function qrcode_generate(array $qrcode = [], $base64 = false): string
     file_put_contents($filename, $imgData);
 
     //Ubah backround transparan ke warna putih supaya terbaca qrcode scanner
-    $src_qr    = imagecreatefrompng($filename);
+    $src_qr = imagecreatefrompng($filename);
+    if (! $src_qr) {
+        throw new Exception('Failed to create image from QR code PNG');
+    }
     $sizeqrx   = imagesx($src_qr);
     $sizeqry   = imagesy($src_qr);
     $backcol   = imagecreatetruecolor($sizeqrx, $sizeqry);
@@ -693,23 +589,34 @@ function qrcode_generate(array $qrcode = [], $base64 = false): string
     imagedestroy($src_qr);
     imagedestroy($backcol);
 
-    //Tambah Logo
+    //Tambah Logo - skip jika logopath kosong
     $logopath = $qrcode['logoqr']; // Logo yg tampil di tengah QRCode
-    $QR       = imagecreatefrompng($filename);
-    $logo     = imagecreatefromstring(file_get_contents($logopath));
-    imagecolortransparent($logo, imagecolorallocatealpha($logo, 0, 0, 0, 127));
-    imagealphablending($logo, false);
-    imagesavealpha($logo, true);
-    $QR_width       = imagesx($QR);
-    $logo_width     = imagesx($logo);
-    $logo_height    = imagesy($logo);
-    $logo_qr_width  = $QR_width / 4;
-    $scale          = $logo_width / $logo_qr_width;
-    $logo_qr_height = $logo_height / $scale;
-    $from_width     = ($QR_width - $logo_qr_width) / 2;
-    imagecopyresampled($QR, $logo, $from_width, $from_width, 0, 0, $logo_qr_width, $logo_qr_height, $logo_width, $logo_height);
-    imagepng($QR, $filename);
-    imagedestroy($QR);
+    if (! empty($logopath) && file_exists($logopath)) {
+        $QR = imagecreatefrompng($filename);
+        if (! $QR) {
+            throw new Exception('Failed to create image from QR code PNG for logo processing');
+        }
+        $logo = imagecreatefromstring(file_get_contents($logopath));
+        if (! $logo) {
+            imagedestroy($QR);
+
+            throw new Exception('Failed to create image from logo file');
+        }
+        imagecolortransparent($logo, imagecolorallocatealpha($logo, 0, 0, 0, 127));
+        imagealphablending($logo, false);
+        imagesavealpha($logo, true);
+        $QR_width       = imagesx($QR);
+        $logo_width     = imagesx($logo);
+        $logo_height    = imagesy($logo);
+        $logo_qr_width  = $QR_width / 4;
+        $scale          = $logo_width / $logo_qr_width;
+        $logo_qr_height = $logo_height / $scale;
+        $from_width     = ($QR_width - $logo_qr_width) / 2;
+        imagecopyresampled($QR, $logo, $from_width, $from_width, 0, 0, $logo_qr_width, $logo_qr_height, $logo_width, $logo_height);
+        imagepng($QR, $filename);
+        imagedestroy($QR);
+        imagedestroy($logo);
+    }
 
     if ($base64) {
         return 'data:image/png;base64,' . base64_encode(file_get_contents($filename));
@@ -721,6 +628,15 @@ function qrcode_generate(array $qrcode = [], $base64 = false): string
 function to_base64($file): string
 {
     $type = pathinfo($file, PATHINFO_EXTENSION);
+
+    // Konstanta aset (STEMPEL, LAYANAN_LOGO, GAMBAR_QRCODE, LOKASI_FILES_LOGO,
+    // dsb.) bernilai path relatif 'assets/...' yang kini berada di public/.
+    // Path lain — desa/upload/..., storage/... — tetap di root proyek dan
+    // dibiarkan apa adanya.
+    if (str_starts_with(strtolower((string) $file), 'assets/')) {
+        $file = public_path($file);
+    }
+
     $data = file_get_contents($file);
 
     if ($type === 'pdf') {

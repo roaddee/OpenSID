@@ -11,7 +11,7 @@
  * Aplikasi dan source code ini dirilis berdasarkan lisensi GPL V3
  *
  * Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  *
  * Dengan ini diberikan izin, secara gratis, kepada siapa pun yang mendapatkan salinan
  * dari perangkat lunak ini dan file dokumentasi terkait ("Aplikasi Ini"), untuk diperlakukan
@@ -29,7 +29,7 @@
  * @package   OpenSID
  * @author    Tim Pengembang OpenDesa
  * @copyright Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * @copyright Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * @copyright Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  * @license   http://www.gnu.org/licenses/gpl.html GPL V3
  * @link      https://github.com/OpenSID/OpenSID
  *
@@ -38,7 +38,7 @@
 use App\Enums\SasaranEnum;
 use App\Enums\StatusEnum;
 use App\Models\Bantuan;
-use App\Models\PendudukSaja;
+use App\Models\Wilayah;
 use App\Repositories\StatistikRepository;
 use App\Services\LaporanPenduduk;
 
@@ -96,10 +96,28 @@ class Statistik_web extends Web_Controller
 
         $request = request();
 
+        $dusun = $this->session->dusun;
+        $rw    = $this->session->rw;
+        $rt    = $this->session->rt;
+
+        $idCluster = null;
+
+        if ($rt) {
+            $idCluster = Wilayah::whereDusun($dusun)->whereRw($rw)->whereRt($rt)->select(['id'])->get()->pluck('id')->toArray();
+        } elseif ($rw) {
+            $idCluster = Wilayah::whereDusun($dusun)->whereRw($rw)->select(['id'])->get()->pluck('id')->toArray();
+        } elseif ($dusun) {
+            $idCluster = Wilayah::whereDusun($dusun)->select(['id'])->get()->pluck('id')->toArray();
+        }
+
         $data['main'] = (new StatistikRepository())->sumberData($lap, [
-            'tahun'   => $request->get('tahun'),
-            'status'  => $request->get('status', StatusEnum::YA),
-            'cluster' => $request->get('cluster', null),
+            'tahun'     => $request->get('tahun'),
+            'status'    => $request->get('status', StatusEnum::YA),
+            'cluster'   => $request->get('cluster', null),
+            'dusun'     => $dusun,
+            'rw'        => $rw,
+            'rt'        => $rt,
+            'idCluster' => $idCluster,
         ]);
 
         $data['lap']       = $lap;
@@ -147,34 +165,19 @@ class Statistik_web extends Web_Controller
         redirect("statistik_web/load_chart_gis/{$lap}");
     }
 
-    // sepertinya tidak ada fungsi yang memanggil method ini
-    public function chart_gis_kadus($id_kepala = ''): void
-    {
-        $this->cek_akses($lap);
-
-        ($dusun) ? $this->session->set_userdata('dusun', $dusun) : $this->session->unset_userdata('dusun');
-        $this->session->unset_userdata('rw');
-        $this->session->unset_userdata('rt');
-
-        redirect("statistik_web/load_kadus/{$id_kepala}");
-    }
-
-    // sepertinya tidak ada fungsi yang memanggil method ini
-    public function load_kadus($id_kepala = ''): void
-    {
-        $data['individu'] = PendudukSaja::find($id_kepala);
-
-        $this->load->view('gis/kadus/', $data);
-    }
-
     private function get_data_stat(array &$data, $lap): void
     {
         $data['stat']         = LaporanPenduduk::judulStatistik($lap);
         $data['list_bantuan'] = Bantuan::selectRaw('id, nama, sasaran, ndesc, sdate, edate, CONCAT(50,id) as lap')->get()->toArray();
         if ((int) $lap > 50) {
             // Untuk program bantuan, $lap berbentuk '50<program_id>'
-            $program_id             = preg_replace('/^50/', '', $lap);
-            $program                = Bantuan::find($program_id);
+            $program_id = preg_replace('/^50/', '', $lap);
+            $program    = Bantuan::find($program_id);
+
+            if (! $program) {
+                redirect_with('error', 'Program bantuan tidak ditemukan.');
+            }
+
             $program->judul_sasaran = SasaranEnum::valueOf($program->sasaran);
             $data['program']        = $program->toArray();
             $data['judul_kelompok'] = $data['program']['judul_sasaran'];

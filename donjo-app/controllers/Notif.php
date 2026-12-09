@@ -11,7 +11,7 @@
  * Aplikasi dan source code ini dirilis berdasarkan lisensi GPL V3
  *
  * Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  *
  * Dengan ini diberikan izin, secara gratis, kepada siapa pun yang mendapatkan salinan
  * dari perangkat lunak ini dan file dokumentasi terkait ("Aplikasi Ini"), untuk diperlakukan
@@ -29,7 +29,7 @@
  * @package   OpenSID
  * @author    Tim Pengembang OpenDesa
  * @copyright Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * @copyright Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * @copyright Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  * @license   http://www.gnu.org/licenses/gpl.html GPL V3
  * @link      https://github.com/OpenSID/OpenSID
  *
@@ -51,8 +51,14 @@ class Notif extends Admin_Controller
         $non_aktifkan = $this->input->post('non_aktifkan');
 
         // update tabel notifikasi
-        $notif            = Notifikasi::where('kode', $kode)->first()->toArray();
-        $frekuensi        = $notif['frekuensi'];
+        $notif = Notifikasi::where('kode', $kode)->first();
+
+        if (! $notif) {
+            redirect_with('error', 'Data pengumuman tidak ditemukan', ci_route('notif'));
+        }
+
+        $notif      = $notif->toArray();
+        $frekuensi  = $notif['frekuensi'];
         $string_frekuensi = '+' . $frekuensi . ' Days';
         $tambah_hari      = strtotime($string_frekuensi); // tgl hari ini ditambah frekuensi
         $data             = [
@@ -71,6 +77,8 @@ class Notif extends Admin_Controller
     public function update_setting(): void
     {
         $data = $this->input->post();
+        unset($data['sidcsrf']);
+
         $this->uploadImgSetting($data);
         if ((new SettingAplikasiRepository())->updateSetting($data)) {
             set_session('success', 'Berhasil Ubah Data');

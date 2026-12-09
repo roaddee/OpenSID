@@ -11,7 +11,7 @@
  * Aplikasi dan source code ini dirilis berdasarkan lisensi GPL V3
  *
  * Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  *
  * Dengan ini diberikan izin, secara gratis, kepada siapa pun yang mendapatkan salinan
  * dari perangkat lunak ini dan file dokumentasi terkait ("Aplikasi Ini"), untuk diperlakukan
@@ -29,13 +29,14 @@
  * @package   OpenSID
  * @author    Tim Pengembang OpenDesa
  * @copyright Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * @copyright Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * @copyright Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  * @license   http://www.gnu.org/licenses/gpl.html GPL V3
  * @link      https://github.com/OpenSID/OpenSID
  *
  */
 
 use App\Libraries\Periksa as LibrariesPeriksa;
+use App\Models\Artikel;
 use App\Models\Config;
 use App\Models\Menu;
 use App\Models\Penduduk;
@@ -45,6 +46,7 @@ use App\Models\UserGrup;
 use App\Models\Wilayah;
 use App\Repositories\SettingAplikasiRepository;
 use App\Services\Auth\Traits\LoginRequest;
+use App\Services\MasaAktifAkunService;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -128,6 +130,99 @@ class Periksa extends MY_Controller
         return json(['status' => 1]);
     }
 
+    public function perbaikiArtikelKategoriOrphan()
+    {
+        $this->cekUser();
+
+        // Terima array: artikel_kategori[artikel_id] = id_kategori|null
+        $raw  = $this->input->post('artikel_kategori') ?: [];
+        $peta = [];
+
+        foreach ($raw as $artikelId => $val) {
+            $peta[(int) $artikelId] = ($val !== null && $val !== '' && $val !== 'null') ? (int) $val : null;
+        }
+
+        if (empty($peta)) {
+            return json(['status' => 0, 'message' => 'Tidak ada data yang dikirim.']);
+        }
+
+        try {
+            (new LibrariesPeriksa())->perbaikiArtikelKategoriOrphanFleksibel($peta);
+            $this->session->unset_userdata(['db_error', 'message', 'message_query', 'heading', 'message_exception']);
+        } catch (Exception $e) {
+            logger()->error($e);
+
+            return json(['status' => 0, 'message' => 'Terjadi kesalahan saat memproses permintaan.']);
+        }
+
+        return json(['status' => 1]);
+    }
+
+    public function perbaikiArtikelUserOrphan()
+    {
+        $this->cekUser();
+
+        // Terima array: artikel_user[artikel_id] = id_user|null
+        $raw  = $this->input->post('artikel_user') ?: [];
+        $peta = [];
+
+        foreach ($raw as $artikelId => $val) {
+            $peta[(int) $artikelId] = ($val !== null && $val !== '' && $val !== 'null') ? (int) $val : null;
+        }
+
+        if (empty($peta)) {
+            return json(['status' => 0, 'message' => 'Tidak ada data yang dikirim.']);
+        }
+
+        try {
+            (new LibrariesPeriksa())->perbaikiArtikelUserOrphanFleksibel($peta);
+            $this->session->unset_userdata(['db_error', 'message', 'message_query', 'heading', 'message_exception']);
+        } catch (Exception $e) {
+            logger()->error($e);
+
+            return json(['status' => 0, 'message' => 'Terjadi kesalahan saat memproses permintaan.']);
+        }
+
+        return json(['status' => 1]);
+    }
+
+    public function perbaikiKeuanganTemplateItem()
+    {
+        $this->cekUser();
+
+        try {
+            (new LibrariesPeriksa())->perbaikiKeuanganTemplateSingleItem(
+                (string) (request('current_uuid') ?? $this->input->post('current_uuid') ?? ''),
+                (string) (request('expected_uuid') ?? $this->input->post('expected_uuid') ?? ''),
+                request('expected_parent_uuid') ?? $this->input->post('expected_parent_uuid'),
+                request('uraian') ?? $this->input->post('uraian')
+            );
+            session()->forget(['db_error', 'message', 'message_query', 'heading', 'message_exception']);
+            if (isset($this->session)) {
+                $this->session->unset_userdata(['db_error', 'message', 'message_query', 'heading', 'message_exception']);
+            }
+        } catch (\Throwable $e) {
+            logger()->error('Error saat perbaikiKeuanganTemplateItem: ' . $e->getMessage(), [
+                'exception' => $e,
+                'file'      => $e->getFile(),
+                'line'      => $e->getLine(),
+                'request'   => request()->all(),
+            ]);
+
+            return json(['status' => 0, 'message' => 'Gagal memperbarui data: ' . $e->getMessage()]);
+        }
+
+        return json(['status' => 1, 'message' => 'Data keuangan_template berhasil dikosongkan dan diisi ulang dari seeder.']);
+    }
+
+    public function lepas_kaitan_kk_lama($id)
+    {
+        $this->cekUser();
+        (new LibrariesPeriksa())->lepasKaitanKkLama((int) $id);
+
+        redirect('periksa');
+    }
+
     // Login khusus untuk periksa
     public function login()
     {
@@ -163,6 +258,15 @@ class Periksa extends MY_Controller
         }
 
         $this->session->sess_regenerate();
+
+        // Lazy check: periksa masa aktif akun setelah autentikasi berhasil
+        $user    = Auth::guard($this->guard)->user();
+        $message = (new MasaAktifAkunService())->checkAndDeactivateIfInactive($user);
+        if ($message) {
+            Auth::guard($this->guard)->logout();
+            $this->session->sess_destroy();
+            redirect_with('notif', $message, 'periksa');
+        }
 
         redirect('periksa');
     }
@@ -205,6 +309,32 @@ class Periksa extends MY_Controller
 
         if (! empty($updateData)) {
             Penduduk::where('id', $this->input->post('id'))->update($updateData);
+        }
+
+        $this->session->unset_userdata(['db_error', 'message', 'message_query', 'heading', 'message_exception']);
+
+        return json(['status' => 1]);
+    }
+
+    public function dataduplikatartikel()
+    {
+        $this->cekUser();
+
+        $fields = [
+            'id', 'tgl_upload', 'slug',
+        ];
+
+        $updateData = [];
+
+        foreach ($fields as $field) {
+            $value = $this->input->post($field);
+            if (! empty($value)) {
+            $updateData[$field] = $value;
+            }
+        }
+
+        if (! empty($updateData)) {
+            Artikel::where('id', $this->input->post('id'))->update($updateData);
         }
 
         $this->session->unset_userdata(['db_error', 'message', 'message_query', 'heading', 'message_exception']);

@@ -11,7 +11,7 @@
  * Aplikasi dan source code ini dirilis berdasarkan lisensi GPL V3
  *
  * Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  *
  * Dengan ini diberikan izin, secara gratis, kepada siapa pun yang mendapatkan salinan
  * dari perangkat lunak ini dan file dokumentasi terkait ("Aplikasi Ini"), untuk diperlakukan
@@ -29,7 +29,7 @@
  * @package   OpenSID
  * @author    Tim Pengembang OpenDesa
  * @copyright Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * @copyright Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * @copyright Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  * @license   http://www.gnu.org/licenses/gpl.html GPL V3
  * @link      https://github.com/OpenSID/OpenSID
  *
@@ -95,7 +95,7 @@ class Surat extends Mandiri_Controller
                     } else {
                         $aksi .= "
                             <a class='btn btn-social btn-danger btn-sm btn-proses' title='Surat {$item->statusPermohonan}' style='width: 170px'><i class='fa fa-times'></i>{$item->statusPermohonan}</a>
-                            <button title='Keterangan' class='btn bg-orange btn-sm keterangan' data-toggle='popover' data-trigger='focus' data-content='{$item->alasan}'><i class='fa fa-info-circle'></i></button>
+                            <button title='Keterangan' class='btn bg-orange btn-sm keterangan' data-toggle='popover' data-trigger='focus' data-content='{$item->keterangan}'><i class='fa fa-info-circle'></i></button>
                         ";
                     }
 
@@ -172,7 +172,7 @@ class Surat extends Mandiri_Controller
         }
 
         $data = [
-            'menu_surat_mandiri'   => FormatSurat::kunci(0)->mandiri()->get(),
+            'menu_surat_mandiri'   => FormatSurat::kunci(0)->siapCetak()->mandiri()->get(),
             'menu_dokumen_mandiri' => SyaratSurat::get()->toArray(),
             'permohonan'           => $permohonan,
             'form_action'          => $form_action,
@@ -184,8 +184,8 @@ class Surat extends Mandiri_Controller
     public function cek_syarat()
     {
         if ($this->input->is_ajax_request()) {
-            $idPermohonan = $this->input->get('id_permohonan');
-            $idSurat      = $this->input->get('id_surat');
+            $idPermohonan = $this->input->get_post('id_permohonan');
+            $idSurat      = $this->input->get_post('id_surat');
 
             $syaratPermohonan = PermohonanSurat::find($idPermohonan)->syarat ?? '';
             $suratMaster      = FormatSurat::find($idSurat)->syarat_surat ?? '';
@@ -207,7 +207,6 @@ class Surat extends Mandiri_Controller
                         'syarat_id'    => $item->ref_syarat_id,
                         'cek_anjungan' => $this->cek_anjungan,
                     ],
-                    returnView: true
                 ))
                 ->rawColumns(['pilihan_syarat'])
                 ->addIndexColumn()
@@ -308,6 +307,7 @@ class Surat extends Mandiri_Controller
             ->where('id', $id)
             ->milikPenduduk($this->is_login->id_pend)
             ->firstOrFail();
+
         $permohanan->status = PermohonanSurat::DIBATALKAN;
         $permohanan->save();
 
@@ -396,8 +396,15 @@ class Surat extends Mandiri_Controller
         // Panggil 1 penduduk berdasarkan datanya sendiri
         $data['penduduk'] = [$data['periksa']['penduduk']];
 
-        $data['surat_terakhir']     = LogSurat::lastNomerSurat($url);
-        $data['surat']              = FormatSurat::where('url_surat', $url)->first()->toArray();
+        $data['surat_terakhir'] = LogSurat::lastNomerSurat($url);
+
+        $surat = FormatSurat::where('url_surat', $url)->first();
+
+        if (! $surat) {
+            show_404();
+        }
+
+        $data['surat']              = $surat->toArray();
         $data['input']              = $this->input->post();
         $data['input']['nomor']     = $data['surat_terakhir']['no_surat_berikutnya'];
         $data['format_nomor_surat'] = FormatSurat::format_penomoran_surat($data);

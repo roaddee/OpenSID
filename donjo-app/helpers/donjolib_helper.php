@@ -11,7 +11,7 @@
  * Aplikasi dan source code ini dirilis berdasarkan lisensi GPL V3
  *
  * Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  *
  * Dengan ini diberikan izin, secara gratis, kepada siapa pun yang mendapatkan salinan
  * dari perangkat lunak ini dan file dokumentasi terkait ("Aplikasi Ini"), untuk diperlakukan
@@ -29,7 +29,7 @@
  * @package   OpenSID
  * @author    Tim Pengembang OpenDesa
  * @copyright Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * @copyright Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * @copyright Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  * @license   http://www.gnu.org/licenses/gpl.html GPL V3
  * @link      https://github.com/OpenSID/OpenSID
  *
@@ -221,10 +221,6 @@ function selected($a, $b, $opt = 0): void
     }
 }
 
-function date_is_empty($tgl): bool
-{
-    return empty($tgl) || substr($tgl, 0, 10) === '0000-00-00';
-}
 
 function rev_tgl($tgl, $replace_with = '-')
 {
@@ -253,41 +249,6 @@ function unpenetration($str): string
 function spaceunpenetration($str): string
 {
     return str_replace('-', ' ', $str);
-}
-
-function bulan()
-{
-    return [1 => 'Januari', 2 => 'Februari', 3 => 'Maret', 4 => 'April', 5 => 'Mei', 6 => 'Juni', 7 => 'Juli', 8 => 'Agustus', 9 => 'September', 10 => 'Oktober', 11 => 'November', 12 => 'Desember'];
-}
-
-function getBulan(int $bln)
-{
-    $bulan = bulan();
-
-    return $bulan[$bln];
-}
-
-/**
- * @param mixed      $asc
- * @param mixed|null $tambah
- *
- * @return string[]
- */
-function tahun(?int $awal = null, $asc = false, $tambah = null): array
-{
-    $akhir = $tambah ? date('Y') + $tambah : date('Y');
-    $awal ??= $akhir;
-    $tahun = [];
-
-    for ($i = $akhir; $i >= $awal; $i--) {
-        $tahun[] = $i;
-    }
-
-    if ($asc) {
-        sort($tahun);
-    }
-
-    return $tahun;
 }
 
 function nama_bulan($tgl): string
@@ -351,19 +312,6 @@ function koma($a = 1): string
     return substr_count($a, '.') !== 0 ? str_replace('.', ',', $a) : number_format($a, 0, ',', '.');
 }
 
-function tgl_indo2($tgl, $replace_with = '-')
-{
-    if (date_is_empty($tgl)) {
-        return $replace_with;
-    }
-    $tanggal = substr($tgl, 8, 2);
-    $jam     = substr($tgl, 11, 8);
-    $bulan   = getBulan((int) substr($tgl, 5, 2));
-    $tahun   = substr($tgl, 0, 4);
-
-    return $tanggal . ' ' . $bulan . ' ' . $tahun . ' ' . $jam;
-}
-
 function tgl_indo_dari_str($tgl_str, $kosong = '-')
 {
     $time = strtotime($tgl_str);
@@ -408,20 +356,6 @@ function tgl_indo_out($tgl, $replace_with = '-')
 
         return $tanggal . '-' . $bulan . '-' . $tahun;
     }
-}
-
-function tgl_indo_in($tgl, $replace_with = '-')
-{
-    if (date_is_empty($tgl)) {
-        return $replace_with;
-    }
-    $tanggal = substr($tgl, 0, 2);
-    $bulan   = substr($tgl, 3, 2);
-    $tahun   = substr($tgl, 6, 4);
-    $jam     = substr($tgl, 11);
-    $jam     = $jam === '' ? '' : ' ' . $jam;
-
-    return $tahun . '-' . $bulan . '-' . $tanggal . $jam;
 }
 
 function waktu_ind($time): string
@@ -734,63 +668,14 @@ function set_words($data = '', $type = null): string
     return trim($data);
 }
 
-if (! function_exists('persen')) {
+if (! function_exists('title_case')) {
     /**
-     * Mengubah nilai desimal menjadi persentase dalam format string.
-     *
-     * @param float|int $data            Nilai desimal yang ingin dikonversi (misalnya 0.25 menjadi 25).
-     * @param string    $simbol          Simbol yang ditambahkan di akhir (default: '%').
-     * @param int       $digit           Jumlah digit di belakang koma (default: 2).
-     * @param bool      $tampilkanSimbol Apakah simbol akan ditampilkan atau tidak (default: true).
+     * Mengubah string menjadi format Title Case.
+     * Huruf pertama setiap kata kapital, sisanya huruf kecil.
      */
-    function persen($data, string $simbol = '%', int $digit = 2, bool $tampilkanSimbol = true): string
+    function title_case(?string $str): string
     {
-        $nilai = is_nan($data) ? 0 : (float) ($data * 100);
-        $str   = number_format($nilai, $digit, '.', '');
-        $hasil = str_replace('.', ',', $str);
-
-        return $tampilkanSimbol ? $hasil . $simbol : $hasil;
-    }
-}
-
-if (! function_exists('persen2')) {
-    /**
-     * Menghitung persentase dari pembilang dan pembagi, lalu mengubahnya ke format string.
-     *
-     * @param float|int $pembilang       Nilai pembilang.
-     * @param float|int $pembagi         Nilai pembagi.
-     * @param string    $simbol          Simbol yang ditambahkan di akhir (default: '%').
-     * @param int       $digit           Jumlah digit di belakang koma (default: 2).
-     * @param bool      $tampilkanSimbol Apakah simbol akan ditampilkan atau tidak (default: true).
-     */
-    function persen2($pembilang, $pembagi, string $simbol = '%', int $digit = 2, bool $tampilkanSimbol = true): string
-    {
-        $data = ($pembagi == 0) ? 0 : $pembilang / $pembagi;
-
-        return persen($data, $simbol, $digit, $tampilkanSimbol);
-    }
-}
-
-if (! function_exists('persen3')) {
-    /**
-     * Menghitung persentase dari dua angka dan mengembalikannya sebagai string.
-     *
-     * @param float|int $number          Nilai pembilang.
-     * @param float|int $total           Nilai pembagi.
-     * @param int       $precision       Jumlah digit di belakang koma (default: 2).
-     * @param string    $simbol          Simbol yang ditambahkan di akhir (default: '%').
-     * @param bool      $tampilkanSimbol Apakah simbol akan ditampilkan atau tidak (default: true).
-     */
-    function persen3($number, $total, int $precision = 2, string $simbol = '%', bool $tampilkanSimbol = true): string
-    {
-        if ($total == 0) {
-            return $tampilkanSimbol ? '0' . $simbol : '0';
-        }
-
-        $result    = round(($number / $total) * 100, $precision);
-        $formatted = str_replace('.', ',', number_format($result, $precision, '.', ''));
-
-        return $tampilkanSimbol ? $formatted . $simbol : $formatted;
+        return ucwords(strtolower((string) $str));
     }
 }
 
@@ -852,7 +737,8 @@ function get_pesan_opendk(): void
     try {
         $client   = new GuzzleHttp\Client();
         $response = $client->post("{$ci->setting->api_opendk_server}/api/v1/pesan/getpesan", [
-            'headers' => [
+            'allow_redirects' => false,
+            'headers'         => [
                 'X-Requested-With' => 'XMLHttpRequest',
                 'Authorization'    => "Bearer {$ci->setting->api_opendk_key}",
             ],
@@ -897,58 +783,143 @@ function get_pesan_opendk(): void
 }
 
 if (! function_exists('opendk_api')) {
+    /**
+     * Kirim request HTTP ke server OpenDK menggunakan Guzzle HTTP Client.
+     *
+     * Menangani autentikasi Bearer token secara otomatis dari konfigurasi,
+     * serta menangkap berbagai jenis exception Guzzle dan mengembalikannya
+     * dalam format notifikasi yang konsisten.
+     *
+     * Implementasi retry logic dengan exponential backoff:
+     * - Max retries: 3
+     * - Backoff: 1s, 2s, 4s
+     *
+     * @param string $path_url URL path endpoint OpenDK, contoh: '/api/v1/identitas-desa'
+     * @param array  $options  Opsi Guzzle HTTP, contoh: ['multipart' => [...]], ['json' => [...]], ['form_params' => [...]]
+     * @param string $method   HTTP method yang digunakan: 'get', 'post', 'put', 'delete'
+     *
+     * @return array{status: string, pesan: string} Array notifikasi dengan key:
+     *                                              - 'status': 'success' jika berhasil, 'danger' jika gagal
+     *                                              - 'pesan' : pesan response dari server atau pesan error
+     */
     function opendk_api($path_url = '', $options = [], $method = 'get')
     {
-        $ci = &get_instance();
+        $ci                 = &get_instance();
+        $max_retries        = 3;
+        $attempt            = 0;
+        $last_error_message = 'Unknown error';
 
-        try {
-            $client   = new GuzzleHttp\Client();
-            $response = $client->{$method}("{$ci->setting->api_opendk_server}{$path_url}", array_merge(
-                [
-                    'headers' => [
-                        'X-Requested-With' => 'XMLHttpRequest',
-                        'Authorization'    => "Bearer {$ci->setting->api_opendk_key}",
+        while ($attempt < $max_retries) {
+            try {
+                $client   = new GuzzleHttp\Client();
+                $response = $client->{$method}("{$ci->setting->api_opendk_server}{$path_url}", array_merge(
+                    [
+                        'allow_redirects' => false,
+                        'headers'         => [
+                            'X-Requested-With' => 'XMLHttpRequest',
+                            'Authorization'    => "Bearer {$ci->setting->api_opendk_key}",
+                        ],
                     ],
-                ],
-                $options
-            ))->getBody()->getContents();
+                    $options
+                ))->getBody()->getContents();
 
-            $data_respon = json_decode($response, null);
-            $notif       = [
-                'status' => $data_respon->status,
-                'pesan'  => $data_respon->message,
-            ];
-        } catch (GuzzleHttp\Exception\ConnectException $e) {
-            $message = $e->getHandlerContext()['error'];
-            $notif   = [
-                'status' => 'danger',
-                'pesan'  => messageResponseHTML($message),
-            ];
-        } catch (GuzzleHttp\Exception\ClientException $e) {
-            $message = $e->getResponse()->getBody()->getContents();
-            $notif   = [
-                'status' => 'danger',
-                'pesan'  => messageResponseHTML($message),
-            ];
+                $data_respon = json_decode($response, null);
+                $notif       = [
+                    'status' => $data_respon->status,
+                    'pesan'  => $data_respon->message,
+                ];
+
+                // Success! Return immediately
+                return $notif;
+            } catch (GuzzleHttp\Exception\ConnectException $e) {
+                $last_error_message = $e->getHandlerContext()['error'] ?? 'Connection error';
+                logger()->error('OpenDK ConnectException (attempt ' . ($attempt + 1) . '): ' . $last_error_message);
+                $attempt++;
+
+                if ($attempt < $max_retries) {
+                    // Exponential backoff: 1s, 2s, 4s
+                    usleep(1000000 * (2 ** ($attempt - 1)));
+                }
+            } catch (GuzzleHttp\Exception\ClientException $e) {
+                $response_body      = $e->getResponse()->getBody()->getContents();
+                $last_error_message = $response_body;
+                logger()->error('OpenDK ClientException (attempt ' . ($attempt + 1) . '): ' . $response_body);
+                $attempt++;
+
+                if ($attempt < $max_retries) {
+                    // Exponential backoff: 1s, 2s, 4s
+                    usleep(1000000 * (2 ** ($attempt - 1)));
+                }
+            } catch (Exception $e) {
+                $last_error_message = $e->getMessage();
+                logger()->error('OpenDK Exception (attempt ' . ($attempt + 1) . '): ' . $last_error_message);
+                $attempt++;
+
+                if ($attempt < $max_retries) {
+                    // Exponential backoff: 1s, 2s, 4s
+                    usleep(1000000 * (2 ** ($attempt - 1)));
+                }
+            }
         }
+
+        // Semua retry gagal
+        logger()->error('OpenDK request failed after ' . $max_retries . ' attempts: ' . $last_error_message);
+
+        $notif = [
+            'status' => 'danger',
+            'pesan'  => messageResponseHTML($last_error_message),
+        ];
 
         return $notif;
     }
 }
 
 if (! function_exists('messageResponseHTML')) {
+    /**
+     * Konversi response JSON dari OpenDK menjadi HTML yang dapat ditampilkan ke pengguna.
+     *
+     * Menangani response yang mungkin mengandung konten non-JSON sebelumnya (misal injeksi
+     * HTML dari server yang dikompromikan), dengan mengekstrak bagian JSON yang valid
+     * terlebih dahulu sebelum di-parse menggunakan regex.
+     *
+     * @param string $json_msg Response body dari server OpenDK, bisa berupa JSON murni
+     *                         atau mixed content (HTML + JSON)
+     *
+     * @return string HTML string berisi pesan error dan daftar validasi (jika ada),
+     *                sudah di-escape untuk mencegah XSS
+     */
     function messageResponseHTML($json_msg): string
     {
-        $msg  = json_decode($json_msg, 1);
-        $html = '<h5>' . $msg['message'] . '</h5>';
-        if ($msg['errors']) {
+        // Gunakan regex untuk ekstrak JSON object yang valid dari mixed content
+        // Lebih robust dari strrpos karena menangani nested braces dan multiple JSON objects
+        if (preg_match('/\{.*\}/s', $json_msg, $matches)) {
+            $json_msg = $matches[0];
+        }
+
+        // Tangani $json_msg yang bukan JSON valid (misal plain text atau HTML dari server)
+        $msg = json_decode($json_msg, true);
+        if (json_last_error() !== JSON_ERROR_NONE || ! is_array($msg)) {
+            return '<h5>' . htmlspecialchars((string) $json_msg) . '</h5>';
+        }
+
+        // Gunakan !empty() agar menangkap null, undefined, DAN empty string ""
+        $html = '<h5>' . htmlspecialchars(! empty($msg['message']) ? $msg['message'] : 'Terjadi kesalahan.') . '</h5>';
+
+        // Pastikan 'errors' ada dan berupa array sebelum iterasi
+        if (! empty($msg['errors']) && is_array($msg['errors'])) {
             $html .= '<ul>';
 
             foreach ($msg['errors'] as $errs) {
-                foreach ($errs as $value) {
-                    $html .= '<li>' . $value . '</li>';
+                // Tangani flat array (string) maupun nested array
+                if (is_array($errs)) {
+                    foreach ($errs as $value) {
+                        $html .= '<li>' . htmlspecialchars((string) $value) . '</li>';
+                    }
+                } else {
+                    $html .= '<li>' . htmlspecialchars((string) $errs) . '</li>';
                 }
             }
+
             $html .= '</ul>';
         }
 

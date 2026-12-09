@@ -11,7 +11,7 @@
  * Aplikasi dan source code ini dirilis berdasarkan lisensi GPL V3
  *
  * Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  *
  * Dengan ini diberikan izin, secara gratis, kepada siapa pun yang mendapatkan salinan
  * dari perangkat lunak ini dan file dokumentasi terkait ("Aplikasi Ini"), untuk diperlakukan
@@ -29,7 +29,7 @@
  * @package   OpenSID
  * @author    Tim Pengembang OpenDesa
  * @copyright Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * @copyright Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * @copyright Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  * @license   http://www.gnu.org/licenses/gpl.html GPL V3
  * @link      https://github.com/OpenSID/OpenSID
  *
@@ -42,14 +42,16 @@ use League\Fractal\TransformerAbstract;
 
 class LogSuratDinasVerifikasiTransformer extends TransformerAbstract
 {
-    public function transform(LogSuratDinas $surat)
+    public function transform(LogSuratDinas $surat): array
     {
-        $surat->nomor_surat    = $surat->formatPenomoranSurat;
-        $surat->perihal        = $surat->suratDinas->nama;
-        $surat->nama_penduduk  = null;
-        $surat->pamong_nama    = $surat->nama_pamong;
-        $surat->pamong_jabatan = ($surat->pamong->status_pejabat ? setting('sebutan_pj_kepala_desa') : '') . $surat->nama_jabatan;
-
-        return $surat->toArray();
+        return [
+            'id'             => $surat->id,
+            'nomor_surat'    => $surat->formatPenomoranSurat,
+            'perihal'        => $surat->suratDinas->nama,
+            'nama_penduduk'  => null,
+            'pamong_nama'    => $surat->nama_pamong,
+            'pamong_jabatan' => ($surat->pamong->status_pejabat ? setting('sebutan_pj_kepala_desa') : '') . $surat->nama_jabatan,
+            'tanggal'        => $surat->tanggal,
+        ];
     }
 }

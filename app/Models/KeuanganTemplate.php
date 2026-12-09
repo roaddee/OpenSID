@@ -11,7 +11,7 @@
  * Aplikasi dan source code ini dirilis berdasarkan lisensi GPL V3
  *
  * Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  *
  * Dengan ini diberikan izin, secara gratis, kepada siapa pun yang mendapatkan salinan
  * dari perangkat lunak ini dan file dokumentasi terkait ("Aplikasi Ini"), untuk diperlakukan
@@ -29,7 +29,7 @@
  * @package   OpenSID
  * @author    Tim Pengembang OpenDesa
  * @copyright Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * @copyright Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * @copyright Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  * @license   http://www.gnu.org/licenses/gpl.html GPL V3
  * @link      https://github.com/OpenSID/OpenSID
  *
@@ -42,6 +42,31 @@ use App\Traits\Uuid;
 
 defined('BASEPATH') || exit('No direct script access allowed');
 
+/**
+ * @property string $uuid
+ * @property string|null $parent_uuid
+ * @property string $uraian
+ * @property int|null $created_by
+ * @property int|null $updated_by
+ * @property \Illuminate\Support\Carbon|null $created_at
+ * @property \Illuminate\Support\Carbon|null $updated_at
+ * @property-read \Illuminate\Database\Eloquent\Collection<int, KeuanganTemplate> $children
+ * @property-read int|null $children_count
+ * @property-read KeuanganTemplate|null $parent
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|KeuanganTemplate jenisAnggaran()
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|KeuanganTemplate newModelQuery()
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|KeuanganTemplate newQuery()
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|KeuanganTemplate query()
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|KeuanganTemplate whereCreatedAt($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|KeuanganTemplate whereCreatedBy($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|KeuanganTemplate whereParentUuid($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|KeuanganTemplate whereUpdatedAt($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|KeuanganTemplate whereUpdatedBy($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|KeuanganTemplate whereUraian($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|KeuanganTemplate whereUuid($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|KeuanganTemplate withoutConfigId($configId = '')
+ * @mixin \Eloquent
+ */
 class KeuanganTemplate extends BaseModel
 {
     use Uuid;

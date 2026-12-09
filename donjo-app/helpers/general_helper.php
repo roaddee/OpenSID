@@ -11,7 +11,7 @@
  * Aplikasi dan source code ini dirilis berdasarkan lisensi GPL V3
  *
  * Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  *
  * Dengan ini diberikan izin, secara gratis, kepada siapa pun yang mendapatkan salinan
  * dari perangkat lunak ini dan file dokumentasi terkait ("Aplikasi Ini"), untuk diperlakukan
@@ -29,7 +29,7 @@
  * @package   OpenSID
  * @author    Tim Pengembang OpenDesa
  * @copyright Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * @copyright Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * @copyright Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  * @license   http://www.gnu.org/licenses/gpl.html GPL V3
  * @link      https://github.com/OpenSID/OpenSID
  *
@@ -39,7 +39,7 @@ use App\Models\Config;
 use App\Models\Komentar;
 use App\Models\Menu;
 use App\Models\Modul;
-use App\Models\SettingAplikasi;
+use App\Models\Simbol;
 use App\Models\User;
 use App\Models\Widget;
 use App\Repositories\SettingAplikasiRepository;
@@ -64,64 +64,6 @@ if (! function_exists('set_session')) {
     function set_session($key = 'success', $value = '')
     {
         return ci()->session->set_flashdata($key, $value);
-    }
-}
-
-if (! function_exists('session')) {
-    function session($nama = '')
-    {
-        return ci()->session->flashdata($nama);
-    }
-}
-
-if (! function_exists('can')) {
-    /**
-     * Cek akses user
-     *
-     * @param string|null $akses
-     * @param string|null $slugModul
-     * @param bool        $adminOnly
-     * @param mixed       $demoOnly
-     *
-     * @return array|bool
-     */
-    function can($akses = null, $slugModul = null, $adminOnly = false, $demoOnly = false, ?User $user = null)
-    {
-        if (null === $slugModul) {
-            $slugModul = ci()->akses_modul ?? (ci()->sub_modul_ini ?? ci()->modul_ini);
-        }
-
-        if (null !== $user) {
-            return Gate::forUser($user)->allows("{$slugModul}:{$akses}", [$akses, $slugModul, $adminOnly, $demoOnly]);
-        }
-
-        return Gate::allows("{$slugModul}:{$akses}", [$akses, $slugModul, $adminOnly, $demoOnly]);
-    }
-}
-
-if (! function_exists('isCan')) {
-    /**
-     * Cek akses user
-     *
-     * @param string|null $akses
-     * @param string|null $slugModul
-     * @param bool        $adminOnly
-     * @param mixed       $demoOnly
-     */
-    function isCan($akses = null, $slugModul = null, $adminOnly = false, $demoOnly = false, ?User $user = null): void
-    {
-        $pesan = 'Anda tidak memiliki akses untuk halaman tersebut!';
-        if (! can('b', $slugModul, $adminOnly, $demoOnly, $user)) {
-            set_session('error', $pesan);
-            session_error($pesan);
-
-            redirect('beranda');
-        } elseif (! can($akses, $slugModul, $adminOnly, $demoOnly, $user)) {
-            set_session('error', $pesan);
-            session_error($pesan);
-
-            redirect(ci()->controller);
-        }
     }
 }
 
@@ -150,10 +92,7 @@ if (! function_exists('json')) {
         ci()->output
             ->set_status_header($header)
             ->set_content_type('application/json', 'utf-8')
-            ->set_output(json_encode($content, JSON_THROW_ON_ERROR))
-            ->_display();
-
-        exit();
+            ->set_output(json_encode($content, JSON_THROW_ON_ERROR));
     }
 }
 
@@ -224,35 +163,6 @@ if (! function_exists('ci_route')) {
     }
 }
 
-if (! function_exists('setting')) {
-    /**
-     * Mengambil nilai dari pengaturan aplikasi.
-     *
-     * @param mixed|null $key
-     * @param mixed|null $value
-     *
-     * @return mixed|null
-     */
-    function setting($key = null, $value = null)
-    {
-        if (! ci()->setting) {
-            SettingAplikasiRepository::applySettingCI(ci());
-        }
-
-        $setting = ci()->setting;
-
-        if (null === $key) {
-            return $setting;
-        }
-
-        if (null === $value) {
-            return $setting->{$key} ?? null;
-        }
-
-        return $setting->{$key} = $value;
-    }
-}
-
 // hapus_cache('cache_id');
 if (! function_exists('hapus_cache')) {
     function hapus_cache($params = null)
@@ -264,87 +174,6 @@ if (! function_exists('hapus_cache')) {
         }
 
         return false;
-    }
-}
-
-if (! function_exists('calculate_days')) {
-    /**
-     * Calculate minute between 2 date.
-     *
-     * @return int
-     */
-    function calculate_days(string $dateStart, string $format = 'Y-m-d')
-    {
-        return abs(Carbon::createFromFormat($format, $dateStart)->getTimestamp() - Carbon::now()->getTimestamp()) / (60 * 60 * 24);
-    }
-}
-
-if (! function_exists('calculate_date_intervals')) {
-    /**
-     * Calculate list dates interval to minutes.
-     *
-     * @return int
-     */
-    function calculate_date_intervals(array $date)
-    {
-        $reference = Carbon::now();
-        $endTime   = clone $reference;
-
-        foreach ($date as $dateInterval) {
-            if (empty($dateInterval)) {
-                continue;
-            }
-            $endTime = $endTime->add(DateInterval::createFromDateString(calculate_days($dateInterval) . 'days'));
-        }
-
-        return $reference->diff($endTime)->days;
-    }
-}
-
-// Parsedown
-if (! function_exists('parsedown')) {
-    /**
-     * Parsedown.
-     *
-     * @param string|null $params
-     *
-     * @return Parsedown|string
-     */
-    function parsedown($params = null)
-    {
-        $parsedown = new Parsedown();
-
-        if (null !== $params) {
-            return $parsedown->text(file_get_contents(FCPATH . $params));
-        }
-
-        return $parsedown;
-    }
-}
-
-if (! function_exists('SebutanDesa')) {
-    /**
-     * Mengganti kata [Desa], [desa], [Pemerintah Desa], [dusun] sesuai pengaturan.
-     *
-     * @param string|null $params
-     *
-     * @return string|null
-     */
-    function SebutanDesa($params = null)
-    {
-        $replaceWord = ['[Desa]', '[desa]', '[Pemerintah Desa]', '[dusun]'];
-        if (! Str::contains($params, $replaceWord)) {
-            return $params;
-        }
-
-        // Tidak bisa gunakan helper setting karena value belum di load
-        $setting = SettingAplikasi::whereIn('key', ['sebutan_desa', 'sebutan_pemerintah_desa', 'sebutan_dusun', 'default_tampil_peta_infrastruktur'])->pluck('value', 'key')->toArray();
-
-        return str_replace(
-            $replaceWord,
-            [ucwords($setting['sebutan_desa']), ucwords($setting['sebutan_desa']), ucwords($setting['sebutan_pemerintah_desa']), ucwords($setting['sebutan_dusun'])],
-            $params
-        );
     }
 }
 
@@ -389,79 +218,6 @@ if (! function_exists('akun_demo')) {
 
             return true;
         }
-    }
-}
-
-if (! function_exists('folder')) {
-    /**
-     * Membuat folder jika tidak tersedia
-     *
-     * @param string     $folder
-     * @param string     $permissions
-     * @param mixed|null $htaccess
-     * @param array|null $extra
-     */
-    function folder($folder = null, $permissions = 0755, $htaccess = null, array $extra = []): bool
-    {
-        if (empty($folder) || ! is_string($folder)) {
-            return false;
-        }
-
-        ci()->load->helper('file');
-
-        $folderPath = FCPATH . $folder;
-
-        // Buat folder
-        $hasil = is_dir($folderPath) || mkdir($folderPath, $permissions, true);
-
-        if ($hasil) {
-            if ($htaccess !== null) {
-                write_file($folderPath . '.htaccess', config_item($htaccess), 'x');
-            }
-
-            // File index.html
-            write_file($folderPath . 'index.html', config_item('index_html'), 'x');
-
-            foreach ($extra as $value) {
-                $file    = realpath($value);
-                $newfile = realpath($folderPath) . DIRECTORY_SEPARATOR . basename($value);
-
-                if ($file && $newfile) {
-                    copy($file, $newfile);
-                }
-            }
-
-            return true;
-        }
-
-        return false;
-    }
-}
-
-if (! function_exists('folder_desa')) {
-    /**
-     * Membuat folder desa dan isinya
-     */
-    function folder_desa(): bool
-    {
-        ci()->load->config('installer');
-        $list_folder = array_merge(config_item('desa'), config_item('lainnya'));
-
-        // Buat folder dan subfolder desa
-        foreach ($list_folder as $folder => $lainnya) {
-            folder($folder, $lainnya[0], $lainnya[1], $lainnya[2] ?? []);
-        }
-
-        write_file(LOKASI_CONFIG_DESA . 'config.php', config_item('config'), 'x');
-        write_file(LOKASI_CONFIG_DESA . 'database.php', config_item('database'), 'x');
-        write_file(DESAPATH . 'pengaturan/siteman/siteman.css', config_item('siteman_css'), 'x');
-        write_file(DESAPATH . 'pengaturan/siteman/siteman_mandiri.css', config_item('siteman_mandiri_css'), 'x');
-        write_file(DESAPATH . 'app_key', set_app_key(), 'x');
-
-        // set config app.key untuk proses intall
-        config()->set('app.key', get_app_key());
-
-        return true;
     }
 }
 
@@ -520,65 +276,6 @@ if (! function_exists('case_replace')) {
 
         // Perform case-insensitive replacement with a callback
         return preg_replace_callback('/(' . $dari . ')/i', $replacer, $str);
-    }
-}
-
-if (! function_exists('kirim_versi_opensid')) {
-    function kirim_versi_opensid($kode_desa): void
-    {
-        if (! config_item('demo_mode') && ! empty($kode_desa) && ENVIRONMENT === 'production') {
-            $ci = get_instance();
-            $ci->load->driver('cache');
-
-            $versi = AmbilVersi();
-            if ($versi != $ci->cache->file->get('versi_app_cache')) {
-                try {
-                    $client = new GuzzleHttp\Client();
-                    $client->post(config_item('server_layanan') . '/api/v1/pelanggan/catat-versi', [
-                        'headers'     => ['X-Requested-With' => 'XMLHttpRequest'],
-                        'form_params' => [
-                            'kode_desa' => kode_wilayah($kode_desa),
-                            'versi'     => $versi,
-                        ],
-                    ])
-                        ->getBody();
-                    $ci->cache->file->save('versi_app_cache', $versi);
-                } catch (Exception $e) {
-                    log_message('error', $e);
-                }
-            }
-        }
-    }
-}
-
-if (! function_exists('kotak')) {
-    function kotak(?string $data_kolom, int $max_kolom = 26): string
-    {
-        $view = '';
-
-        for ($i = 0; $i < $max_kolom; $i++) {
-            $view .= '<td class="kotak padat tengah">';
-            if (isset($data_kolom[$i])) {
-                $view .= strtoupper($data_kolom[$i]);
-            } else {
-                $view .= '&nbsp;';
-            }
-            $view .= '</td>';
-        }
-
-        return $view;
-    }
-}
-
-if (! function_exists('checklist')) {
-    function checklist($kondisi_1, $kondisi_2): string
-    {
-        $view = '<td class="kotak padat tengah">';
-        if ($kondisi_1 == $kondisi_2) {
-            $view .= '<img src="' . FCPATH . 'assets/images/check.png' . '" height="10" width="10"/>';
-        }
-
-        return $view . '</td>';
     }
 }
 
@@ -1132,25 +829,12 @@ if (! function_exists('sensorEmail')) {
 }
 
 if (! function_exists('gis_simbols')) {
-    function gis_simbols()
+    function gis_simbols(): array
     {
-        $simbols = DB::table('gis_simbol')->where('config_id', identitas('id'))->get('simbol');
-
-        return $simbols->map(static fn ($item): array => (array) $item)->toArray();
-    }
-}
-
-if (! function_exists('admin_menu')) {
-    /**
-     * admin_menu untuk menampilkan menu admin yang aktif.
-     *
-     * @return mixed
-     */
-    function admin_menu()
-    {
-        $grupId = ci_auth()->id_grup;
-
-        return cache()->rememberForever("{$grupId}_admin_menu", static fn () => (new Modul())->tree($grupId)->toArray());
+        return Simbol::imageOnly()
+            ->select('simbol')
+            ->get()
+            ->toArray();
     }
 }
 
@@ -1286,19 +970,6 @@ if (! function_exists('shortcut_cache')) {
         User::pluck('id')->each(static function ($id) {
             cache()->forget('shortcut_' . $id);
         });
-    }
-}
-
-if (! function_exists('emptyData')) {
-    function emptyData($fields): array
-    {
-        $data = [];
-
-        foreach ($fields as $key => $value) {
-            $data[$value] = '';
-        }
-
-        return $data;
     }
 }
 
@@ -1508,47 +1179,6 @@ if (! function_exists('compressPng')) {
             imagedestroy($image);
         }
     }
-
-    if (! function_exists('unserialize_flip')) {
-    /**
-     * Unserialize string lalu balik key <-> value
-     *
-     * @param string $str
-     *
-     * @return array
-     */
-    function unserialize_flip($str)
-    {
-        $arr = @unserialize($str);
-
-        if (is_array($arr)) {
-            return array_flip($arr);
-        }
-
-        return [];
-    }
-}
-
-}
-
-if (! function_exists('unserialize_flip')) {
-    /**
-     * Unserialize string lalu balik key <-> value
-     *
-     * @param string $str
-     *
-     * @return array
-     */
-    function unserialize_flip($str)
-    {
-        $arr = @unserialize($str);
-
-        if (is_array($arr)) {
-            return array_flip($arr);
-        }
-
-        return [];
-    }
 }
 
 if (! function_exists('sensorNama')) {
@@ -1574,5 +1204,18 @@ if (! function_exists('sensorNama')) {
         $tengah   = str_repeat($replaceChar, $panjang - 2);
 
         return $pertama . $tengah . $terakhir;
+    }
+}
+
+if (! function_exists('parseDate')) {
+    /**
+     * Sensor nama dengan mengganti karakter tengah dengan '*'
+     *
+     * @param string $nama
+     * @param string $replaceChar Karakter pengganti, default '*'
+     */
+    function parseDate(?string $date): ?string
+    {
+        return empty($date) ? null : date('Y-m-d', strtotime($date));
     }
 }

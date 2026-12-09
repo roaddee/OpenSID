@@ -11,7 +11,7 @@
  * Aplikasi dan source code ini dirilis berdasarkan lisensi GPL V3
  *
  * Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  *
  * Dengan ini diberikan izin, secara gratis, kepada siapa pun yang mendapatkan salinan
  * dari perangkat lunak ini dan file dokumentasi terkait ("Aplikasi Ini"), untuk diperlakukan
@@ -29,7 +29,7 @@
  * @package   OpenSID
  * @author    Tim Pengembang OpenDesa
  * @copyright Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * @copyright Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * @copyright Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  * @license   http://www.gnu.org/licenses/gpl.html GPL V3
  * @link      https://github.com/OpenSID/OpenSID
  *
@@ -38,6 +38,7 @@
 namespace App\Libraries\TinyMCE;
 
 use App\Models\LogSurat;
+use App\Models\LogSuratDinas;
 use App\Models\Penduduk;
 
 class KodeIsianGambar
@@ -58,12 +59,12 @@ class KodeIsianGambar
     public function setKodeIsianGambar(): array
     {
         // Logo Surat
-        $file_logo = $this->request['logo_garuda'] ? FCPATH . LOGO_GARUDA : gambar_desa(identitas()->logo, false, true);
+        $file_logo = $this->request['logo_garuda'] ? PUBLICPATH . LOGO_GARUDA : gambar_desa(identitas()->logo, false, true);
         $this->replacePlaceholder('[logo]', $file_logo, 90, 90);
 
         // Logo BSrE
         if (setting('tte') == 1) {
-            $this->replacePlaceholder('[logo_bsre]', FCPATH . LOGO_BSRE, height: 50 );
+            $this->replacePlaceholder('[logo_bsre]', PUBLICPATH . LOGO_BSRE, height: 50 );
         }
 
         // Foto Penduduk
@@ -101,38 +102,29 @@ class KodeIsianGambar
      */
     private function handleQrCode(): void
     {
-        // Jika tidak ada tag [qr_code] dalam result, langsung return
-        if (! str_contains($this->result, '[qr_code]')) {
-            return;
-        }
-
-        // Default: jika qr_code tidak diset, anggap true (null coalescing)
-        $qr_code_enabled = $this->request['qr_code'] ?? true;
-
-        // Jika explicitly disabled, hapus tag
-        if (! $qr_code_enabled) {
+        if (! $this->request['qr_code']) {
             $this->result = str_replace('[qr_code]', '', $this->result);
 
             return;
         }
 
         // Generate kode QR (dari surat atau dummy)
-        $cek = $this->surat ? LogSurat::buatQrCode($this->surat->nama_surat, identitas('logo')) : dummyQrCode(identitas('logo'));
+        // Gunakan buatQrCode dari model yang sesuai (LogSuratDinas untuk surat dinas, LogSurat untuk surat biasa)
+        if ($this->surat instanceof LogSuratDinas) {
+            $cek = LogSuratDinas::buatQrCode($this->surat->nama_surat, identitas('logo'));
+        } else {
+            $cek = $this->surat ? LogSurat::buatQrCode($this->surat->nama_surat, identitas('logo')) : dummyQrCode(identitas('logo'));
+        }
 
         // Pastikan gambar kode QR valid sebelum diproses
         $qrcodePath = $cek['viewqr'] ?? null;
-
-        // PERBAIKAN UTAMA: Jika file QR tidak ada, JANGAN HAPUS TAG, biarkan untuk diproses nanti
-        if (! $qrcodePath || ! file_exists($qrcodePath)) {
-            $this->urls_id = $cek['urls_id'] ?? null;
-
-            return; // Keluar tanpa menghapus tag [qr_code]
+        if ($qrcodePath && file_exists($qrcodePath)) {
+            $base64   = base64_encode(file_get_contents($qrcodePath));
+            $mimeType = mime_content_type($qrcodePath);
+            $qrcode   = "<img src=\"data:{$mimeType};base64,{$base64}\" width=\"90\" height=\"90\" alt=\"qrcode-surat\" />";
+        } else {
+            $qrcode = ''; // Placeholder dihapus jika kode QR tidak tersedia
         }
-
-        // Generate base64 image
-        $base64   = base64_encode(file_get_contents($qrcodePath));
-        $mimeType = mime_content_type($qrcodePath);
-        $qrcode   = "<img src=\"data:{$mimeType};base64,{$base64}\" width=\"90\" height=\"90\" alt=\"qrcode-surat\" />";
 
         if ($this->surat) {
             // Periksa apakah ada kode QR yang sudah ada dalam hasil
@@ -143,10 +135,9 @@ class KodeIsianGambar
                 $this->result = str_replace($matches[1], $qrcode, $this->result);
                 $this->surat->update(['isi_surat' => $this->result]);
             } elseif ($this->shouldIncludeQrCode()) {
-                // Ganti tag dengan QR code
+                // Pastikan kode QR hanya disisipkan jika memenuhi kondisi
                 $this->result = str_replace('[qr_code]', $qrcode, $this->result);
             }
-            // PERBAIKAN: Hapus else block yang sebelumnya return tanpa action
         } else {
             // Langsung ganti placeholder jika tidak ada surat yang diberikan
             $this->result = str_replace('[qr_code]', $qrcode, $this->result);

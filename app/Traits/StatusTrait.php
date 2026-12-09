@@ -11,7 +11,7 @@
  * Aplikasi dan source code ini dirilis berdasarkan lisensi GPL V3
  *
  * Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  *
  * Dengan ini diberikan izin, secara gratis, kepada siapa pun yang mendapatkan salinan
  * dari perangkat lunak ini dan file dokumentasi terkait ("Aplikasi Ini"), untuk diperlakukan
@@ -29,7 +29,7 @@
  * @package   OpenSID
  * @author    Tim Pengembang OpenDesa
  * @copyright Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * @copyright Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * @copyright Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  * @license   http://www.gnu.org/licenses/gpl.html GPL V3
  * @link      https://github.com/OpenSID/OpenSID
  *
@@ -44,10 +44,9 @@ trait StatusTrait
     /**
      * Ubah status data berdasarkan ID.
      *
-     * @param mixed $id
-     * @param bool  $onlyOne Jika true, hanya satu data boleh aktif.
+     * @param bool $onlyOne Jika true, hanya satu data boleh aktif.
      */
-    public static function updateStatus($id, bool $onlyOne = false): bool
+    public static function updateStatus(mixed $id, bool $onlyOne = false): bool
     {
         $model = static::findOrFail($id);
         $kolom = (new static())->getStatusColumn();
@@ -68,7 +67,7 @@ trait StatusTrait
     /**
      * Menambahkan status_label ke appends saat model di-inisialisasi.
      */
-    public function initializeStatusTrait()
+    public function initializeStatusTrait(): void
     {
         if (! in_array('status_label', $this->appends)) {
             $this->appends[] = 'status_label';
@@ -86,10 +85,9 @@ trait StatusTrait
     /**
      * Scope untuk filter berdasarkan status tertentu.
      *
-     * @param mixed    $query
      * @param int|null $status
      */
-    public function scopeStatus($query, $status = null)
+    public function scopeStatus(mixed $query, $status = null)
     {
         return $query->when(
             in_array($status, AktifEnum::keys()),
@@ -99,25 +97,21 @@ trait StatusTrait
 
     /**
      * Scope untuk data dengan status aktif.
-     *
-     * @param mixed $query
      */
-    public function scopeActive($query)
+    public function scopeActive(mixed $query)
     {
         return $query->where($this->getStatusColumn(), AktifEnum::AKTIF);
     }
 
     /**
      * Scope untuk data dengan status tidak aktif.
-     *
-     * @param mixed $query
      */
-    public function scopeInactive($query)
+    public function scopeInactive(mixed $query)
     {
         return $query->where($this->getStatusColumn(), AktifEnum::TIDAK_AKTIF);
     }
 
-    public function getStatusLabelAttribute()
+    public function getStatusLabelAttribute(): string
     {
         return AktifEnum::getLabel($this->{$this->getStatusColumn()});
     }

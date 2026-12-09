@@ -45,8 +45,14 @@ class JsonApiPaginateServiceProvider extends ServiceProvider
                         : (config('json-api-paginate.use_fast_pagination') ? 'fastPaginate' : 'paginate')
                 );
 
-            if (config('json-api-paginate.use_fast_pagination') && ! (InstalledVersions::isInstalled('hammerstone/fast-paginate') || InstalledVersions::isInstalled('aaronfrancis/fast-paginate'))) {
-                abort(500, 'You need to install hammerstone/fast-paginate to use fast pagination.');
+            $fastPaginationPackages = [
+                'spatie/laravel-fast-paginate',
+                'aaronfrancis/fast-paginate',
+                'hammerstone/fast-paginate',
+            ];
+
+            if (config('json-api-paginate.use_fast_pagination') && ! Arr::first($fastPaginationPackages, fn (string $package) => InstalledVersions::isInstalled($package))) {
+                abort(500, 'You need to install spatie/laravel-fast-paginate to use fast pagination.');
             }
 
             $size = (int) request()->input($paginationParameter.'.'.$sizeParameter, $defaultSize);
@@ -72,10 +78,6 @@ class JsonApiPaginateServiceProvider extends ServiceProvider
 
                 $paginator->setPageName($paginationParameter.'['.$numberParameter.']')
                     ->appends(Arr::except(request()->input(), $paginationParameter.'.'.$numberParameter));
-            }
-
-            if (! is_null(config('json-api-paginate.base_url'))) {
-                $paginator->setPath(config('json-api-paginate.base_url'));
             }
 
             return $paginator;

@@ -11,7 +11,7 @@
  * Aplikasi dan source code ini dirilis berdasarkan lisensi GPL V3
  *
  * Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  *
  * Dengan ini diberikan izin, secara gratis, kepada siapa pun yang mendapatkan salinan
  * dari perangkat lunak ini dan file dokumentasi terkait ("Aplikasi Ini"), untuk diperlakukan
@@ -29,7 +29,7 @@
  * @package   OpenSID
  * @author    Tim Pengembang OpenDesa
  * @copyright Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * @copyright Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * @copyright Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  * @license   http://www.gnu.org/licenses/gpl.html GPL V3
  * @link      https://github.com/OpenSID/OpenSID
  *
@@ -52,7 +52,7 @@ class Mailbox extends Admin_Controller
         isCan('b');
     }
 
-    public function index(int $kategori): void
+    public function index(int $kategori = 1): void
     {
         $data['submenu']  = array_flip(unserialize(KATEGORI_MAILBOX));
         $data['kategori'] = $kategori;
@@ -63,9 +63,9 @@ class Mailbox extends Admin_Controller
     public function datatables()
     {
         if ($this->input->is_ajax_request()) {
-            $tipe       = $this->input->get('tipe');
-            $status     = $this->input->get('status');
-            $pendudukId = $this->input->get('nik');
+            $tipe       = $this->input->post_get('tipe');
+            $status     = $this->input->post_get('status');
+            $pendudukId = $this->input->post_get('nik');
 
             $canDelete = can('h');
             $canUpdate = can('u');
@@ -107,7 +107,7 @@ class Mailbox extends Admin_Controller
 
                     if ($canUpdate) {
                         $aksi .= View::make('admin.layouts.components.buttons.btn', [
-                            'url'        => 'detail/' . $row->tipe . '/' . $row->uuid,
+                            'url'        => site_url('mailbox/detail/' . $row->tipe . '/' . $row->uuid),
                             'judul'      => 'Lihat detail pesan',
                             'icon'       => 'fa fa-list',
                             'type'       => 'bg-navy',
@@ -117,7 +117,7 @@ class Mailbox extends Admin_Controller
                         if ($row->tipe == 1) {
                             if ($row->isRead()) {
                                 $aksi .= View::make('admin.layouts.components.buttons.btn', [
-                                    'url'        => 'read/' . $row->tipe . '/' . $row->uuid,
+                                    'url'        => site_url('mailbox/read/' . $row->tipe . '/' . $row->uuid),
                                     'judul'      => 'Nonaktifkan',
                                     'icon'       => 'fa fa-envelope-open-o',
                                     'type'       => 'bg-navy',
@@ -125,7 +125,7 @@ class Mailbox extends Admin_Controller
                                 ])->render();
                             } else {
                                 $aksi .= View::make('admin.layouts.components.buttons.btn', [
-                                    'url'        => 'read/' . $row->tipe . '/' . $row->uuid,
+                                    'url'        => site_url('mailbox/read/' . $row->tipe . '/' . $row->uuid),
                                     'judul'      => 'Aktifkan',
                                     'icon'       => 'fa fa-envelope-o',
                                     'type'       => 'bg-navy',

@@ -11,7 +11,7 @@
  * Aplikasi dan source code ini dirilis berdasarkan lisensi GPL V3
  *
  * Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  *
  * Dengan ini diberikan izin, secara gratis, kepada siapa pun yang mendapatkan salinan
  * dari perangkat lunak ini dan file dokumentasi terkait ("Aplikasi Ini"), untuk diperlakukan
@@ -29,7 +29,7 @@
  * @package   OpenSID
  * @author    Tim Pengembang OpenDesa
  * @copyright Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * @copyright Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * @copyright Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  * @license   http://www.gnu.org/licenses/gpl.html GPL V3
  * @link      https://github.com/OpenSID/OpenSID
  *
@@ -120,6 +120,42 @@ class ModulSeeder extends Seeder
                 'url'         => 'kehadiran_pengaduan',
                 'ikon'        => 'fa-exclamation',
                 'urut'        => 6,
+                'level'       => 0,
+                'parent_slug' => 'kehadiran',
+            ],
+            [
+                'modul'       => 'Alasan Keluar',
+                'slug'        => 'alasan-keluar',
+                'url'         => 'kehadiran_keluar',
+                'ikon'        => 'fa-sign-out',
+                'urut'        => 7,
+                'level'       => 0,
+                'parent_slug' => 'kehadiran',
+            ],
+            [
+                'modul'       => 'Catatan Harian Kerja',
+                'slug'        => 'catatan-harian-kerja',
+                'url'         => 'kehadiran_catatan_harian',
+                'ikon'        => 'fa-pencil-square-o',
+                'urut'        => 8,
+                'level'       => 0,
+                'parent_slug' => 'kehadiran',
+            ],
+            [
+                'modul'       => 'Persetujuan Catatan',
+                'slug'        => 'persetujuan-catatan',
+                'url'         => 'kehadiran_approval_catatan',
+                'ikon'        => 'fa-check-circle-o',
+                'urut'        => 9,
+                'level'       => 0,
+                'parent_slug' => 'kehadiran',
+            ],
+            [
+                'modul'       => 'Rekap Catatan Harian',
+                'slug'        => 'rekap-catatan-harian',
+                'url'         => 'kehadiran_rekap_catatan',
+                'ikon'        => 'fa-print',
+                'urut'        => 10,
                 'level'       => 0,
                 'parent_slug' => 'kehadiran',
             ],

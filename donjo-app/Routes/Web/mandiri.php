@@ -11,7 +11,7 @@
  * Aplikasi dan source code ini dirilis berdasarkan lisensi GPL V3
  *
  * Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  *
  * Dengan ini diberikan izin, secara gratis, kepada siapa pun yang mendapatkan salinan
  * dari perangkat lunak ini dan file dokumentasi terkait ("Aplikasi Ini"), untuk diperlakukan
@@ -29,7 +29,7 @@
  * @package   OpenSID
  * @author    Tim Pengembang OpenDesa
  * @copyright Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * @copyright Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * @copyright Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  * @license   http://www.gnu.org/licenses/gpl.html GPL V3
  * @link      https://github.com/OpenSID/OpenSID
  *
@@ -43,6 +43,7 @@ Route::group('layanan-mandiri', ['namespace' => 'fmandiri'], static function ():
     });
     Route::get('/masuk', 'auth/AuthenticatedSessionController@create')->name('layanan-mandiri.masuk.index');
     Route::post('/cek', 'auth/AuthenticatedSessionController@store')->name('layanan-mandiri.masuk.cek');
+    Route::post('/cek-anjungan-ajax', 'auth/AuthenticatedSessionController@cekAnjunganAjax')->name('layanan-mandiri.cek-anjungan-ajax');
     // Route::get('/lupa-pin', 'Masuk@lupa_pin')->name('layanan-mandiri.masuk.lupa_pin');
     // Route::post('/cek-pin', 'Masuk@cek_pin')->name('layanan-mandiri.masuk.cek_pin');
 
@@ -68,7 +69,7 @@ Route::group('layanan-mandiri', ['namespace' => 'fmandiri'], static function ():
     Route::get('/pesan-keluar/{id?}', 'Pesan@index')->name('layanan-mandiri.pesan.keluar')->param('id', 1);
 
     Route::group('pesan', static function (): void {
-        Route::get('/datatables/{kat?}', 'Pesan@datatables')->name('layanan-mandiri.pesan.datatables')->param('id', 1);
+        Route::post('/datatables/{kat?}', 'Pesan@datatables')->name('layanan-mandiri.pesan.datatables')->param('id', 1);
         Route::post('/kirim/{kat?}', 'Pesan@kirim')->name('layanan-mandiri.pesan.kirim');
         Route::get('/baca/{kat}/{id?}', 'Pesan@baca')->name('layanan-mandiri.pesan.baca');
         Route::get('/tulis/{id?}', 'Pesan@tulis')->name('layanan-mandiri.pesan.tulis')->param('id', 1);
@@ -93,12 +94,12 @@ Route::group('layanan-mandiri', ['namespace' => 'fmandiri'], static function ():
         });
     });
 
-    Route::get('/permohonan-surat', 'Surat@index')->name('layanan-mandiri.surat.index');
-    Route::get('/arsip-surat', 'Surat@arsip')->name('layanan-mandiri.surat.index-arsip');
+    Route::match(['GET', 'POST'], '/permohonan-surat', 'Surat@index')->name('layanan-mandiri.surat.index');
+    Route::match(['GET', 'POST'], '/arsip-surat', 'Surat@arsip')->name('layanan-mandiri.surat.index-arsip');
 
     Route::group('surat', static function (): void {
         Route::get('/buat/{id?}', 'Surat@buat')->name('layanan-mandiri.surat.buat');
-        Route::get('/cek_syarat', 'Surat@cek_syarat')->name('layanan-mandiri.surat.cek_syarat');
+        Route::match(['GET', 'POST'], '/cek_syarat', 'Surat@cek_syarat')->name('layanan-mandiri.surat.cek_syarat');
         Route::post('/form/{id?}', 'Surat@form')->name('layanan-mandiri.surat.form');
         Route::post('/kirim/{id?}', 'Surat@kirim')->name('layanan-mandiri.surat.kirim');
         Route::get('/proses/{id?}', 'Surat@proses')->name('layanan-mandiri.surat.proses');
@@ -108,13 +109,13 @@ Route::group('layanan-mandiri', ['namespace' => 'fmandiri'], static function ():
 
     Route::group('bantuan', static function (): void {
         Route::get('/', 'Bantuan@index')->name('layanan-mandiri.bantuan.index');
-        Route::get('/datatables', 'Bantuan@datatables')->name('layanan-mandiri.bantuan.datatables');
+        Route::post('/datatables', 'Bantuan@datatables')->name('layanan-mandiri.bantuan.datatables');
         Route::get('/kartu_peserta/{aksi?}/{id_peserta?}', 'Bantuan@kartu_peserta')->name('layanan-mandiri.bantuan.kartu_peserta');
     });
 
     Route::group('dokumen', static function (): void {
         Route::get('/', 'Dokumen@index')->name('layanan-mandiri.dokumen.index');
-        Route::get('/datatables', 'Dokumen@datatables')->name('layanan-mandiri.dokumen.datatables');
+        Route::post('/datatables', 'Dokumen@datatables')->name('layanan-mandiri.dokumen.datatables');
         Route::get('/form/{id?}', 'Dokumen@form')->name('layanan-mandiri.dokumen.form');
         Route::post('/tambah', 'Dokumen@tambah')->name('layanan-mandiri.dokumen.tambah');
         Route::post('/ubah/{id?}', 'Dokumen@ubah')->name('layanan-mandiri.dokumen.ubah');
@@ -123,13 +124,13 @@ Route::group('layanan-mandiri', ['namespace' => 'fmandiri'], static function ():
     });
     Route::group('kehadiran', static function (): void {
         Route::get('/', 'Kehadiran_perangkat@index')->name('layanan-mandiri.kehadiran_perangkat.index');
-        Route::get('/datatables', 'Kehadiran_perangkat@datatables')->name('layanan-mandiri.kehadiran_perangkat.datatables');
+        Route::post('/datatables', 'Kehadiran_perangkat@datatables')->name('layanan-mandiri.kehadiran_perangkat.datatables');
         Route::match(['GET', 'POST'], '/lapor/{id}', 'Kehadiran_perangkat@lapor')->name('layanan-mandiri.kehadiran_perangkat.lapor');
     });
 
     Route::group('produk', static function (): void {
         Route::get('/', 'Produk@index')->name('layanan-mandiri.produk.index');
-        Route::get('/datatables/{kat?}', 'Produk@datatables')->name('layanan-mandiri.produk.datatables');
+        Route::post('/datatables/{kat?}', 'Produk@datatables')->name('layanan-mandiri.produk.datatables');
         Route::get('/form/{id?}', 'Produk@form')->name('layanan-mandiri.produk.form');
         Route::post('/store', 'Produk@store')->name('layanan-mandiri.produk.store');
         Route::post('/update/{id}', 'Produk@update')->name('layanan-mandiri.produk.update');

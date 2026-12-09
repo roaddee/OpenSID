@@ -11,7 +11,7 @@
  * Aplikasi dan source code ini dirilis berdasarkan lisensi GPL V3
  *
  * Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  *
  * Dengan ini diberikan izin, secara gratis, kepada siapa pun yang mendapatkan salinan
  * dari perangkat lunak ini dan file dokumentasi terkait ("Aplikasi Ini"), untuk diperlakukan
@@ -29,7 +29,7 @@
  * @package   OpenSID
  * @author    Tim Pengembang OpenDesa
  * @copyright Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * @copyright Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * @copyright Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  * @license   http://www.gnu.org/licenses/gpl.html GPL V3
  * @link      https://github.com/OpenSID/OpenSID
  *
@@ -38,6 +38,7 @@
 namespace App\Repositories;
 
 use App\Enums\SasaranEnum;
+use App\Enums\StatusEnum;
 use App\Models\Bantuan;
 use App\Models\BantuanPeserta;
 use Illuminate\Support\Carbon;
@@ -57,11 +58,7 @@ class BantuanPesertaRepository
     {
         $currentDate = Carbon::now()->toDateString();
         $bantuan     = BantuanPeserta::join('program', 'program.id', '=', 'program_peserta.program_id')
-            // default aktif
-            ->where(static function ($query) use ($currentDate) {
-                $query->whereDate('sdate', '<=', $currentDate)
-                    ->whereDate('edate', '>=', $currentDate);
-            });
+            ->where('publikasi', StatusEnum::YA);
 
         switch($this->bantuan) {
             case 'bantuan_penduduk':
@@ -81,7 +78,7 @@ class BantuanPesertaRepository
 
         return QueryBuilder::for($bantuan)
             ->allowedFields('*')
-            ->allowedFilters([
+            ->allowedFilters(...[
                 AllowedFilter::callback('status', static function ($query, $value) use ($currentDate) {
                     $query
                         ->when($value == 1, static function ($query) use ($currentDate) {
@@ -97,7 +94,15 @@ class BantuanPesertaRepository
                             });
                         });
                 }),
-                AllowedFilter::callback('tahun', static fn ($query, $value) => $query->when($value, static fn ($r) => $r->whereRaw("YEAR(sdate) <= {$value}")->whereRaw("YEAR(edate) >= {$value}"))),
+                AllowedFilter::callback('tahun', static function ($query, $value) {
+                    $tahun = is_scalar($value) ? filter_var($value, FILTER_VALIDATE_INT) : false;
+                    if ($tahun !== false && $tahun >= 1900 && $tahun <= 9999) {
+                        $query->whereYear('sdate', '<=', $tahun)
+                            ->whereYear('edate', '>=', $tahun);
+                    } else {
+                        $query->whereRaw('1=0');
+                    }
+                }),
                 AllowedFilter::callback('search', static function ($query, $value) {
                     $query->when($value, static function ($r) use ($value) {
                         $r->where(static function ($s) use ($value) {
@@ -125,7 +130,7 @@ class BantuanPesertaRepository
                     }
                 }),
             ])
-            ->allowedSorts(['nama', 'kartu_nama', 'kartu_alamat', 'sdate', 'edate', 'id'])
+            ->allowedSorts(...['nama', 'kartu_nama', 'kartu_alamat', 'sdate', 'edate', 'id'])
             ->jsonPaginate();
     }
 }

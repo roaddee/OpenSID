@@ -11,7 +11,7 @@
  * Aplikasi dan source code ini dirilis berdasarkan lisensi GPL V3
  *
  * Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  *
  * Dengan ini diberikan izin, secara gratis, kepada siapa pun yang mendapatkan salinan
  * dari perangkat lunak ini dan file dokumentasi terkait ("Aplikasi Ini"), untuk diperlakukan
@@ -29,7 +29,7 @@
  * @package   OpenSID
  * @author    Tim Pengembang OpenDesa
  * @copyright Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * @copyright Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * @copyright Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  * @license   http://www.gnu.org/licenses/gpl.html GPL V3
  * @link      https://github.com/OpenSID/OpenSID
  *
@@ -52,16 +52,18 @@ class DptRepository
     public function list()
     {
         return QueryBuilder::for(PendudukSaja::dpt($this->tanggalPemilihan))
-            ->allowedFields('*')
-            ->allowedFilters('*')
-            ->allowedSorts('*')->jsonPaginate();
+            ->allowedFields(...['id', 'nama', 'sex', 'alamat', 'id_cluster'])
+            ->allowedFilters(...['sex', 'id_cluster'])
+            ->allowedSorts(...['nama', 'sex'])
+            ->jsonPaginate();
     }
 
     public function summary()
     {
         return QueryBuilder::for(PendudukSaja::selectRaw('tweb_wil_clusterdesa.rw, tweb_wil_clusterdesa.dusun, sex, count(*) as total')->join('tweb_wil_clusterdesa', 'tweb_wil_clusterdesa.id', '=', 'tweb_penduduk.id_cluster')->dpt($this->tanggalPemilihan)->groupBy(['tweb_wil_clusterdesa.dusun', 'tweb_wil_clusterdesa.rw', 'sex']))
-            ->allowedFields('*')
-            ->allowedFilters('*')
-            ->allowedSorts('*')->jsonPaginate();
+            ->allowedFields(...['dusun', 'rw', 'sex', 'total'])
+            ->allowedFilters(...['dusun', 'rw', 'sex'])
+            ->allowedSorts(...['dusun', 'rw', 'sex', 'total'])
+            ->jsonPaginate();
     }
 }

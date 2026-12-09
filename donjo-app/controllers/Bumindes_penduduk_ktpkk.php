@@ -11,7 +11,7 @@
  * Aplikasi dan source code ini dirilis berdasarkan lisensi GPL V3
  *
  * Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  *
  * Dengan ini diberikan izin, secara gratis, kepada siapa pun yang mendapatkan salinan
  * dari perangkat lunak ini dan file dokumentasi terkait ("Aplikasi Ini"), untuk diperlakukan
@@ -29,7 +29,7 @@
  * @package   OpenSID
  * @author    Tim Pengembang OpenDesa
  * @copyright Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * @copyright Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * @copyright Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  * @license   http://www.gnu.org/licenses/gpl.html GPL V3
  * @link      https://github.com/OpenSID/OpenSID
  *
@@ -39,6 +39,7 @@ use App\Enums\JenisKelaminEnum;
 use App\Enums\StatusDasarEnum;
 use App\Enums\StatusPendudukEnum;
 use App\Models\LogPenduduk;
+use App\Models\Pamong;
 use App\Models\Penduduk;
 
 defined('BASEPATH') || exit('No direct script access allowed');
@@ -63,15 +64,10 @@ class Bumindes_penduduk_ktpkk extends Admin_Controller
             $data_tahun[]['tahun'] = $nYear;
         }
         $data = [
-            'mainContent' => 'admin.bumindes.penduduk.ktpkk.index',
-            'subtitle'    => 'Buku KTP dan KK',
-            'selectedNav' => 'ktpkk',
-            'func'        => 'index',
-            'controller'  => $this->controller,
-            'list_tahun'  => $data_tahun,
+            'list_tahun' => $data_tahun,
         ];
 
-        view('admin.bumindes.penduduk.index', $data);
+        view('admin.bumindes.penduduk.ktpkk.index', $data);
     }
 
     public function datatables()
@@ -101,25 +97,17 @@ class Bumindes_penduduk_ktpkk extends Admin_Controller
 
     public function dialog_cetak($aksi = 'cetak')
     {
-        $data['aksi']       = $aksi;
-        $data['formAction'] = ci_route('bumindes_penduduk_ktpkk.cetak', $aksi);
+        $data['aksi']      = $aksi;
+        $data['field_nik'] = false;
+        $data['action']    = ci_route('bumindes_penduduk_ktpkk.cetak', $aksi);
 
         return view('admin.bumindes.penduduk.induk.dialog', $data);
     }
 
-    public function cetak($aksi = '')
+    public function cetak($aksi = 'cetak')
     {
-
-        $paramDatatable = json_decode((string) $this->input->post('params'), 1);
-        $_GET           = $paramDatatable;
-        $query          = $this->sumberData();
-
-        if ($paramDatatable['start']) {
-            $query->skip($paramDatatable['start']);
-        }
-
-        $collected = collect($query->take($paramDatatable['length'])->get()->toArray())
-            ->map(static function ($row): array {
+        $collected = datatables($this->sumberData())->prepareQuery()->results()
+            ->map(static function ($row) {
                 $row['status_kawin']   = strtoupper((string) (in_array($row->status_kawin, [1, 2]) ? $row->status_perkawinan : (($row->sex == 1) ? 'DUDA' : 'JANDA')));
                 $row['tanggallahir']   = tgl_indo_out($row['tanggallahir']);
                 $row['alamat_wilayah'] = strtoupper($row['alamat_wilayah_kartu_keluarga'] ?? ($row->alamat . ' RT ' . $row->rt . ' / RW ' . $row->rw . ' ' . setting('sebutan_dusun') . ' ' . $row['dusun']));
@@ -130,26 +118,29 @@ class Bumindes_penduduk_ktpkk extends Admin_Controller
                 return $row;
             })->toArray();
 
-        $data         = $this->modal_penandatangan();
-        $data['aksi'] = $aksi;
-        $data['main'] = $collected;
+        $data            = $this->modal_penandatangan();
+        $data['aksi']    = $aksi;
+        $data['main']    = $collected;
+        $data['filters'] = [
+            'tahun' => request()->get('tahun'),
+            'bulan' => request()->get('bulan'),
+        ];
+        $data['tgl_cetak']      = request('tgl_cetak');
+        $data['file']           = 'Buku KTP dan KK';
+        $data['letak_ttd']      = ['2', '2', '9'];
+        $data['privasi_nik']    = request('privasi_nik') ?? null;
+        $data['is_landscape']   = true;
+        $data['pamong_ttd']     = Pamong::kepalaDesa()->first();
+        $data['pamong_ketahui'] = Pamong::sekretarisDesa()->first();
 
-        $data['filters']   = $paramDatatable;
-        $data['tgl_cetak'] = $this->input->post('tgl_cetak');
-        $data['file']      = 'Buku KTP dan KK';
-        $data['isi']       = 'admin.bumindes.penduduk.ktpkk.cetak';
-        $data['letak_ttd'] = ['2', '2', '9'];
-
-        $data['privasi_nik'] = $this->input->post('privasi_nik') ?? null;
-
-        return view('admin.layouts.components.format_cetak', $data);
+        return view('admin.bumindes.penduduk.ktpkk.cetak', $data);
     }
 
     private function sumberData()
     {
         $filters = [
-            'tahun' => $this->input->get('tahun') ?? null,
-            'bulan' => $this->input->get('bulan') ?? null,
+            'tahun' => $this->input->post_get('tahun') ?? null,
+            'bulan' => $this->input->post_get('bulan') ?? null,
         ];
 
         return Penduduk::with(['log_latest', 'keluarga'])

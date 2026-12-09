@@ -4,7 +4,7 @@ $(document).on('click', '.btn-lock', function(e) {
 
     $.ajax({
         url: url,
-        type: 'GET',
+        method: 'get',
         dataType: 'json',
         success: function(response) {
             if (response.success) {

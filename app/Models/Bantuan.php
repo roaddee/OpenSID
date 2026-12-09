@@ -11,7 +11,7 @@
  * Aplikasi dan source code ini dirilis berdasarkan lisensi GPL V3
  *
  * Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  *
  * Dengan ini diberikan izin, secara gratis, kepada siapa pun yang mendapatkan salinan
  * dari perangkat lunak ini dan file dokumentasi terkait ("Aplikasi Ini"), untuk diperlakukan
@@ -29,7 +29,7 @@
  * @package   OpenSID
  * @author    Tim Pengembang OpenDesa
  * @copyright Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * @copyright Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * @copyright Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  * @license   http://www.gnu.org/licenses/gpl.html GPL V3
  * @link      https://github.com/OpenSID/OpenSID
  *
@@ -52,6 +52,54 @@ use Illuminate\Support\Str;
 
 defined('BASEPATH') || exit('No direct script access allowed');
 
+/**
+ * @property int $id
+ * @property int|null $config_id
+ * @property string $nama
+ * @property string|null $slug
+ * @property int $sasaran
+ * @property string|null $kk_level
+ * @property string|null $ndesc
+ * @property Carbon $sdate
+ * @property Carbon $edate
+ * @property int $publikasi
+ * @property string|null $asaldana
+ * @property string|null $created_at
+ * @property int|null $created_by
+ * @property string|null $updated_at
+ * @property int|null $updated_by
+ * @property-read string $status_masa_aktif
+ * @property-read \Illuminate\Database\Eloquent\Collection<int, \App\Models\BantuanPeserta> $peserta
+ * @property-read int|null $peserta_count
+ * @property-read \Illuminate\Database\Eloquent\Collection<int, \App\Models\BantuanPeserta> $peserta_bantuan
+ * @property-read int|null $peserta_bantuan_count
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Bantuan configId()
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Bantuan findSimilarSlugs(string $attribute, array $config, string $slug)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Bantuan getProgram($program_id = null)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Bantuan listProgram($sasaran = 0)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Bantuan newModelQuery()
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Bantuan newQuery()
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Bantuan query()
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Bantuan status(?mixed $value = 1)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Bantuan whereAsaldana($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Bantuan whereConfigId($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Bantuan whereCreatedAt($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Bantuan whereCreatedBy($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Bantuan whereEdate($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Bantuan whereId($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Bantuan whereKkLevel($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Bantuan whereNama($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Bantuan whereNdesc($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Bantuan wherePublikasi($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Bantuan whereSasaran($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Bantuan whereSdate($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Bantuan whereSlug($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Bantuan whereUpdatedAt($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Bantuan whereUpdatedBy($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Bantuan withUniqueSlugConstraints(\Illuminate\Database\Eloquent\Model $model, string $attribute, array $config, string $slug)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Bantuan withoutConfigId($configId = '')
+ * @mixin \Eloquent
+ */
 class Bantuan extends BaseModel
 {
     use ShortcutCache;
@@ -143,6 +191,7 @@ class Bantuan extends BaseModel
     public static function impor_program($program_id = null, array $data_program = [], $ganti_program = 0)
     {
         if ($ganti_program == 1 && $program_id != null) {
+            $data_program['asaldana'] = AsalDanaEnum::valueOf($data_program['asaldana']);
             self::findOrFail($program_id)->update($data_program);
         } else {
             unset($data_program['id']);
@@ -550,6 +599,8 @@ class Bantuan extends BaseModel
                 break;
         }
         $query->where('p.program_id', $slug);
+        $query->orderByRaw("CASE WHEN p.no_id_kartu REGEXP '^[0-9]+$' THEN CAST(p.no_id_kartu AS UNSIGNED) ELSE 999999999 END")
+            ->orderBy('p.no_id_kartu');
 
         return $query->get() ?? [];
     }

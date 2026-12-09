@@ -71,7 +71,7 @@
                         <td>
                             @if ($program['programkerja'])
                             @foreach ($program['programkerja'] as $item)
-                            {!! anchor("peserta_bantuan/data_peserta/{$item['id']}", '<span class="label label-success">' . $item['bantuan']['nama'] . '</span>&nbsp;', 'target="_blank"') !!}
+                            {!! anchor("peserta_bantuan/data_peserta/{$item['id']}/{$item['program_id']}", '<span class="label label-success">' . $item['bantuan']['nama'] . '</span>&nbsp;', 'target="_blank"') !!}
                             @endforeach
                             @else
                             -
@@ -121,7 +121,10 @@
             responsive: true,
             processing: true,
             serverSide: true,
-            ajax: "{{ ci_route('rtm.datatables_anggota', $kk) }}",
+            ajax: {
+                url: "{{ ci_route('rtm.datatables_anggota', $kk) }}",
+                method: 'POST',
+            },
             order: [[8, 'desc']],
             columns: [{
                     data: 'ceklist',

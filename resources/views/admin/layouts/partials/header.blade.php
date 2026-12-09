@@ -1,5 +1,5 @@
 <header class="main-header">
-    <a href="{{ ci_route('/') }}" target="_blank" class="logo">
+    <a href="{{ url('/') }}" target="_blank" class="logo">
         <span class="logo-mini"><b>SID</b></span>
         <span class="logo-lg"><b>OpenSID</b></span>
     </a>
@@ -15,7 +15,7 @@
 
                 @if ($notif['langganan'] && can('b', 'layanan-pelanggan'))
                     <li>
-                        <a href="{{ ci_route('pelanggan') }}">
+                        <a href="{{ url('pelanggan') }}">
                             <i class="fa {{ $notif['langganan']['ikon'] }} fa-sm" title="Status Langganan {{ $notif['langganan']['masa'] }} hari" style="color: {{ $notif['langganan']['warna'] }}"></i>&nbsp;
                             @if ($notif['langganan']['status'] > 2)
                                 <span class="badge" id="b_langganan"></span>
@@ -51,14 +51,14 @@
                                 <ul class="menu">
                                     @forelse ($notif_list as $notifikasi)
                                         <li style="padding: 8px 10px; border-bottom: 1px solid #f4f4f4; @if($notifikasi->unread()) background-color: #f0f8ff; @endif; display: flex; justify-content: space-between; align-items: flex-start; gap: 8px;" data-notif-id="{{ $notifikasi->id }}">
-                                            <a href="{{ ci_route('notifikasi.show', $notifikasi->id) }}" style="padding: 0; display: block; flex: 1; min-width: 0;">
+                                            <a href="{{ url("notifikasi/show/{$notifikasi->id}") }}" style="padding: 0; display: block; flex: 1; min-width: 0;">
                                                 <div style="font-size: 12px;">
                                                     @if (!empty($notifikasi->data['icon']))
                                                         <i class="fa {{ $notifikasi->data['icon'] }}" style="margin-right: 5px; color: {{ $notifikasi->data['color'] ?? '#666' }};"></i>
                                                     @endif
                                                     <strong>{{ $notifikasi->data['title'] ?? 'Notifikasi' }}</strong>
                                                 </div>
-                                                <div style="font-size: 11px; color: #666; margin-top: 2px;">
+                                                <div style="font-size: 11px; color: #666; margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">
                                                     {{ $notifikasi->data['message'] ?? '' }}
                                                 </div>
                                                 <div style="font-size: 10px; color: #999; margin-top: 2px;">
@@ -84,7 +84,7 @@
                                 Tidak ada notifikasi untuk ditampilkan
                             </li>
                         @endif
-                        <li class="footer"><a href="{{ ci_route('notifikasi') }}">Selengkapnya...</a></li>
+                        <li class="footer"><a href="{{ url('notifikasi') }}">Selengkapnya...</a></li>
                     </ul>
                 </li>
 
@@ -103,10 +103,10 @@
                         </li>
                         <li class="user-footer">
                             <div class="pull-left">
-                                <a href="<?= site_url('pengguna') ?>" class="btn bg-maroon btn-sm">Profil</a>
+                                <a href="<?= url('pengguna') ?>" class="btn bg-maroon btn-sm">Profil</a>
                             </div>
                             <div class="pull-right">
-                                <a href="{{ ci_route('siteman.logout') }}" class="btn bg-maroon btn-sm">Keluar</a>
+                                <a href="{{ url('siteman/logout') }}" class="btn bg-maroon btn-sm">Keluar</a>
                             </div>
                         </li>
                     </ul>
@@ -124,65 +124,6 @@
                         </a>
                     </li>
                 @endif
-
-                @if (can('b', 'data-tamu'))
-                    <li>
-                        <a href="{{ ci_route('buku_tamu') }}?status={{ Modules\BukuTamu\Models\TamuModel::BARU }}">
-                            <i class="fa fa-book fa-lg" title="Buku Tamu"></i>&nbsp;
-                            @if ($notif['buku_tamu'])
-                                <span class="badge" id="b_buku_tamu">{{ $notif['buku_tamu'] }}</span>
-                            @endif
-                            @if ($is_mobile)
-                                <span>Buku Tamu</span>
-                            @endif
-                        </a>
-                    </li>
-                @endif
-
-                @if ($ci->agent->is_mobile())
-            </ul>
-            </li>
-            </ul>
-            </li>
-            @endif
-
-            <li class="dropdown user user-menu">
-                <a href="#" class="dropdown-toggle" data-toggle="dropdown">
-                    <img src="{{ AmbilFoto($auth->foto) }}" class="user-image" alt="User Image" />
-                    <span class="hidden-xs">{{ $auth->nama }}</span>
-                </a>
-                <ul class="dropdown-menu">
-                    <li class="user-header">
-                        <img src="{{ AmbilFoto($auth->foto) }}" class="img-circle" alt="User Image" />
-                        <p>
-                            <small>Anda Masuk Sebagai</small>
-                            {{ $auth->nama }}
-                        </p>
-                    </li>
-                    <li class="user-footer">
-                        <div class="pull-left">
-                            <a href="<?= site_url('pengguna') ?>" class="btn bg-maroon btn-sm">Profil</a>
-                        </div>
-                        <div class="pull-right">
-                            <a href="{{ ci_route('siteman.logout') }}" class="btn bg-maroon btn-sm">Keluar</a>
-                        </div>
-                    </li>
-                </ul>
-            <li>
-                <a href="#" data-toggle="control-sidebar" title="Informasi"><i class="fa fa-question-circle fa-lg"></i></a>
-            </li>
-            @if ($kategori_pengaturan && can('u', $akses_modul))
-                <li>
-                    @if ($modul_ini === 'layanan-pelanggan' || $sub_modul_ini === 'layanan-pelanggan')
-                        <a href="#" class="atur-token">
-                        @else
-                            <a href="#" data-remote="false" data-toggle="modal" data-title="Pengaturan {{ ucwords($controller) }}" data-target="#pengaturan">
-                    @endif
-                    <span><i class="fa fa-gear"></i>&nbsp;</span>
-                    </a>
-                </li>
-            @endif
-            </li>
             </ul>
         </div>
     </nav>
@@ -195,14 +136,14 @@ $(document).ready(function() {
     $(document).on('click', '.mark-as-read-btn', function(e) {
         e.preventDefault();
         e.stopPropagation();
-        
+
         var notifId = $(this).data('notif-id');
         var $btn = $(this);
         var $item = $(`[data-notif-id="${notifId}"]`);
-        
+
         $.ajax({
-            url: `{{ ci_route("notifikasi.mark-as-read") }}/${notifId}`,
-            type: 'GET',
+            url: `{{ url("notifikasi/mark-as-read") }}/${notifId}`,
+            method: 'get',
             dataType: 'json',
             success: function(response) {
                 // Remove background color to indicate read
@@ -215,7 +156,7 @@ $(document).ready(function() {
                 $item.find('.fa-circle').fadeOut(300, function() {
                     $(this).remove();
                 });
-                    
+
                 // Update total notifications badge
                 var totalBadge = $('.notifications-menu .label-danger');
                 var currentCount = parseInt(totalBadge.text()) || 0;
@@ -229,6 +170,13 @@ $(document).ready(function() {
                 swal.fire('Error', 'Gagal menandai notifikasi sebagai dibaca', 'error');
             }
         });
+    });
+
+    // Tutup control-sidebar saat push-menu diklik
+    // Tutup control-sidebar saat tombol sidebar kiri (.sidebar-toggle) diklik
+    $('.sidebar-toggle').on('click', function() {
+        $('body').removeClass('control-sidebar-open');
+        $('.control-sidebar').removeClass('control-sidebar-open');
     });
 });
 </script>

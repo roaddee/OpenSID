@@ -11,7 +11,7 @@
  * Aplikasi dan source code ini dirilis berdasarkan lisensi GPL V3
  *
  * Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  *
  * Dengan ini diberikan izin, secara gratis, kepada siapa pun yang mendapatkan salinan
  * dari perangkat lunak ini dan file dokumentasi terkait ("Aplikasi Ini"), untuk diperlakukan
@@ -29,7 +29,7 @@
  * @package   OpenSID
  * @author    Tim Pengembang OpenDesa
  * @copyright Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * @copyright Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * @copyright Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  * @license   http://www.gnu.org/licenses/gpl.html GPL V3
  * @link      https://github.com/OpenSID/OpenSID
  *
@@ -37,12 +37,14 @@
 
 use App\Libraries\OTP\OtpManager;
 use App\Models\User;
+use App\Rules\MatchesCurrentPassword;
+use App\Rules\NotInPasswordHistory;
 use App\Services\OtpService;
 use App\Traits\UploadFotoUser;
-use Exception;
 use Illuminate\Auth\Events\Verified;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Validator;
 
 defined('BASEPATH') || exit('No direct script access allowed');
 
@@ -160,10 +162,20 @@ class Pengguna extends Admin_Controller
             return redirect('pengguna');
         }
 
+        // Email Desa diperlukan sebagai pengirim verifikasi email.
+        if (empty(identitas('email_desa'))) {
+            return redirect_with(
+                key: 'error',
+                value: 'Tidak dapat mengirim verifikasi email karena <b>Email Desa</b> belum diisi. Silakan lengkapi terlebih dahulu pada Identitas Desa.',
+                to: 'identitas_desa/form',
+                autodismis: true
+            );
+        }
+
         try {
             $request->user()->sendEmailVerificationNotification();
         } catch (Exception $e) {
-            log_message('error', $e->getMessage());
+            log_message('error', $e);
 
             return redirect_with('error', 'Tidak berhasil mengirim verifikasi email', 'pengguna');
         }
@@ -174,8 +186,8 @@ class Pengguna extends Admin_Controller
     public function kirim_otp_telegram()
     {
         // cek telegram sudah pernah terpakai atau belum
-        $id_telegram = (int) $this->input->get('id_telegram');
-        if (User::where('id_telegram', '=', $id_telegram)->where('id', '!=', ci_auth()->id)->exists()) {
+        $id_telegram = (int) $this->input->post('id_telegram');
+        if (! empty($id_telegram) && User::where('id_telegram', '=', $id_telegram)->where('id', '!=', ci_auth()->id)->exists()) {
             return json([
                 'status'  => false,
                 'message' => 'ID telegram harus unik. ID telegram yang Anda masukkan sudah digunakan oleh pengguna lain',
@@ -183,7 +195,7 @@ class Pengguna extends Admin_Controller
         }
 
         try {
-            $user  = User::find(ci_auth()->id);
+            $user  = Auth::user() ?: User::find(ci_auth()->id);
             $token = hash('sha256', $raw_token = random_int(100000, 999999));
 
             $user->id_telegram = $id_telegram;
@@ -295,50 +307,47 @@ class Pengguna extends Admin_Controller
             ];
         }
 
-        $pass_lama  = $request['pass_lama'];
-        $pass_baru  = $request['pass_baru'];
-        $pass_baru1 = $request['pass_baru1'];
-        $pwMasihMD5 = (strlen(ci_auth()->password) == 32) && (stripos(ci_auth()->password, '$') === false);
+        $user = auth('admin')->user();
 
-        if (empty($pass_lama) || empty($pass_baru) || empty($pass_baru1)) {
+        $validator = Validator::make(
+            $request,
+            [
+                'pass_lama' => [
+                    'required',
+                    new MatchesCurrentPassword($user),
+                ],
+                'pass_baru' => [
+                    'required',
+                    'different:pass_lama',
+                    'regex:/^(?=.*\d)(?=.*[a-z])(?=.*[A-Z])(?=.*[^a-zA-Z0-9])(?!.*\s).{8,20}$/',
+                    new NotInPasswordHistory($user),
+                ],
+                'pass_baru1' => [
+                    'required',
+                    'same:pass_baru',
+                ],
+            ],
+            [
+                'pass_lama.required'  => 'Sandi gagal diganti, <b>Sandi</b> tidak boleh kosong.',
+                'pass_baru.required'  => 'Sandi gagal diganti, <b>Sandi</b> tidak boleh kosong.',
+                'pass_baru1.required' => 'Sandi gagal diganti, <b>Sandi</b> tidak boleh kosong.',
+                'pass_baru.different' => '<b>Sandi</b> gagal diganti, Silakan ganti <b>Sandi Lama</b> Anda dengan <b>Sandi Baru</b>.',
+                'pass_baru.regex'     => 'Sandi gagal diganti, <b>Sandi Baru</b> ' . SYARAT_SANDI . '.',
+                'pass_baru1.same'     => 'Sandi gagal diganti, <b>Sandi Baru</b> dan <b>Sandi Baru (Ulangi)</b> tidak sama.',
+            ]
+        );
+
+        if ($validator->fails()) {
             return [
                 'status' => false,
-                'pesan'  => 'Sandi gagal diganti, <b>Sandi</b> tidak boleh kosong.',
+                'pesan'  => $validator->errors()->first(),
             ];
         }
 
-        if (! preg_match('/^(?=.*\d)(?=.*[a-z])(?=.*[A-Z])(?=.*[^a-zA-Z0-9])(?!.*\s).{8,20}$/', $pass_baru)) {
-            return [
-                'status' => false,
-                'pesan'  => 'Sandi gagal diganti, <b>Sandi Baru</b> ' . SYARAT_SANDI . '.',
-            ];
-        }
-
-        if (($pwMasihMD5 && md5($pass_lama) != ci_auth()->password) || (! $pwMasihMD5 && ! Hash::check($pass_lama, ci_auth()->password))) {
-            return [
-                'status' => false,
-                'pesan'  => 'Sandi gagal diganti, <b>Sandi Lama</b> yang Anda masukkan tidak sesuai.',
-            ];
-        }
-
-        if ($pass_baru == $pass_lama) {
-            return [
-                'status' => false,
-                'pesan'  => '<b>Sandi</b> gagal diganti, Silakan ganti <b>Sandi Lama</b> Anda dengan <b>Sandi Baru</b>.',
-            ];
-        }
-
-        if ($pass_baru != $pass_baru1) {
-            return [
-                'status' => false,
-                'pesan'  => 'Sandi gagal diganti, <b>Sandi Baru</b> dan <b>Sandi Baru (Ulangi)</b> tidak sama.',
-            ];
-        }
-
-        $user           = User::findOrFail(ci_auth()->id);
-        $user->password = Hash::make($pass_baru);
+        $user->password = Hash::make($request['pass_baru']);
 
         if ($user->update()) {
+            $this->session->sess_regenerate();
             $this->session->isAdmin = $user;
 
             return [

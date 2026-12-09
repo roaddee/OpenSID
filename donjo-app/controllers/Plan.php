@@ -11,7 +11,7 @@
  * Aplikasi dan source code ini dirilis berdasarkan lisensi GPL V3
  *
  * Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  *
  * Dengan ini diberikan izin, secara gratis, kepada siapa pun yang mendapatkan salinan
  * dari perangkat lunak ini dan file dokumentasi terkait ("Aplikasi Ini"), untuk diperlakukan
@@ -29,13 +29,15 @@
  * @package   OpenSID
  * @author    Tim Pengembang OpenDesa
  * @copyright Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * @copyright Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * @copyright Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  * @license   http://www.gnu.org/licenses/gpl.html GPL V3
  * @link      https://github.com/OpenSID/OpenSID
  *
  */
 
 use App\Enums\AktifEnum;
+use App\Http\Requests\Lokasi\LokasiRequest;
+use App\Http\Requests\Map\MapLokasiRequest;
 use App\Models\Area;
 use App\Models\Garis;
 use App\Models\Lokasi;
@@ -73,10 +75,10 @@ class Plan extends Admin_Controller
     public function datatables()
     {
         if ($this->input->is_ajax_request()) {
-            $status   = $this->input->get('status') ?? null;
-            $subpoint = $this->input->get('subpoint') ?? null;
-            $point    = $this->input->get('point') ?? null;
-            $parent   = $this->input->get('parent') ?? 0;
+            $status   = $this->input->post_get('status') ?? null;
+            $subpoint = $this->input->post_get('subpoint') ?? null;
+            $point    = $this->input->post_get('point') ?? null;
+            $parent   = $this->input->post_get('parent') ?? 0;
 
             // Tidak filter data invalid, tampilkan semua
             $query = Lokasi::status($status)
@@ -105,15 +107,21 @@ class Plan extends Admin_Controller
                 ->addIndexColumn()
                 ->addColumn('aksi', static function ($row) use ($parent): string {
                     $aksi = '';
+
+                    // Ambil parent_id untuk URL
+                    // Gunakan parent dari point jika ada, kalau tidak gunakan parent parameter
+                    $parentId = ($row->point && $row->point->parrent) ? $row->point->parrent : $parent;
+
+                    // Tombol edit - selalu tampil
                     $aksi .= View::make('admin.layouts.components.buttons.edit', [
-                        'url' => 'plan/form/' .
-                            implode('/', [$row->point->parent->id ?? $parent, $row->id]),
+                        'url' => 'plan/form/' . implode('/', [$parentId, $row->id]),
                     ])->render();
+
                     if (can('u')) {
                         $aksi .= View::make('admin.layouts.components.buttons.btn', [
                             'url' => ci_route(
                                 'plan.ajax_lokasi_maps',
-                                implode('/', [$row->point->parent->id ?? $parent, $row->id])
+                                implode('/', [$parentId, $row->id])
                             ),
                             'icon'       => 'fa fa-map',
                             'judul'      => 'Lokasi ' . $row->nama,
@@ -127,10 +135,11 @@ class Plan extends Admin_Controller
                         'active' => $row->enabled,
                     ])->render();
 
+                    // Tombol hapus - selalu tampil
                     $aksi .= View::make('admin.layouts.components.buttons.hapus', [
                         'url' => ci_route(
                             'plan.delete',
-                            implode('/', [$row->point->parent->id ?? $parent, $row->id])
+                            implode('/', [$parentId, $row->id])
                         ),
                         'confirmDelete' => true,
                     ])->render();
@@ -231,12 +240,10 @@ class Plan extends Admin_Controller
             $jenis_id = $this->input->get('jenis_id');
 
             if ($jenis_id) {
-                $kategori = Point::child($jenis_id)->get()->map(static function ($item) {
-                    return [
-                        'id'   => $item->id,
-                        'nama' => $item->nama,
-                    ];
-                });
+                $kategori = Point::child($jenis_id)->get()->map(static fn ($item) => [
+                    'id'   => $item->id,
+                    'nama' => $item->nama,
+                ]);
 
                 return json([
                     'success' => true,
@@ -273,57 +280,101 @@ class Plan extends Admin_Controller
         return view('admin.peta.lokasi.maps', $data);
     }
 
-    public function update_maps($parent, $id): void
+    public function update_maps($parent, $id, MapLokasiRequest $request)
     {
         isCan('u');
 
         try {
             $data = $this->input->post();
+
+            // Normalisasi pemisah desimal dari koma ke titik
+            if (! empty($data['lat'])) {
+                $data['lat'] = str_replace(',', '.', (string) $data['lat']);
+            }
+            if (! empty($data['lng'])) {
+                $data['lng'] = str_replace(',', '.', (string) $data['lng']);
+            }
+
             if (! empty($data['lat']) && ! empty($data['lng'])) {
-                Lokasi::whereId($id)->update($data);
-                redirect_with('success', 'Lokasi berhasil disimpan', ci_route('plan.index', $parent));
-            } else {
-                redirect_with('error', 'Titik koordinat lokasi harus diisi', ci_route('plan.index', $parent));
+                Lokasi::whereId($id)->update($request->validated());
+
+                return json([
+                    'status'       => true,
+                    'message'      => 'Lokasi berhasil disimpan',
+                    'redirect_url' => ci_route('plan.index', $parent),
+                ]);
+            }
+
+                return json([
+                    'status'  => false,
+                    'message' => 'Titik koordinat lokasi harus diisi',
+                ]);
+
+        } catch (Exception $e) {
+            log_message('error', $e->getMessage());
+
+            return json([
+                'status'  => false,
+                'message' => 'Lokasi gagal disimpan',
+            ]);
+        }
+    }
+
+    public function insert($parent, LokasiRequest $request)
+    {
+        isCan('u');
+
+        try {
+            if ($lokasi = Lokasi::create($request->validated())) {
+                if (request()->hasFile('foto')) {
+                    $lokasi->foto = $this->uploadPicture('foto', LOKASI_FOTO_LOKASI);
+                    $lokasi->save();
+                }
+
+                return json([
+                    'status'       => true,
+                    'message'      => 'Berhasil Tambah Data',
+                    'redirect_url' => ci_route('plan.index', $parent),
+                ]);
+            }
+
+        } catch (Exception $e) {
+            log_message('error', $e->getMessage());
+        }
+
+        return json([
+            'status'  => false,
+            'message' => 'Gagal Tambah Data',
+        ]);
+    }
+
+    public function update($parent, $id, LokasiRequest $request)
+    {
+        isCan('u');
+
+        try {
+            $lokasi = Lokasi::findOrFail($id);
+
+            if ($lokasi->update($request->validated())) {
+                if (request()->hasFile('foto')) {
+                    $lokasi->foto = $this->uploadPicture('foto', LOKASI_FOTO_LOKASI);
+                    $lokasi->save();
+                }
+
+                return json([
+                    'status'       => true,
+                    'message'      => 'Berhasil Ubah Data',
+                    'redirect_url' => ci_route('plan.index', $parent),
+                ]);
             }
         } catch (Exception $e) {
-            log_message('error', $e->getMessage());
-            redirect_with('error', 'Lokasi gagal disimpan', ci_route('plan.index', $parent));
-        }
-    }
-
-    public function insert($parent): void
-    {
-        isCan('u');
-
-        if ($this->validation()) {
-            $data = $this->validasi($this->input->post());
+            logger()->error($e->getMessage());
         }
 
-        try {
-            Lokasi::create($data);
-            redirect_with('success', 'Lokasi berhasil disimpan', ci_route('plan.index', $parent));
-        } catch (Exception $e) {
-            log_message('error', $e->getMessage());
-            redirect_with('error', 'Lokasi gagal disimpan', ci_route('plan.index', $parent));
-        }
-    }
-
-    public function update($parent, $id): void
-    {
-        isCan('u');
-
-        if ($this->validation()) {
-            $data = $this->validasi($this->input->post());
-        }
-
-        try {
-            $obj = Lokasi::findOrFail($id);
-            $obj->update($data);
-            redirect_with('success', 'Lokasi berhasil disimpan', ci_route('plan.index', $parent));
-        } catch (Exception $e) {
-            log_message('error', $e->getMessage());
-            redirect_with('error', 'Lokasi gagal disimpan', ci_route('plan.index', $parent));
-        }
+        return json([
+            'status'  => false,
+            'message' => 'Gagal Ubah Data',
+        ]);
     }
 
     public function delete($parent, $id = null): void
@@ -334,7 +385,7 @@ class Plan extends Admin_Controller
             Lokasi::destroy($this->request['id_cb'] ?? $id);
             redirect_with('success', 'Lokasi berhasil dihapus', ci_route('plan.index', $parent));
         } catch (Exception $e) {
-            log_message('error', $e->getMessage());
+            logger()->error($e->getMessage());
             redirect_with('error', 'Lokasi gagal dihapus', ci_route('plan.index', $parent));
         }
     }
@@ -352,36 +403,12 @@ class Plan extends Admin_Controller
                 'message' => $success ? __('notification.status.success') : __('notification.status.error'),
             ]);
         } catch (Exception $e) {
-            log_message('error', $e->getMessage());
-
-            return json([
-                'success' => false,
-                'message' => __('notification.status.error'),
-            ]);
-        }
-    }
-
-    private function validation()
-    {
-        $this->form_validation->set_rules('nama', 'Nama', 'required|trim');
-        $this->form_validation->set_rules('ref_point', 'Kategori', 'required');
-        $this->form_validation->set_rules('desk', 'Keterangan', 'required|trim');
-        $this->form_validation->set_rules('enabled', 'Status', 'required');
-
-        return $this->form_validation->run();
-    }
-
-    private function validasi(array $post)
-    {
-        $data['nama']      = nomor_surat_keputusan($post['nama']);
-        $data['ref_point'] = bilangan($post['ref_point']);
-        $data['desk']      = htmlentities((string) $post['desk']);
-        $data['enabled']   = bilangan($post['enabled']);
-
-        if ($_FILES['foto']['name']) {
-            $data['foto'] = $this->uploadPicture('foto', LOKASI_FOTO_LOKASI);
+            logger()->error($e->getMessage());
         }
 
-        return $data;
+        return json([
+            'success' => false,
+            'message' => __('notification.status.error'),
+        ]);
     }
 }

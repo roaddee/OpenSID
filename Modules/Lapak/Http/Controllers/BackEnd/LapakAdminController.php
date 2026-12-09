@@ -11,7 +11,7 @@
  * Aplikasi dan source code ini dirilis berdasarkan lisensi GPL V3
  *
  * Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  *
  * Dengan ini diberikan izin, secara gratis, kepada siapa pun yang mendapatkan salinan
  * dari perangkat lunak ini dan file dokumentasi terkait ("Aplikasi Ini"), untuk diperlakukan
@@ -29,7 +29,7 @@
  * @package   OpenSID
  * @author    Tim Pengembang OpenDesa
  * @copyright Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * @copyright Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * @copyright Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  * @license   http://www.gnu.org/licenses/gpl.html GPL V3
  * @link      https://github.com/OpenSID/OpenSID
  *
@@ -152,7 +152,8 @@ class LapakAdminController extends AdminModulController
             redirect_with('success', 'Berhasil menambah data', 'lapak_admin/produk');
         }
 
-        redirect_with('error', 'Gagal menambah data', 'lapak_admin/produk');
+        $error = session('error') ?: 'Gagal menambah data';
+        redirect_with('error', $error, 'lapak_admin/produk_form');
     }
 
     public function produkUpdate($id = ''): void
@@ -163,7 +164,8 @@ class LapakAdminController extends AdminModulController
             redirect_with('success', 'Berhasil mengubah data', 'lapak_admin/produk');
         }
 
-        redirect_with('error', 'Gagal mengubah data', 'lapak_admin/produk');
+        $error = session('error') ?: 'Gagal mengubah data';
+        redirect_with('error', $error, "lapak_admin/produk_form/{$id}");
     }
 
     public function produkDelete($id): void

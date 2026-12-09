@@ -80,7 +80,7 @@
 
             function loadModule() {
                 let urlModule = '{{ $url_marketplace }}'
-                let token = '{{ $token_layanan }}'
+                let token = @json($token_layanan)
 
                 // Jika token tidak ada, tampilkan dari cache atau data lokal
                 if (!token) {
@@ -92,10 +92,11 @@
                             cachedPackages.push(paketCachedData[packageName])
                         } else {
                             // Jika tidak ada cache, buat data minimal dari nama paket
+                            let isDefault = paketBawaan.includes(packageName)
                             cachedPackages.push({
                                 name: packageName,
                                 version: '-',
-                                description: 'Paket tambahan untuk OpenSID',
+                                description: isDefault ? 'Paket default untuk OpenSID' : 'Paket tambahan untuk OpenSID',
                                 thumbnail: defaultThumbnail,
                                 price: 'Gratis',
                                 totalInstall: '-'
@@ -112,8 +113,7 @@
                         per_page: 10000,
                         list_module: paketTerpasangNames
                     },
-                    type: 'GET',
-                    contentType: 'application/json',
+                    method: 'GET',
                     headers: {
                         'Authorization': 'Bearer ' + token,
                         'Accept': 'application/json'

@@ -11,7 +11,7 @@
  * Aplikasi dan source code ini dirilis berdasarkan lisensi GPL V3
  *
  * Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  *
  * Dengan ini diberikan izin, secara gratis, kepada siapa pun yang mendapatkan salinan
  * dari perangkat lunak ini dan file dokumentasi terkait ("Aplikasi Ini"), untuk diperlakukan
@@ -29,7 +29,7 @@
  * @package   OpenSID
  * @author    Tim Pengembang OpenDesa
  * @copyright Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * @copyright Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * @copyright Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  * @license   http://www.gnu.org/licenses/gpl.html GPL V3
  * @link      https://github.com/OpenSID/OpenSID
  *
@@ -41,6 +41,26 @@ use App\Traits\ConfigId;
 
 defined('BASEPATH') || exit('No direct script access allowed');
 
+/**
+ * @property int|null $id_user
+ * @property int $config_id
+ * @property string $device
+ * @property string $token
+ * @property \Illuminate\Support\Carbon|null $created_at
+ * @property \Illuminate\Support\Carbon|null $updated_at
+ * @property-read \App\Models\User|null $user
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|FcmToken newModelQuery()
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|FcmToken newQuery()
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|FcmToken query()
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|FcmToken whereConfigId($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|FcmToken whereCreatedAt($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|FcmToken whereDevice($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|FcmToken whereIdUser($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|FcmToken whereToken($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|FcmToken whereUpdatedAt($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|FcmToken withoutConfigId($configId = '')
+ * @mixin \Eloquent
+ */
 class FcmToken extends BaseModel
 {
     use ConfigId;

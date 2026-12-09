@@ -11,7 +11,7 @@
  * Aplikasi dan source code ini dirilis berdasarkan lisensi GPL V3
  *
  * Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  *
  * Dengan ini diberikan izin, secara gratis, kepada siapa pun yang mendapatkan salinan
  * dari perangkat lunak ini dan file dokumentasi terkait ("Aplikasi Ini"), untuk diperlakukan
@@ -29,7 +29,7 @@
  * @package   OpenSID
  * @author    Tim Pengembang OpenDesa
  * @copyright Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * @copyright Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * @copyright Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  * @license   http://www.gnu.org/licenses/gpl.html GPL V3
  * @link      https://github.com/OpenSID/OpenSID
  *
@@ -38,11 +38,13 @@
 namespace App\Libraries;
 
 use Exception;
+use Illuminate\Support\Facades\Http;
+use XMLParser;
 
 /**
- * PHP Univarsel Feed Parser class
+ * PHP Universal Feed Parser class
  *
- * Parses RSS 1.0, RSS2.0 and ATOM Feed
+ * Parses RSS 1.0, RSS 2.0 and ATOM Feed
  *
  * @license     GNU General Public License (GPL)
  *
@@ -50,46 +52,32 @@ use Exception;
  */
 class FeedParser
 {
-    private $xmlParser;  // List of tag names which have sub tags
-    private array $insideItem = [];                  // Keep track of current position in tag tree
-    private $currentTag;                     // Last entered tag name
-    private $currentAttr;                     // Attributes array of last entered tag
-    private array $namespaces = [
-        'http://purl.org/rss/1.0/'                 => 'RSS 1.0',
-        'http://purl.org/rss/1.0/modules/content/' => 'RSS 2.0',
-        'http://www.w3.org/2005/Atom'              => 'ATOM 1',
-    ];
+    private XMLParser $xmlParser;
+    private array $channels = [];
+    private array $items    = [];
+    private string $url;
+    private string $version = '';
 
-    // Namespaces to detact feed version
-    private array $itemTags    = ['ITEM', 'ENTRY'];    // List of tag names which holds a feed item
-    private array $channelTags = ['CHANNEL', 'FEED'];  // List of tag names which holds all channel elements
-    private array $dateTags    = ['UPDATED', 'PUBDATE', 'DC:DATE'];
-    private array $hasSubTags  = ['IMAGE', 'AUTHOR'];  // List of tag names which have sub tags
-    private array $channels    = [];
-    private array $items       = [];
-    private string $url;                     // The parsed url
-    private string $version = '';                     // Detected feed version
+    // Handler properties
+    private bool $insideItem      = false;
+    private string $currentTag    = '';
+    private array $itemTags       = ['item', 'entry'];
+    private array $channelTags    = ['channel', 'feed'];
+    private array $currentItem    = [];
+    private array $currentChannel = [];
 
     /**
      * Constructor - Initialize and set event handler functions to xmlParser
      */
     public function __construct()
     {
-        $this->xmlParser = xml_parser_create();
-
-        xml_set_object($this->xmlParser, $this);
-        xml_set_element_handler($this->xmlParser, 'startElement', 'endElement');
-        xml_set_character_data_handler($this->xmlParser, 'characterData');
+        $this->initParser();
     }
-
-    /*-----------------------------------------------------------------------+
-    |  Public functions. Use to parse feed and get informations.             |
-    +-----------------------------------------------------------------------*/
 
     /**
      * Get all channel elements
      *
-     * @return array - All chennels as associative array
+     * @return array All channels as associative array
      */
     public function getChannels(): array
     {
@@ -99,7 +87,7 @@ class FeedParser
     /**
      * Get all feed items
      *
-     * @return array - All feed items as associative array
+     * @return array All feed items as associative array
      */
     public function getItems(): array
     {
@@ -108,8 +96,6 @@ class FeedParser
 
     /**
      * Get total number of feed items
-     *
-     * @return number
      */
     public function getTotalItems(): int
     {
@@ -119,32 +105,34 @@ class FeedParser
     /**
      * Get a feed item by index
      *
-     * @param number  index of feed item
-     * @param mixed $index
+     * @param mixed $index Index of feed item
      *
-     * @return array feed item as associative array of it's elements
+     * @throws Exception
+     *
+     * @return array Feed item as associative array
      */
-    public function getItem($index)
+    public function getItem(mixed $index): array
     {
         if ($index < $this->getTotalItems()) {
             return $this->items[$index];
         }
 
-        throw new Exception('Item index is learger then total items.');
+        throw new Exception('Item index is larger than total items.');
     }
 
     /**
      * Get a channel element by name
      *
-     * @param string  the name of channel tag
-     * @param mixed $tagName
+     * @param mixed $tagName Name of channel tag
      *
-     * @return string
+     * @throws Exception
+     *
+     * @return string Channel tag value
      */
-    public function getChannel($tagName)
+    public function getChannel(mixed $tagName): string
     {
-        if (array_key_exists(strtoupper($tagName), $this->channels)) {
-            return $this->channels[strtoupper($tagName)];
+        if (array_key_exists(strtoupper((string) $tagName), $this->channels)) {
+            return $this->channels[strtoupper((string) $tagName)];
         }
 
         throw new Exception("Channel tag {$tagName} not found.");
@@ -153,11 +141,13 @@ class FeedParser
     /**
      * Get the parsed URL
      *
-     * @return string
+     * @throws Exception
+     *
+     * @return string The feed URL that was parsed
      */
-    public function getParsedUrl()
+    public function getParsedUrl(): string
     {
-        if (empty($this->url)) {
+        if (! isset($this->url) || ($this->url === '' || $this->url === '0')) {
             throw new Exception('Feed URL is not set yet.');
         }
 
@@ -167,332 +157,257 @@ class FeedParser
     /**
      * Get the detected Feed version
      *
-     * @return string
+     * @return string Feed version (e.g., 'atom', '1.0', '2.0')
      */
-    public function getFeedVersion()
+    public function getFeedVersion(): string
     {
         return $this->version;
     }
 
     /**
-     * Parses a feed url
+     * Parse a feed URL
      *
-     * @param srting  teh feed url
-     * @param mixed $url
+     * @param mixed $url The feed URL to parse
      *
-     * @return void
+     * @return bool Returns true on success, false on error
      */
-    public function parse($url)
+    public function parse(mixed $url): bool
     {
-        $this->url  = $url;
-        $URLContent = $this->getUrlContent();
+        // Reset state so instance can be reused
+        $this->reset();
 
-        if ($URLContent !== '' && $URLContent !== '0') {
-            $segments = str_split($URLContent, 4096);
+        $this->url = $url;
 
-            foreach ($segments as $index => $data) {
-                $lastPiese = (count($segments) - 1) == $index;
-                $result    = xml_parse($this->xmlParser, $data, $lastPiese);
-                if ($result === 0) {
-                    log_message('error', sprintf(
-                        'XML error: %s at line %d',
-                        xml_error_string(xml_get_error_code($this->xmlParser)),
-                        xml_get_current_line_number($this->xmlParser)
-                    ));
+        try {
+            $URLContent = $this->getUrlContent();
+        } catch (Exception $e) {
+            logger()->error('Failed to load feed: ' . $e->getMessage());
 
-                    return false;
-                }
+            return false;
+        }
+
+        if ($URLContent === '' || $URLContent === '0') {
+            logger()->error('Feed content is empty.');
+
+            return false;
+        }
+
+        $segments = str_split($URLContent, 4096);
+
+        foreach ($segments as $index => $data) {
+            $lastPiece = (count($segments) - 1) === $index;
+            $result    = xml_parse($this->xmlParser, $data, $lastPiece);
+
+            if ($result === 0) {
+                logger()->error('XML error: ' . sprintf(
+                    '%s at line %d',
+                    xml_error_string(xml_get_error_code($this->xmlParser)),
+                    xml_get_current_line_number($this->xmlParser)
+                ));
+
+                return false;
             }
-            xml_parser_free($this->xmlParser);
+        }
+
+        xml_parser_free($this->xmlParser);
+
+        if ($this->version === '' || $this->version === '0') {
+            logger()->error('Unable to detect feed version.');
+
+            return false;
+        }
+
+        return true;
+    }
+
+    /**
+     * Initialize the XML parser and register handlers.
+     * Called in constructor and reset() so the parser can be reused.
+     */
+    private function initParser(): void
+    {
+        $this->xmlParser = xml_parser_create();
+
+        xml_set_object($this->xmlParser, $this);
+        xml_set_element_handler($this->xmlParser, 'startElement', 'endElement');
+        xml_set_character_data_handler($this->xmlParser, 'characterData');
+    }
+
+    /**
+     * Reset parser state so parse() can be called again on the same instance.
+     */
+    private function reset(): void
+    {
+        $this->channels       = [];
+        $this->items          = [];
+        $this->version        = '';
+        $this->insideItem     = false;
+        $this->currentTag     = '';
+        $this->currentItem    = [];
+        $this->currentChannel = [];
+
+        // Re-create the XML parser because xml_parser_free() invalidates it
+        $this->initParser();
+    }
+
+    /**
+     * Start element XML parser handler
+     *
+     * @param XMLParser $parser  XML parser object
+     * @param string    $name    Element tag name (uppercased by PHP xml_parser)
+     * @param array     $attribs Element attributes (keys uppercased by PHP xml_parser)
+     */
+    private function startElement(XMLParser $parser, string $name, array $attribs): void
+    {
+        // PHP xml_parser uppercases all tag names and attribute keys
+        $nameLower        = strtolower($name);
+        $this->currentTag = $nameLower;
+
+        // Detect feed version from root element
+        if ($this->version === '' || $this->version === '0') {
+            $this->findVersion($name, $attribs);
+        }
+
+        // Handle item/entry tags
+        if (in_array($nameLower, $this->itemTags, true)) {
+            $this->insideItem  = true;
+            $this->currentItem = [];
+        }
+
+        // Handle channel/feed tags
+        if (in_array($nameLower, $this->channelTags, true)) {
+            $this->currentChannel = [];
+        }
+    }
+
+    /**
+     * End element XML parser handler
+     *
+     * @param XMLParser $parser XML parser object
+     * @param string    $name   Element tag name (uppercased by PHP xml_parser)
+     */
+    private function endElement(XMLParser $parser, string $name): void
+    {
+        $nameLower = strtolower($name);
+
+        // Save item when closing item/entry tag
+        if (in_array($nameLower, $this->itemTags, true)) {
+            $this->insideItem = false;
+            if (! empty($this->currentItem)) {
+                $this->items[] = $this->currentItem;
+            }
+            $this->currentItem = [];
+        }
+
+        // Save channel when closing channel/feed tag
+        if (in_array($nameLower, $this->channelTags, true)) {
+            if (! empty($this->currentChannel)) {
+                $this->channels[strtoupper($nameLower)] = $this->currentChannel;
+            }
+            $this->currentChannel = [];
+        }
+
+        $this->currentTag = '';
+    }
+
+    /**
+     * Character data XML parser handler
+     *
+     * @param XMLParser $parser XML parser object
+     * @param string    $data   Character data content
+     */
+    private function characterData(XMLParser $parser, string $data): void
+    {
+        $data = trim($data);
+
+        if ($data === '' || $data === '0') {
+            return;
+        }
+
+        $data = $this->unhtmlentities($data);
+
+        if ($this->insideItem) {
+            $key = strtoupper($this->currentTag);
+            if (! isset($this->currentItem[$key])) {
+                $this->currentItem[$key] = $data;
+            } else {
+                $this->currentItem[$key] .= $data;
+            }
         } else {
-            log_message('error', 'Sorry! cannot load the feed url.');
-
-            return false;
-        }
-
-        if (empty($this->version)) {
-            log_message('error', 'Sorry! cannot detect the feed version.');
-
-            return false;
-        }
-    }
-
-    // End public functions -------------------------------------------------
-
-    /*-----------------------------------------------------------------------+
-    | Private functions. Be careful to edit them.                            |
-    +-----------------------------------------------------------------------*/
-
-    /**
-     * Load the whole contents of a RSS/ATOM page
-     *
-     * @return string
-     */
-    private function getUrlContent()
-    {
-        if (empty($this->url)) {
-            throw new Exception('URL to parse is empty!.');
-        }
-
-        if ($content = @file_get_contents($this->url)) {
-            return $content;
-        }
-
-        $ch = curl_init();
-
-        curl_setopt($ch, CURLOPT_URL, $this->url);
-        curl_setopt($ch, CURLOPT_HEADER, false);
-        curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
-
-        $content = curl_exec($ch);
-        $error   = curl_error($ch);
-
-        curl_close($ch);
-
-        if ($error === '') {
-            return $content;
-        }
-
-        throw new Exception("Erroe occured while loading url by cURL. <br />\n" . $error);
-
-        return false;
-    }
-
-    /**
-     * Handle the start event of a tag while parsing
-     *
-     * @param object  the xmlParser object
-     * @param string  name of currently entering tag
-     * @param array   array of attributes
-     * @param mixed $parser
-     * @param mixed $tagName
-     * @param mixed $attrs
-     *
-     * @return void
-     */
-    private function startElement($parser, $tagName, $attrs)
-    {
-        if (! $this->version) {
-            $this->findVersion($tagName, $attrs);
-        }
-
-        $this->insideItem[] = $tagName;
-
-        $this->currentTag  = $tagName;
-        $this->currentAttr = $attrs;
-    }
-
-    /**
-     * Handle the end event of a tag while parsing
-     *
-     * @param object  the xmlParser object
-     * @param string  name of currently ending tag
-     * @param mixed $parser
-     * @param mixed $tagName
-     *
-     * @return void
-     */
-    private function endElement($parser, $tagName)
-    {
-        if (in_array($tagName, $this->itemTags)) {
-            $this->itemIndex++;
-        }
-
-        array_pop($this->insideItem);
-        $this->currentTag = $this->insideItem[count($this->insideItem) - 1];
-    }
-
-    /**
-     * Handle character data of a tag while parsing
-     *
-     * @param object  the xmlParser object
-     * @param string  tag value
-     * @param mixed $parser
-     * @param mixed $data
-     *
-     * @return void
-     */
-    private function characterData($parser, $data)
-    {
-        //Converting all date formats to timestamp
-        if (in_array($this->currentTag, $this->dateTags)) {
-            $data = strtotime($data);
-        }
-
-        if ($this->inChannel()) {
-            // If has subtag, make current element an array and assign subtags as it's element
-            if (in_array($this->getParentTag(), $this->hasSubTags)) {
-                if (! is_array($this->channels[$this->getParentTag()])) {
-                    $this->channels[$this->getParentTag()] = [];
-                }
-
-                $this->channels[$this->getParentTag()][$this->currentTag] .= strip_tags($this->unhtmlentities((trim($data))));
-
-                return;
-            }
-
-            if (! in_array($this->currentTag, $this->hasSubTags)) {
-                $this->channels[$this->currentTag] .= strip_tags($this->unhtmlentities((trim($data))));
-            }
-
-            if (! empty($this->currentAttr)) {
-                $this->channels[$this->currentTag . '_ATTRS'] = $this->currentAttr;
-
-                //If the tag has no value
-                if (strlen($this->channels[$this->currentTag]) < 2) {
-                    //If there is only one attribute, assign the attribute value as channel value
-                    if (count($this->currentAttr) == 1) {
-                        foreach ($this->currentAttr as $attrVal) {
-                            $this->channels[$this->currentTag] = $attrVal;
-                        }
-                    }
-                    //If there are multiple attributes, assign the attributs array as channel value
-                    else {
-                        $this->channels[$this->currentTag] = $this->currentAttr;
-                    }
-                }
-            }
-        } elseif ($this->inItem()) {
-            // If has subtag, make current element an array and assign subtags as it's elements
-            if (in_array($this->getParentTag(), $this->hasSubTags)) {
-                if (! is_array($this->items[$this->itemIndex][$this->getParentTag()])) {
-                    $this->items[$this->itemIndex][$this->getParentTag()] = [];
-                }
-
-                $this->items[$this->itemIndex][$this->getParentTag()][$this->currentTag] .= strip_tags($this->unhtmlentities((trim($data))));
-
-                return;
-            }
-
-            if (! in_array($this->currentTag, $this->hasSubTags)) {
-                $this->items[$this->itemIndex][$this->currentTag] .= strip_tags($this->unhtmlentities((trim($data))));
-            }
-
-            if (! empty($this->currentAttr)) {
-                $this->items[$this->itemIndex][$this->currentTag . '_ATTRS'] = $this->currentAttr;
-
-                //If the tag has no value
-
-                if (strlen($this->items[$this->itemIndex][$this->currentTag]) < 2) {
-                    //If there is only one attribute, assign the attribute value as feed element's value
-                    if (count($this->currentAttr) == 1) {
-                        foreach ($this->currentAttr as $attrVal) {
-                            $this->items[$this->itemIndex][$this->currentTag] = $attrVal;
-                        }
-                    }
-                    //If there are multiple attributes, assign the attribute array as feed element's value
-                    else {
-                        $this->items[$this->itemIndex][$this->currentTag] = $this->currentAttr;
-                    }
-                }
+            $key = strtoupper($this->currentTag);
+            if (! isset($this->currentChannel[$key])) {
+                $this->currentChannel[$key] = $data;
+            } else {
+                $this->currentChannel[$key] .= $data;
             }
         }
     }
 
     /**
-     * Find out the feed version
+     * Detect and set feed version from root element.
      *
-     * @param string  name of current tag
-     * @param array   array of attributes
-     * @param mixed $tagName
-     * @param mixed $attrs
+     * IMPORTANT: PHP xml_parser_create() uppercases ALL attribute keys.
+     * 'xmlns' becomes 'XMLNS', 'version' becomes 'VERSION'.
+     * $name passed here is the raw uppercased tag name from the parser.
      *
-     * @return void
+     * @param string $name    Root element tag name (uppercased)
+     * @param array  $attribs Root element attributes (keys uppercased)
      */
-    private function findVersion($tagName, $attrs)
+    private function findVersion(string $name, array $attribs): void
     {
-        // Ambil versi RSS kalau ada
-        if ($tagName == 'RSS') {
-            foreach ($attrs as $attr => $value) {
-                if ($attr == 'VERSION') {
-                    $this->version = 'RSS ' . $value;
+        $nameLower = strtolower($name);
 
-                    return;
-                }
+        if ($nameLower === 'rss') {
+            // 'VERSION' because xml_parser uppercases attribute keys
+            $this->version = $attribs['VERSION'] ?? '2.0';
+        } elseif ($nameLower === 'feed' && isset($attribs['XMLNS'])) {
+            // 'XMLNS' because xml_parser uppercases attribute keys
+            if (str_contains($attribs['XMLNS'], 'atom')) {
+                $this->version = 'atom';
             }
+        } elseif ($nameLower === 'rdf:rdf') {
+            $this->version = '1.0';
         }
-
-        $namespace = array_values($attrs);
-
-        foreach ($this->namespaces as $value => $version) {
-            if (in_array($value, $namespace)) {
-                $this->version = $version;
-
-                return;
-            }
-        }
-    }
-
-    private function getParentTag()
-    {
-        return $this->insideItem[count($this->insideItem) - 2];
     }
 
     /**
-     * Detect if current position is in channel element
+     * Decode HTML entities in a string
      *
-     * @return bool
+     * @param string $str Input string with HTML entities
+     *
+     * @return string Decoded string
      */
-    private function inChannel()
+    private function unhtmlentities(string $str): string
     {
-        if ($this->version == 'RSS 1.0') {
-            if (in_array('CHANNEL', $this->insideItem) && $this->currentTag != 'CHANNEL') {
-                return true;
-            }
-        } elseif ($this->version == 'RSS 2.0') {
-            if (in_array('CHANNEL', $this->insideItem) && ! in_array('ITEM', $this->insideItem) && $this->currentTag != 'CHANNEL') {
-                return true;
-            }
-        } elseif ($this->version == 'ATOM 1') {
-            if (in_array('FEED', $this->insideItem) && ! in_array('ENTRY', $this->insideItem) && $this->currentTag != 'FEED') {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
-    /**
-     * Detect if current position is in Item element
-     *
-     * @return bool
-     */
-    private function inItem()
-    {
-        if ($this->version == 'RSS 1.0' || $this->version == 'RSS 2.0') {
-            if (in_array('ITEM', $this->insideItem) && $this->currentTag != 'ITEM') {
-                return true;
-            }
-        } elseif ($this->version == 'ATOM 1') {
-            if (in_array('ENTRY', $this->insideItem) && $this->currentTag != 'ENTRY') {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
-    //This function is taken from lastRSS
-    /**
-     * Replace HTML entities &something; by real characters
-     *
-     * @see http://lastrss.oslab.net/
-     *
-     * @param string
-     * @param mixed $string
-     *
-     * @return string
-     */
-    private function unhtmlentities($string)
-    {
-        // Get HTML entities table
         $trans_tbl = get_html_translation_table(HTML_ENTITIES, ENT_QUOTES);
-        // Flip keys<==>values
         $trans_tbl = array_flip($trans_tbl);
-        // Add support for &apos; entity (missing in HTML_ENTITIES)
-        $trans_tbl += ['&apos;' => "'"];
 
-        // Replace entities by values
-        return strtr($string, $trans_tbl);
+        return strtr($str, $trans_tbl);
     }
-} //End class FeedParser
+
+    /**
+     * Load the complete content of a RSS/ATOM feed URL
+     *
+     * @throws Exception
+     *
+     * @return string Feed content
+     */
+    private function getUrlContent(): string
+    {
+        if (! isset($this->url) || ($this->url === '' || $this->url === '0')) {
+            throw new Exception('URL to parse is empty.');
+        }
+
+        try {
+            $response = Http::timeout(5)->withOptions(['allow_redirects' => false])->get($this->url);
+
+            if (! $response->successful()) {
+                throw new Exception('HTTP ' . $response->status());
+            }
+
+            return $response->body();
+        } catch (Exception $e) {
+            throw new Exception("Error loading feed URL: {$e->getMessage()}");
+        }
+    }
+}

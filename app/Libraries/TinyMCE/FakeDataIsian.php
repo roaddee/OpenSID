@@ -11,7 +11,7 @@
  * Aplikasi dan source code ini dirilis berdasarkan lisensi GPL V3
  *
  * Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  *
  * Dengan ini diberikan izin, secara gratis, kepada siapa pun yang mendapatkan salinan
  * dari perangkat lunak ini dan file dokumentasi terkait ("Aplikasi Ini"), untuk diperlakukan
@@ -29,7 +29,7 @@
  * @package   OpenSID
  * @author    Tim Pengembang OpenDesa
  * @copyright Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * @copyright Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * @copyright Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  * @license   http://www.gnu.org/licenses/gpl.html GPL V3
  * @link      https://github.com/OpenSID/OpenSID
  *
@@ -38,6 +38,7 @@
 namespace App\Libraries\TinyMCE;
 
 use App\Enums\StatusEnum;
+use App\Enums\StatusKehidupanEnum;
 use App\Libraries\TinyMCE;
 use App\Models\FormatSurat;
 use App\Models\Penduduk;
@@ -95,34 +96,47 @@ class FakeDataIsian
 
     private function sumberData(): void
     {
-        $form_isian = json_decode((string) $this->request['form_isian'], true);
+        if ($this->jenis !== '_dinas') {
 
-        if ($form_isian) {
-            $pendudukLuar = json_decode(SettingAplikasi::where('key', 'form_penduduk_luar')->first()->value ?? [], true);
+            $form_isian = json_decode((string) $this->request['form_isian'], true);
 
-            foreach ($form_isian as $key => $value) {
-                if ($value) {
-                    if (in_array(1, ($value['data'] ?? []))) {
-                        $this->data['input']['id_pend_' . $key] = Penduduk::filters([
-                            'sex'      => $value['sex'],
-                            'kk_level' => $value['kk_level'],
-                        ])->orderBy(DB::raw('RAND()'))->first('id')->id;
+            if ($form_isian) {
+                $pendudukLuar = json_decode(SettingAplikasi::where('key', 'form_penduduk_luar')->first()->value ?? [], true);
 
-                        if (! $this->data['input']['id_pend_' . $key]) {
-                            if ($this->redirect) {
-                                redirect_with('error', 'Tidak ditemukan penduduk untuk dijadikan contoh');
-                            } else {
-                                logger()->warning('Tidak ditemukan penduduk untuk dijadikan contoh', [
-                                    'key'   => $key,
-                                    'value' => $value,
-                                ]);
+                foreach ($form_isian as $key => $value) {
+                    if ($value) {
+                        if (in_array(1, ($value['data'] ?? []))) {
+                            $this->data['input']['id_pend_' . $key] = Penduduk::filters([
+                                'sex'      => $value['sex'],
+                                'kk_level' => $value['kk_level'],
+                            ])->orderBy(DB::raw('RAND()'))->first('id')->id;
+
+                            if (! $this->data['input']['id_pend_' . $key]) {
+                                if ($this->redirect) {
+                                    redirect_with('error', 'Tidak ditemukan penduduk untuk dijadikan contoh');
+                                } else {
+                                    logger()->warning('Tidak ditemukan penduduk untuk dijadikan contoh', [
+                                        'key'   => $key,
+                                        'value' => $value,
+                                    ]);
+                                }
                             }
-                        }
 
-                        // untuk individu ganti jadi $this->data['id_pend']
-                        // TODO:: Sederhanakan cara ini
-                        if ($key == 'individu') {
-                            $this->data['id_pend'] = $this->data['input']['id_pend_' . $key];
+                            // untuk individu ganti jadi $this->data['id_pend']
+                            // TODO:: Sederhanakan cara ini
+                            if ($key == 'individu') {
+                                $this->data['id_pend'] = $this->data['input']['id_pend_' . $key];
+                            }
+                        } else {
+                            // tidak ada pilihan penduduk desa
+                            $pendudukLuarTerpilih = $pendudukLuar[array_rand($pendudukLuar)];
+                            $formInputPenduduk    = explode(',', (string) $pendudukLuarTerpilih['input']);
+
+                            foreach ($formInputPenduduk as $input) {
+                                $input                             = $input === 'no_ktp' ? 'nik' : $input;
+                                $this->data['input'][$key][$input] = 'Masukkan ' . $input . ' ' . $key;
+                            }
+                            $this->data['input'][$key]['opsi_penduduk'] = 2;
                         }
                     } else {
                         // tidak ada pilihan penduduk desa
@@ -133,12 +147,12 @@ class FakeDataIsian
                             $input                             = $input === 'no_ktp' ? 'nik' : $input;
                             $this->data['input'][$key][$input] = 'Masukkan ' . $input . ' ' . $key;
                         }
-                        $this->data['input'][$key]['opsi_penduduk'] = 2;
+                        $this->data['input'][$key]['opsi_penduduk']    = 2;
+                        $this->data['input'][$key]['status_kehidupan'] = StatusKehidupanEnum::MASIH_HIDUP;
+                        // TODO: Perbarui ini mengikuti cara baru
+                        $this->data['nik_non_warga']  = random_int(1_000_000_000_000_000, 9_999_999_999_999_999);
+                        $this->data['nama_non_warga'] = 'Nama Non Warga';
                     }
-                } else {
-                    // TODO: Perbarui ini mengikuti cara baru
-                    $this->data['nik_non_warga']  = random_int(1_000_000_000_000_000, 9_999_999_999_999_999);
-                    $this->data['nama_non_warga'] = 'Nama Non Warga';
                 }
             }
         }
@@ -206,19 +220,19 @@ class FakeDataIsian
 
             switch ($this->request['satuan_masa_berlaku']) {
                 case 'd':
-                    $tanggal_akhir->addDays($this->request['masa_berlaku']);
+                    $tanggal_akhir->addDays((int) $this->request['masa_berlaku']);
                     break;
 
                 case 'w':
-                    $tanggal_akhir->addWeeks($this->request['masa_berlaku']);
+                    $tanggal_akhir->addWeeks((int) $this->request['masa_berlaku']);
                     break;
 
                 case 'M':
-                    $tanggal_akhir->addMonths($this->request['masa_berlaku']);
+                    $tanggal_akhir->addMonths((int) $this->request['masa_berlaku']);
                     break;
 
                 case 'y':
-                    $tanggal_akhir->addYears($this->request['masa_berlaku']);
+                    $tanggal_akhir->addYears((int) $this->request['masa_berlaku']);
                     break;
 
                 default:

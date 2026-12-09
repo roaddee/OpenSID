@@ -11,7 +11,7 @@
  * Aplikasi dan source code ini dirilis berdasarkan lisensi GPL V3
  *
  * Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  *
  * Dengan ini diberikan izin, secara gratis, kepada siapa pun yang mendapatkan salinan
  * dari perangkat lunak ini dan file dokumentasi terkait ("Aplikasi Ini"), untuk diperlakukan
@@ -29,7 +29,7 @@
  * @package   OpenSID
  * @author    Tim Pengembang OpenDesa
  * @copyright Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * @copyright Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * @copyright Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  * @license   http://www.gnu.org/licenses/gpl.html GPL V3
  * @link      https://github.com/OpenSID/OpenSID
  *
@@ -94,7 +94,10 @@ class VerificationNotificationController extends Web_Controller
             redirect_with('notif', __('passwords.token'), 'layanan-mandiri/daftar/verifikasi/telegram');
         }
 
-        $signature = hash_hmac('sha256', $user->telegram, config_item('encryption_key'));
+        // get_app_key() dipakai, bukan config_item('encryption_key') -- nilai
+        // config_item itu masih default 'lumbungkomunitas' (donjo-app/config/config.php)
+        // yang publik/dikenal, sehingga siapa pun bisa menghitung ulang signature ini.
+        $signature = hash_hmac('sha256', $user->telegram, get_app_key());
 
         // Check signature key
         if (! hash_equals($signature, $this->input->get('signature'))) {
@@ -168,7 +171,7 @@ class VerificationNotificationController extends Web_Controller
             redirect_with('notif', __('passwords.token'), 'layanan-mandiri/daftar/verifikasi/email');
         }
 
-        $signature = hash_hmac('sha256', $user->email, config_item('encryption_key'));
+        $signature = hash_hmac('sha256', $user->email, get_app_key());
 
         // Check signature key
         if (! hash_equals($signature, $this->input->get('signature'))) {

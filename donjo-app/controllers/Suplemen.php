@@ -11,7 +11,7 @@
  * Aplikasi dan source code ini dirilis berdasarkan lisensi GPL V3
  *
  * Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  *
  * Dengan ini diberikan izin, secara gratis, kepada siapa pun yang mendapatkan salinan
  * dari perangkat lunak ini dan file dokumentasi terkait ("Aplikasi Ini"), untuk diperlakukan
@@ -29,7 +29,7 @@
  * @package   OpenSID
  * @author    Tim Pengembang OpenDesa
  * @copyright Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * @copyright Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * @copyright Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  * @license   http://www.gnu.org/licenses/gpl.html GPL V3
  * @link      https://github.com/OpenSID/OpenSID
  *
@@ -107,7 +107,7 @@ class Suplemen extends Admin_Controller
     public function datatables()
     {
         if ($this->input->is_ajax_request()) {
-            $sasaran = $this->input->get('sasaran');
+            $sasaran = $this->input->post_get('sasaran');
 
             return datatables()->of(
                 ModelSuplemen::withCount('terdata')->where('status', 1)
@@ -225,22 +225,7 @@ class Suplemen extends Admin_Controller
     public function datatables_terdata()
     {
         if ($this->input->is_ajax_request()) {
-            $id      = $this->input->get('id');
-            $sasaran = $this->input->get('sasaran');
-            $filters = [
-                'sex'   => $this->input->get('sex'),
-                'dusun' => $this->input->get('dusun'),
-                'rw'    => $this->input->get('rw'),
-                'rt'    => $this->input->get('rt'),
-            ];
-            $user          = ci_auth();
-            $aksesWilayah  = [];
-            $batasiWilayah = (bool) $user->batasi_wilayah;
-            if ($batasiWilayah) {
-                $aksesWilayah = $user->akses_wilayah ?? [];
-            }
-
-            return datatables()->of(SuplemenTerdata::anggota($sasaran, $id)->when($batasiWilayah, static fn ($q) => $q->whereIn('tweb_wil_clusterdesa.id', $aksesWilayah))->filter($filters))
+            return datatables()->of($this->sumberData())
                 ->addColumn('ceklist', static function ($row) {
                     if (can('h')) {
                         if ($row->sumber != 'OpenKab' && $row->config_id != null) {
@@ -295,17 +280,14 @@ class Suplemen extends Admin_Controller
         $judul_sasaran = ListSasaranEnum::valueOf($suplemen->sasaran);
         $individu      = isset($_POST['id_terdata']) ? Penduduk::findOrFail($_POST['id_terdata']) : null;
 
-        // Cek apakah field 'data_form_isian' ada di tabel 'suplemen_terdata'
-        $data_form_isian = Illuminate\Support\Facades\Schema::hasColumn('suplemen_terdata', 'data_form_isian');
-
         if ($id) {
-            $sasaran = $suplemen->sasaran == SuplemenTerdata::PENDUDUK
+            $kolom_sasaran = $suplemen->sasaran == SuplemenTerdata::PENDUDUK
                 ? 'penduduk_id'
                 : 'keluarga_id';
 
             $action       = 'Ubah';
             $form_action  = ci_route('suplemen.update_terdata', $id);
-            $terdata      = SuplemenTerdata::anggota($suplemen->sasaran, $suplemen->id)->where($sasaran, $id)->first();
+            $terdata      = SuplemenTerdata::anggota($suplemen->sasaran, $suplemen->id)->where($kolom_sasaran, $id)->first();
             $existingData = $terdata->data_form_isian;
         } else {
             $action      = 'Tambah';
@@ -313,7 +295,7 @@ class Suplemen extends Admin_Controller
             $terdata     = null;
         }
 
-        return view('admin.suplemen.form_terdata', ['action' => $action, 'form_action' => $form_action, 'suplemen' => $suplemen, 'terdata' => $terdata, 'sasaran' => $sasaran, 'judul_sasaran' => $judul_sasaran, 'individu' => $individu, 'formData' => $formData, 'existingData' => $existingData, 'data_form_isian' => $data_form_isian]);
+        return view('admin.suplemen.form_terdata', ['action' => $action, 'form_action' => $form_action, 'suplemen' => $suplemen, 'terdata' => $terdata, 'sasaran' => $sasaran, 'judul_sasaran' => $judul_sasaran, 'individu' => $individu, 'formData' => $formData, 'existingData' => $existingData]);
     }
 
     public function create_terdata($aksi): void
@@ -366,9 +348,15 @@ class Suplemen extends Admin_Controller
     {
         isCan('h');
 
-        $id_suplemen = substr((string) $_SERVER['HTTP_REFERER'], -1);
+        $terdata = SuplemenTerdata::find($id);
 
-        if (SuplemenTerdata::destroy($id)) {
+        if (! $terdata) {
+            redirect_with('error', 'Data tidak ditemukan', $_SERVER['HTTP_REFERER'] ?? 'suplemen');
+        }
+
+        $id_suplemen = $terdata->id_suplemen;
+
+        if ($terdata->delete()) {
             redirect_with('success', 'Berhasil Hapus Data', 'suplemen/rincian/' . $id_suplemen);
         }
 
@@ -379,13 +367,21 @@ class Suplemen extends Admin_Controller
     {
         isCan('h');
 
-        $id_suplemen = substr((string) $_SERVER['HTTP_REFERER'], -1);
+        $ids         = (array) ($this->request['id_cb'] ?? []);
+        $terdata     = SuplemenTerdata::find($ids[0] ?? null);
+        $id_suplemen = $terdata?->id_suplemen;
 
-        if (SuplemenTerdata::destroy($this->request['id_cb'])) {
-            redirect_with('success', 'Berhasil Hapus Data', 'suplemen/rincian/' . $id_suplemen);
+        if (! $id_suplemen && preg_match('/suplemen\/rincian\/(\d+)/', $_SERVER['HTTP_REFERER'] ?? '', $matches)) {
+            $id_suplemen = $matches[1];
         }
 
-        redirect_with('error', 'Gagal Hapus Data', 'suplemen/rincian/' . $id_suplemen);
+        $redirectUrl = $id_suplemen ? 'suplemen/rincian/' . $id_suplemen : ($_SERVER['HTTP_REFERER'] ?? 'suplemen');
+
+        if (SuplemenTerdata::destroy($ids)) {
+            redirect_with('success', 'Berhasil Hapus Data', $redirectUrl);
+        }
+
+        redirect_with('error', 'Gagal Hapus Data', $redirectUrl);
     }
 
     public function apipenduduksuplemen()
@@ -395,38 +391,38 @@ class Suplemen extends Admin_Controller
             $suplemen = $this->input->get('suplemen');
             $sasaran  = $this->input->get('sasaran');
 
-            switch ($sasaran) {
-                case 1:
-                    $this->get_pilihan_penduduk($cari, $suplemen);
-                    break;
-
-                case 2:
-                    $this->get_pilihan_kk($cari, $suplemen);
-                    break;
-
-                default:
-            }
+            return match ((int) $sasaran) {
+                1 => $this->get_pilihan_penduduk($cari, $suplemen),
+                2 => $this->get_pilihan_kk($cari, $suplemen),
+                default => show_404(),
+            };
         }
 
         return show_404();
     }
 
-    // $aksi = cetak/unduh
     public function dialog_daftar($id = 0, $aksi = '')
     {
-        $data                = $this->modal_penandatangan();
-        $data['aksi']        = $aksi;
-        $data['form_action'] = site_url("{$this->controller}/daftar/{$id}/{$aksi}");
+        $data = $this->modal_penandatangan();
 
-        return view('admin.layouts.components.ttd_pamong', $data);
+        $data['aksi']      = $aksi;
+        $data['action']    = site_url("suplemen/daftar/{$id}/{$aksi}");
+        $data['field_ttd'] = true;
+        $data['field_nik'] = false;
+
+        return view('admin.layouts.components.ajax-cetak-bersama', $data);
     }
 
-    // $aksi = cetak/unduh
     public function daftar($id = 0, $aksi = '')
     {
         if ($id > 0) {
-            $data['suplemen']       = ModelSuplemen::findOrFail($id)->toArray();
-            $data['terdata']        = SuplemenTerdata::anggota($data['suplemen']['sasaran'], $data['suplemen']['id'])->get()->toArray();
+            $data['suplemen'] = ModelSuplemen::findOrFail($id)->toArray();
+            $data['terdata']  = datatables($this->sumberData())->filter(function ($query) {
+                $query->when($this->input->post('id_cb'), static function ($query, $ids) {
+                    $query->whereIn('suplemen_terdata.id', json_decode($ids));
+                });
+            })->prepareQuery()->results();
+
             $data['sasaran']        = unserialize(SASARAN);
             $data['pamong_ttd']     = Pamong::selectData()->where(['pamong_id' => $this->request['pamong_ttd']])->first()->toArray();
             $data['pamong_ketahui'] = Pamong::selectData()->where(['pamong_id' => $this->request['pamong_ketahui']])->first()->toArray();
@@ -437,7 +433,7 @@ class Suplemen extends Admin_Controller
             $data['isi']       = 'admin.suplemen.cetak';
             $data['letak_ttd'] = ['2', '2', '3'];
 
-            return view('admin.layouts.components.format_cetak', $data);
+            return view('admin.suplemen.cetak', $data);
         }
 
         return show_404();
@@ -651,12 +647,12 @@ class Suplemen extends Admin_Controller
         // Cetak Data Anggota Suplemen
         foreach ($data_suplemen['terdata'] as $data) {
             $cells = [
-                $data['nik'] ?? '-',
-                strtoupper((string) $data['nama']),
-                $data['tempatlahir'],
-                tgl_indo_out($data['tanggallahir']),
-                strtoupper($data['alamat'] . ' RT ' . $data['rt'] . ' / RW ' . $data['rw'] . ' ' . setting('sebutan_dusun') . ' ' . $data['dusun']),
-                empty($data['keterangan']) ? '-' : $data['keterangan'],
+                $this->escapeExcelValue($data['nik'] ?? '-'),
+                $this->escapeExcelValue(strtoupper((string) $data['nama'])),
+                $this->escapeExcelValue($data['tempatlahir']),
+                $this->escapeExcelValue(tgl_indo_out($data['tanggallahir'])),
+                $this->escapeExcelValue(strtoupper($data['alamat'] . ' RT ' . $data['rt'] . ' / RW ' . $data['rw'] . ' ' . setting('sebutan_dusun') . ' ' . $data['dusun'])),
+                $this->escapeExcelValue(empty($data['keterangan']) ? '-' : $data['keterangan']),
             ];
 
             // Ambil data form isian
@@ -664,7 +660,7 @@ class Suplemen extends Admin_Controller
 
             if (! empty($dataForm)) {
                 foreach ($dataForm as $value) {
-                    $cells[] = $value;  // Menambahkan nilai form isian ke sel
+                    $cells[] = $this->escapeExcelValue($value);  // Escape setiap nilai form isian
                 }
             }
 
@@ -694,6 +690,48 @@ class Suplemen extends Admin_Controller
         $writer->addRows($rows_catatan);
 
         $writer->close();
+    }
+
+    private function sumberData()
+    {
+        $id      = $this->input->post_get('id');
+        $sasaran = $this->input->post_get('sasaran');
+        $dusun   = $this->input->post_get('dusun');
+        $rw      = $this->input->post_get('rw');
+        $rt      = $this->input->post_get('rt');
+
+        // Komponen pilihan wilayah (admin.layouts.components.wilayah) mengirim
+        // value RW berupa "dusun__rw" dan RT berupa id baris tweb_wil_clusterdesa,
+        // bukan nilai rw/rt polos. Uraikan dulu supaya cocok dengan kolom rw/rt asli.
+        if ($rt) {
+            $wilayah = Wilayah::find($rt);
+            $dusun   = $wilayah?->dusun ?? $dusun;
+            $rw      = $wilayah?->rw ?? $rw;
+            $rt      = $wilayah?->rt ?? $rt;
+        } elseif ($rw && is_string($rw) && str_contains($rw, '__')) {
+            [$dusunFromRw, $rwOnly] = explode('__', $rw, 2);
+            $dusun = $dusunFromRw ?: $dusun;
+            $rw    = $rwOnly;
+        }
+
+        $filters = [
+            'sex'   => $this->input->post_get('sex'),
+            'dusun' => $dusun,
+            'rw'    => $rw,
+            'rt'    => $rt,
+        ];
+        $user          = ci_auth();
+        $aksesWilayah  = [];
+        $batasiWilayah = (bool) $user->batasi_wilayah;
+        if ($batasiWilayah) {
+            $aksesWilayah = $user->akses_wilayah ?? [];
+        }
+
+        $query = SuplemenTerdata::anggota($sasaran, $id)
+            ->when($batasiWilayah, static fn ($q) => $q->whereIn('tweb_wil_clusterdesa.id', $aksesWilayah))
+            ->filter($filters);
+
+        return $query;
     }
 
     private function get_pilihan_penduduk($cari, $terdata)
@@ -794,16 +832,15 @@ class Suplemen extends Admin_Controller
         $terdata = [];
         if ($sasaran == '1') {
             $terdata['id_sasaran'] = 'NIK';
-            $cek_penduduk          = Penduduk::where('nik', $peserta)->first()->toArray();
-            if ($cek_penduduk['id']) {
-                $terdata['id_terdata'] = $cek_penduduk['id'];
+            $cek_penduduk          = Penduduk::where('nik', $peserta)->first();
+            if ($cek_penduduk) {
+                $terdata['id_terdata'] = $cek_penduduk->id;
             }
         } elseif ($sasaran == '2') {
             $terdata['id_sasaran'] = 'KK';
             $keluarga              = Keluarga::with('kepalaKeluarga')->where('no_kk', $peserta)->first();
-            $kepala_kk             = $keluarga->kepalaKeluarga->toArray();
-            if ($kepala_kk['nik']) {
-                $terdata['id_terdata'] = $kepala_kk['id_kk'];
+            if ($keluarga && $keluarga->kepalaKeluarga) {
+                $terdata['id_terdata'] = $keluarga->kepalaKeluarga->id_kk ?? $keluarga->kepalaKeluarga->id;
             }
         }
 
@@ -819,6 +856,30 @@ class Suplemen extends Admin_Controller
         }
 
         status_sukses($outp, true);
+    }
+
+    // Mencegah formula injection pada Excel (CSV Injection / Formula Injection).
+    // Sanitasi mencakup:
+    // 1. Strip karakter whitespace tersembunyi di awal (\t, \r, \n, spasi) yang dipakai untuk bypass
+    // 2. Tambahkan tanda petik tunggal (') jika karakter pertama adalah =, +, -, @
+    private function escapeExcelValue($value): string
+    {
+        $value = (string) $value;
+
+        if ($value === '') {
+            return $value;
+        }
+
+        // Hapus karakter whitespace tersembunyi di awal string yang bisa dipakai bypass
+        // Contoh bypass: "\t=1+1" atau "\r=1+1" — setelah strip menjadi "=1+1" lalu di-escape
+        $value = ltrim($value, "\t\r\n ");
+
+        // Escape karakter kontrol Excel di posisi awal
+        if (in_array($value[0], ['=', '+', '-', '@'], true)) {
+            $value = "'" . $value;
+        }
+
+        return $value;
     }
 
     // Fungsi untuk memformat nama kolom, mengubah underscore menjadi spasi dan kapitalisasi setiap kata

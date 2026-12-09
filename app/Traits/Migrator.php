@@ -11,7 +11,7 @@
  * Aplikasi dan source code ini dirilis berdasarkan lisensi GPL V3
  *
  * Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  *
  * Dengan ini diberikan izin, secara gratis, kepada siapa pun yang mendapatkan salinan
  * dari perangkat lunak ini dan file dokumentasi terkait ("Aplikasi Ini"), untuk diperlakukan
@@ -29,7 +29,7 @@
  * @package   OpenSID
  * @author    Tim Pengembang OpenDesa
  * @copyright Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * @copyright Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * @copyright Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  * @license   http://www.gnu.org/licenses/gpl.html GPL V3
  * @link      https://github.com/OpenSID/OpenSID
  *
@@ -37,18 +37,17 @@
 
 namespace App\Traits;
 
-use App\Enums\StatusEnum;
-use App\Models\GrupAkses;
+use App\Actions\Modul\UpsertModul;
+use App\Actions\Module\PublishModuleAsset;
+use App\Models\FormatSurat;
 use App\Models\Modul;
 use App\Models\SettingAplikasi;
-use App\Models\UserGrup;
 use Exception;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Schema;
-use Illuminate\Support\Str;
 
 trait Migrator
 {
@@ -60,7 +59,7 @@ trait Migrator
      */
     public function runMigration($migrationFiles, $method = 'up'): string
     {
-        $directoryTable = APPPATH . 'models/migrations/struktur_tabel';
+        $directoryTable = base_path('app/database/migrations');
 
         if (! is_array($migrationFiles)) {
             $migrationFiles = [$migrationFiles];
@@ -136,7 +135,7 @@ trait Migrator
 
         $invalidForeignData = DB::table($targetTable)
             ->whereNotNull($targetForeignKeyCol)
-            ->whereNotIn($targetForeignKeyCol, static function ($query) use ($referencedTable, $referencedColumn) {
+            ->whereNotIn($targetForeignKeyCol, static function ($query) use ($referencedTable, $referencedColumn): void {
                 $query->select($referencedColumn)->from($referencedTable);
             })
             ->exists();
@@ -146,7 +145,7 @@ trait Migrator
 
             if ($setForeignToNull) {
                 DB::table($targetTable)
-                    ->whereNotIn($targetForeignKeyCol, static function ($query) use ($referencedTable, $referencedColumn) {
+                    ->whereNotIn($targetForeignKeyCol, static function ($query) use ($referencedTable, $referencedColumn): void {
                         $query->select($referencedColumn)->from($referencedTable);
                     })
                     ->orWhere($targetForeignKeyCol, 0)
@@ -184,7 +183,7 @@ trait Migrator
      * @param string $tabel          Nama tabel yang akan dihapus foreign key.
      * @param string $relasiTable    Nama tabel referensi.
      */
-    public function hapusForeignKey($namaConstraint, $tabel, $relasiTable)
+    public function hapusForeignKey($namaConstraint, $tabel, $relasiTable): void
     {
         $exists = DB::table('INFORMATION_SCHEMA.REFERENTIAL_CONSTRAINTS')
             ->where('CONSTRAINT_SCHEMA', DB::getDatabaseName())
@@ -194,7 +193,7 @@ trait Migrator
             ->exists();
 
         if ($exists) {
-            Schema::table($tabel, static function (Blueprint $table) use ($namaConstraint) {
+            Schema::table($tabel, static function (Blueprint $table) use ($namaConstraint): void {
                 $table->dropForeign($namaConstraint);
             });
         }
@@ -207,13 +206,11 @@ trait Migrator
      * @param string $column           Nama kolom foreign key yang akan direset.
      * @param string $referencesTable  Nama tabel referensi yang akan digunakan.
      * @param string $referencesColumn Nama kolom referensi yang akan digunakan (default: 'id').
-     *
-     * @return void
      */
-    public function resetForeignKey(string $table, string $column, string $foreignKey, string $referencesTable, string $referencesColumn = 'id')
+    public function resetForeignKey(string $table, string $column, string $foreignKey, string $referencesTable, string $referencesColumn = 'id'): void
     {
         if ($this->foreignKeyExists($table, $foreignKey)) {
-            Schema::table($table, static function (Blueprint $table) use ($column, $foreignKey, $referencesTable, $referencesColumn) {
+            Schema::table($table, static function (Blueprint $table) use ($column, $foreignKey, $referencesTable, $referencesColumn): void {
                 $table->dropForeign($foreignKey);
 
                 $table->foreign($column, $foreignKey)
@@ -224,29 +221,11 @@ trait Migrator
     }
 
     /**
-     * Cek apakah foreign key sudah ada di tabel tertentu.
-     *
-     * @param string $table      Nama tabel yang akan diperiksa.
-     * @param string $foreignKey Nama foreign key yang akan diperiksa.
-     *
-     * @return bool True jika foreign key ada, false jika tidak ada.
-     */
-    public function foreignKeyExists(string $table, string $foreignKey): bool
-    {
-        return DB::table('information_schema.TABLE_CONSTRAINTS')
-            ->where('TABLE_SCHEMA', DB::getDatabaseName())
-            ->where('TABLE_NAME', $table)
-            ->where('CONSTRAINT_NAME', $foreignKey)
-            ->where('CONSTRAINT_TYPE', 'FOREIGN KEY')
-            ->exists();
-    }
-
-    /**
      * Tambah indeks ke tabel.
      *
-     * @param string $tabel Nama tabel
-     * @param string $kolom Nama kolom
-     * @param string $index Tipe indeks (UNIQUE, INDEX, dll)
+     * @param string       $tabel Nama tabel
+     * @param string|array $kolom Nama kolom
+     * @param string       $index Tipe indeks (UNIQUE, INDEX, dll)
      * @param bool   $multi Apakah indeks multi kolom
      *
      * @return bool
@@ -307,10 +286,8 @@ trait Migrator
      *
      * @param mixed $where Kondisi where
      * @param array $modul Data modul untuk update
-     *
-     * @return bool
      */
-    public function ubah_modul($where, array $modul)
+    public function ubah_modul(mixed $where, array $modul): bool
     {
         $query = DB::table('setting_modul');
 
@@ -335,7 +312,7 @@ trait Migrator
      *
      * @return bool
      */
-    public function tambah_setting($setting, $config_id = null)
+    public function tambah_setting(array $setting, $config_id = null)
     {
         $setting['config_id'] = $config_id ?? identitas('id');
 
@@ -347,18 +324,19 @@ trait Migrator
      *
      * @param array $data      Data surat
      * @param int   $config_id Config ID
-     *
-     * @return bool
      */
-    public function tambah_surat_tinymce($data, $config_id = null)
+    public function tambah_surat_tinymce($data, $config_id = null): bool
     {
         $config_id ??= identitas('id');
-        $data['url_surat']    = 'surat-' . url_title($data['nama'], '-', true);
-        $data['jenis']        = 1; // FormatSurat::TINYMCE_SISTEM
-        $data['syarat_surat'] = json_encode($data['syarat_surat'], JSON_THROW_ON_ERROR);
-        $data['created_by']   = auth()->id ?? 1;
-        $data['updated_by']   = auth()->id ?? 1;
-        $data['config_id']    = $config_id;
+        $data['url_surat'] ??= 'surat-' . url_title($data['nama'], '-', true);
+        $data['jenis']           = FormatSurat::TINYMCE_SISTEM;
+        $data['syarat_surat']    = json_encode($data['syarat_surat'], JSON_THROW_ON_ERROR);
+        $data['created_by']      = auth()->id ?? 1;
+        $data['updated_by']      = auth()->id ?? 1;
+        $data['config_id']       = $config_id;
+        // Surat bawaan sistem selalu boleh dipakai mencetak (lihat FormatSurat::siapDicetak()),
+        // jadi status_validasi-nya default valid, bukan ikut default kolom "Belum Divalidasi".
+        $data['status_validasi'] ??= FormatSurat::VALIDASI_VALID;
 
         if (is_array($data['form_isian'])) {
             $data['form_isian'] = json_encode($data['form_isian'], JSON_THROW_ON_ERROR);
@@ -381,54 +359,17 @@ trait Migrator
     }
 
     /**
-     * Tambah data awal ke tabel.
-     *
-     * @param string $tabel    Nama tabel
-     * @param array  $data     Data untuk ditambahkan
-     * @param bool   $berulang Boleh berulang atau tidak
-     *
-     * @return bool
-     */
-    public function data_awal(?string $tabel = null, array $data = [], $berulang = false)
-    {
-        $config_id = identitas('id');
-
-        if (Schema::hasTable($tabel) && $data !== []) {
-            collect($data)
-                ->chunk(100)
-                // tambahkan config_id terlebih dahulu
-                ->map(static fn ($chunk) => $chunk->map(static function (array $item) use ($config_id): array {
-                    $item['config_id'] = $config_id;
-
-                    return $item;
-                }))
-                ->each(static function ($chunk) use ($tabel): void {
-                    // upsert agar tidak duplikat
-                    DB::table($tabel)->upsert($chunk->all(), 'config_id');
-                });
-            log_message('notice', 'Berhasil memperbarui data awal tabel ' . $tabel);
-
-            return true;
-        }
-
-        return false;
-    }
-
-    /**
      * Cek primary key pada tabel.
      *
      * @param string $tabel Nama tabel
      * @param array  $kolom Kolom primary key
-     *
-     * @return bool
      */
-    public function cek_primary_key($tabel, $kolom = [])
+    public function cek_primary_key(string $tabel, array $kolom = []): bool
     {
-        $schemaManager = DB::connection()->getDoctrineSchemaManager();
-        $indexes       = $schemaManager->listTableIndexes($tabel);
+        $indexes = Schema::getIndexes($tabel);
 
         foreach ($indexes as $index) {
-            if ($index->isPrimary() && $index->getColumns() == $kolom) {
+            if ($index['primary'] && $index['columns'] === $kolom) {
                 return true;
             }
         }
@@ -442,10 +383,8 @@ trait Migrator
      * @param string $tabel           Nama tabel referensi
      * @param string $nama_constraint Nama constraint
      * @param string $drop            Nama tabel yang akan di-drop foreign key-nya
-     *
-     * @return bool
      */
-    public function hapus_foreign_key($tabel, $nama_constraint, $drop)
+    public function hapus_foreign_key($tabel, $nama_constraint, $drop): bool
     {
         $query = DB::table('INFORMATION_SCHEMA.REFERENTIAL_CONSTRAINTS')
             ->where('CONSTRAINT_SCHEMA', DB::getDatabaseName())
@@ -470,10 +409,8 @@ trait Migrator
      * Check and fix table structure
      *
      * @param string $tableName
-     *
-     * @return bool
      */
-    public function checkAndFixTable($tableName)
+    public function checkAndFixTable($tableName): bool
     {
         $table = DB::table($tableName)->first();
         if ($table) {
@@ -490,53 +427,35 @@ trait Migrator
     }
 
     /**
+     * Drop semua foreign keys pada sebuah tabel (dinamis, tanpa hardcode nama).
+     */
+    public function dropAllForeignKeysOnTable(string $table): void
+    {
+        $foreignKeys = DB::select("
+            SELECT CONSTRAINT_NAME
+            FROM INFORMATION_SCHEMA.TABLE_CONSTRAINTS
+            WHERE TABLE_SCHEMA = DATABASE()
+                AND TABLE_NAME = ?
+                AND CONSTRAINT_TYPE = 'FOREIGN KEY'
+        ", [$table]);
+
+        foreach ($foreignKeys as $fk) {
+            try {
+                DB::statement("ALTER TABLE `{$table}` DROP FOREIGN KEY `{$fk->CONSTRAINT_NAME}`");
+            } catch (Exception $e) {
+                logger()->warning("Gagal drop FK {$fk->CONSTRAINT_NAME} dari {$table}: " . $e->getMessage());
+            }
+        }
+    }
+
+    /**
      * Tambah atau perbarui data ke tabel setting_modul.
      *
      * @return void
      */
     protected function createModul(array $data)
     {
-        $modul = new Modul();
-        $modul = $modul->withoutGlobalScope('config_id');
-
-        $data['config_id'] ??= identitas('id');
-        $data['ikon_kecil'] ??= $data['ikon'];
-
-        // Tetapkan nilai urut jika belum disediakan
-        if (Schema::hasColumn('setting_modul', 'urut') && ! isset($data['urut'])) {
-            $data['urut'] = $data['parent'] == Modul::PARENT
-                ? $modul->max('urut') + 1
-                : $modul->where('parent', $data['parent'])->max('urut') + 1;
-        }
-
-        if (! isset($data['slug'])) {
-            $data['slug'] = Str::slug($data['modul']);
-        }
-
-        if (! isset($data['aktif'])) {
-            $data['aktif'] = StatusEnum::YA;
-        }
-
-        if (! isset($data['hidden'])) {
-            $data['hidden'] = 0;
-        }
-
-        if (isset($data['parent_slug'])) {
-            $parent         = $modul->where('config_id', $data['config_id'])->where('slug', $data['parent_slug'])->first();
-            $data['parent'] = $parent ? $parent->id : Modul::PARENT;
-            unset($data['parent_slug']);
-        }
-
-        // Simpan atau perbarui data modul
-        $modul->upsert($data, ['config_id', 'slug'], ['url', 'level', 'hidden', 'ikon_kecil', 'parent']);
-
-        // Create Hak Akses Administator
-        $this->createHakAkses([
-            'config_id' => $data['config_id'],
-            'id_grup'   => UserGrup::withoutConfigId($data['config_id'])->where('slug', UserGrup::ADMINISTRATOR)->value('id'),
-            'id_modul'  => Modul::withoutConfigId($data['config_id'])->where('slug', $data['slug'])->first()->id,
-            'akses'     => GrupAkses::HAPUS,
-        ]);
+        (new UpsertModul())->handle($data);
 
         cache()->flush();
     }
@@ -603,21 +522,15 @@ trait Migrator
 
     /**
      * Tambah atau perbarui data ke tabel setting_aplikasi.
-     *
-     * @return bool
      */
-    protected function createSetting(array $data)
+    protected function createSetting(array $data): bool
     {
         $setting = new SettingAplikasi();
         $setting = $setting->withoutGlobalScope('config_id');
 
         $data['config_id'] ??= identitas('id');
 
-        $forCreate = ['judul', 'keterangan', 'jenis', 'option', 'attribute', 'kategori'];
-
-        if (Schema::hasColumn('setting_aplikasi', 'urut')) {
-            $forCreate[] = 'urut';
-        }
+        $forCreate = ['judul', 'keterangan', 'jenis', 'option', 'attribute', 'kategori', 'urut'];
 
         $setting->upsert($data, ['config_id', 'key'], $forCreate);
 
@@ -628,10 +541,8 @@ trait Migrator
 
     /**
      * Tambah atau perbarui beberapa data ke tabel setting_aplikasi.
-     *
-     * @return bool
      */
-    protected function createSettings(array $data)
+    protected function createSettings(array $data): bool
     {
         foreach ($data as $setting) {
             $this->createSetting($setting);
@@ -657,10 +568,8 @@ trait Migrator
 
     /**
      * Hapus data dari tabel setting_aplikasi
-     *
-     * @return void
      */
-    protected function deleteSetting(array $where)
+    protected function deleteSetting(array $where): bool
     {
         $setting = new SettingAplikasi();
         $setting = $setting->withoutGlobalScope('config_id');
@@ -675,37 +584,12 @@ trait Migrator
     }
 
     /**
-     * Tambah atau perbarui data ke tabel grup_akses.
-     *
-     * @return void
+     * Jalankan migrasi.
      */
-    protected function createHakAkses(array $data)
+    private function runMigrations(string $directoryTable, string $action = 'up'): void
     {
-        $akses = new GrupAkses();
-        $akses = $akses->withoutGlobalScope('config_id');
-
-        $data['config_id'] ??= identitas('id');
-
-        $akses->upsert($data, ['config_id', 'id_grup', 'id_modul'], ['akses']);
-    }
-
-    /**
-     * Jalankan migrasi modul.
-     */
-    private function jalankanMigrasiModule(string $name, string $action = 'up'): void
-    {
-        Log::info("Migrasi Module {$name}");
-
-        $modulesDirectory = array_keys(config_item('modules_locations') ?? [])[0] ?? '';
-        $dirOld           = "{$modulesDirectory}/{$name}/Database/Migrations";
-        $dirNew           = "{$modulesDirectory}/{$name}/database/migrations";
-
-        if (is_dir($dirOld)) {
-            $directoryTable = $dirOld;
-        } elseif (is_dir($dirNew)) {
-            $directoryTable = $dirNew;
-        } else {
-            Log::info("Folder migrations tidak ditemukan: {$dirOld} dan {$dirNew}");
+        if (! is_dir($directoryTable)) {
+            logger()->info("Folder migrations tidak ditemukan: {$directoryTable}");
 
             return;
         }
@@ -726,9 +610,120 @@ trait Migrator
                 default => $migrateFile->up(),
             };
 
-            Log::info("Migrasi {$action} {$migrate->getFilename()} berhasil dijalankan.");
+            logger()->info("Migrasi {$action} {$migrate->getFilename()} berhasil dijalankan.");
         }
 
         cache()->flush();
+    }
+
+    /**
+     * Jalankan migrasi modul.
+     *
+     * @return bool True jika direktori migrasi modul ditemukan dan dijalankan, false jika tidak ditemukan.
+     */
+    private function jalankanMigrasiModule(string $name, string $action = 'up'): bool
+    {
+        Log::info("Migrasi Module {$name}");
+
+        $modulesDirectory = array_keys(config_item('modules_locations') ?? [])[0] ?? '';
+
+        // Add-on terenkripsi IonCube tanpa Loader: jangan jalankan migrasi (tugas T18).
+        if ($action === 'up' && ! \App\Services\Module\PemeriksaIonCube::loaderTersedia()
+            && \App\Services\Module\PemeriksaIonCube::modulTerenkripsi("{$modulesDirectory}/{$name}", true)) {
+            throw new \RuntimeException(\App\Services\Module\PemeriksaIonCube::pesanLoaderHilang($name));
+        }
+        $directoryTable   = null;
+
+        foreach (["{$modulesDirectory}/{$name}/Database/Migrations", "{$modulesDirectory}/{$name}/database/migrations"] as $dir) {
+            if (is_dir($dir)) {
+                $directoryTable = $dir;
+
+                break;
+            }
+        }
+
+        if (! $directoryTable) {
+            return false;
+        }
+
+        $this->runMigrations($directoryTable, $action);
+
+        match ($action) {
+            'up'    => (new PublishModuleAsset())->handle($name),
+            'down'  => (new PublishModuleAsset())->cleanup($name),
+            default => null,
+        };
+
+        return true;
+    }
+
+    // NEW 2026
+
+    /**
+     * Drop foreign key jika ada, dengan error handling
+     */
+    private function dropForeignKeyIfExists(string $table, string $foreignKeyName): void
+    {
+        try {
+            if (Schema::hasTable($table)) {
+                $keyExists = DB::selectOne('
+                    SELECT CONSTRAINT_NAME
+                    FROM INFORMATION_SCHEMA.KEY_COLUMN_USAGE
+                    WHERE TABLE_NAME = ? AND CONSTRAINT_NAME = ? AND CONSTRAINT_SCHEMA = DATABASE()
+                ', [$table, $foreignKeyName]);
+
+                if ($keyExists) {
+                    DB::statement("ALTER TABLE {$table} DROP FOREIGN KEY {$foreignKeyName}");
+                }
+            }
+        } catch (Exception $e) {
+            // Log warning tapi jangan error
+            Log::warning("Gagal drop foreign key {$foreignKeyName} dari table {$table}: " . $e->getMessage());
+        }
+    }
+
+    /**
+     * Cek apakah foreign key sudah ada
+     */
+    private function foreignKeyExists(string $table, string $foreignKeyName): bool
+    {
+        try {
+            if (! Schema::hasTable($table)) {
+                return false;
+            }
+
+            $keyExists = DB::selectOne('
+                SELECT CONSTRAINT_NAME
+                FROM INFORMATION_SCHEMA.KEY_COLUMN_USAGE
+                WHERE TABLE_NAME = ? AND CONSTRAINT_NAME = ? AND CONSTRAINT_SCHEMA = DATABASE()
+            ', [$table, $foreignKeyName]);
+
+            return $keyExists !== null;
+        } catch (Exception $e) {
+            Log::warning("Error cek foreign key {$foreignKeyName}: " . $e->getMessage());
+
+            return false;
+        }
+    }
+
+    /**
+     * Drop semua foreign keys dari tabel lain yang mereferensi tabel ini (dinamis).
+     */
+    private function dropAllReferencingForeignKeys(string $referencedTable): void
+    {
+        $foreignKeys = DB::select('
+            SELECT TABLE_NAME, CONSTRAINT_NAME
+            FROM INFORMATION_SCHEMA.REFERENTIAL_CONSTRAINTS
+            WHERE CONSTRAINT_SCHEMA = DATABASE()
+                AND REFERENCED_TABLE_NAME = ?
+        ', [$referencedTable]);
+
+        foreach ($foreignKeys as $fk) {
+            try {
+                DB::statement("ALTER TABLE `{$fk->TABLE_NAME}` DROP FOREIGN KEY `{$fk->CONSTRAINT_NAME}`");
+            } catch (Exception $e) {
+                logger()->warning("Gagal drop FK {$fk->CONSTRAINT_NAME} dari {$fk->TABLE_NAME}: " . $e->getMessage());
+            }
+        }
     }
 }

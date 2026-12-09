@@ -11,7 +11,7 @@
  * Aplikasi dan source code ini dirilis berdasarkan lisensi GPL V3
  *
  * Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  *
  * Dengan ini diberikan izin, secara gratis, kepada siapa pun yang mendapatkan salinan
  * dari perangkat lunak ini dan file dokumentasi terkait ("Aplikasi Ini"), untuk diperlakukan
@@ -29,7 +29,7 @@
  * @package   OpenSID
  * @author    Tim Pengembang OpenDesa
  * @copyright Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * @copyright Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * @copyright Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  * @license   http://www.gnu.org/licenses/gpl.html GPL V3
  * @link      https://github.com/OpenSID/OpenSID
  *
@@ -42,11 +42,16 @@ use League\Fractal\TransformerAbstract;
 
 class SuplemenTerdataTransformer extends TransformerAbstract
 {
-    public function transform($suplemenTerdata)
+    public function transform($suplemenTerdata): array
     {
-        $suplemenTerdata->sex    = JenisKelaminEnum::valueOf($suplemenTerdata->sex);
-        $suplemenTerdata->alamat = strtoupper($suplemenTerdata->alamat . ' ' . 'RT/RW ' . $suplemenTerdata->rt . '/' . $suplemenTerdata->rw . ' - ' . setting('sebutan_dusun') . ' ' . $suplemenTerdata->dusun);
-
-        return $suplemenTerdata->toArray();
+        // Tempat/tanggal lahir tidak dikirim: data pribadi (komponen verifikasi identitas/KYC)
+        // dan alamat dibatasi hanya RT/RW + dusun, tanpa nama jalan/nomor rumah (alamat KK/alamat_sekarang).
+        // Lihat issue #6999.
+        return [
+            'id'           => (string) $suplemenTerdata->id,
+            'terdata_nama' => $suplemenTerdata->terdata_nama,
+            'sex'          => JenisKelaminEnum::valueOf($suplemenTerdata->sex),
+            'alamat'       => strtoupper('RT/RW ' . $suplemenTerdata->rt . '/' . $suplemenTerdata->rw . ' - ' . setting('sebutan_dusun') . ' ' . $suplemenTerdata->dusun),
+        ];
     }
 }

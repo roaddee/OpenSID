@@ -11,7 +11,7 @@
  * Aplikasi dan source code ini dirilis berdasarkan lisensi GPL V3
  *
  * Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  *
  * Dengan ini diberikan izin, secara gratis, kepada siapa pun yang mendapatkan salinan
  * dari perangkat lunak ini dan file dokumentasi terkait ("Aplikasi Ini"), untuk diperlakukan
@@ -29,7 +29,7 @@
  * @package   OpenSID
  * @author    Tim Pengembang OpenDesa
  * @copyright Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * @copyright Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * @copyright Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  * @license   http://www.gnu.org/licenses/gpl.html GPL V3
  * @link      https://github.com/OpenSID/OpenSID
  *
@@ -47,8 +47,10 @@ use App\Enums\JenisKelaminEnum;
 use App\Enums\PekerjaanEnum;
 use App\Enums\PendidikanKKEnum;
 use App\Enums\PendidikanSedangEnum;
+use App\Enums\PeristiwaPendudukEnum;
 use App\Enums\SakitMenahunEnum;
 use App\Enums\SHDKEnum;
+use App\Enums\StatusDasarEnum;
 use App\Enums\Statistik\StatistikJenisBantuanEnum;
 use App\Enums\Statistik\StatistikKeluargaEnum;
 use App\Enums\Statistik\StatistikPendudukEnum;
@@ -60,12 +62,14 @@ use App\Enums\WargaNegaraEnum;
 use App\Models\Bantuan;
 use Closure;
 use Illuminate\Support\Facades\DB;
+use InvalidArgumentException;
 
 class LaporanPenduduk
 {
     private $lap;
     private $filter;
     private $paramCetak;
+    private $tanggal_laporan_sql;
 
     public static function judulStatistik($lap)
     {
@@ -73,9 +77,14 @@ class LaporanPenduduk
             return $bantuan->nama;
         }
 
+        // Skema legacy: id program bantuan dienkode sebagai "50<id>" (dipakai Statistik.php & Statistik_web.php)
+        if ((int) $lap > 50 && ($bantuan = Bantuan::find(preg_replace('/^50/', '', $lap)))) {
+            return $bantuan->nama;
+        }
+
         $list_judul = StatistikPendudukEnum::allKeyLabel() + StatistikKeluargaEnum::allKeyLabel() + StatistikRtmEnum::allKeyLabel() + StatistikJenisBantuanEnum::allKeyLabel();
 
-        return $list_judul[$lap];
+        return $list_judul[$lap] ?? null;
     }
 
     public static function menuLabel()
@@ -90,9 +99,10 @@ class LaporanPenduduk
 
     public function listData($lap = 0, $filter = [], $paramCetak = [])
     {
-        $this->lap        = $lap;
-        $this->filter     = $filter;
-        $this->paramCetak = $paramCetak;
+        $this->lap                 = $lap;
+        $this->filter              = $filter;
+        $this->paramCetak          = $paramCetak;
+        $this->tanggal_laporan_sql = ! empty($this->filter['tahun']) ? "'" . $this->filter['tahun'] . "-12-31'" : 'NOW()';
 
         $judul_jumlah = 'JUMLAH';
         $judul_belum  = 'BELUM MENGISI';
@@ -167,38 +177,53 @@ class LaporanPenduduk
         $lap          = $this->lap;
         $status_dasar = '1';
 
-        //Siapkan data baris rekaps
-        if ((int) $lap == 18) {
+        if ((int) $lap === 18) {
             $semua = $this->data_jml_semua_penduduk()
-                ->whereRaw("((DATE_FORMAT(FROM_DAYS(TO_DAYS(NOW()) - TO_DAYS(tanggallahir)), '%Y')+0) >= 17
-                 OR (status_kawin IS NOT NULL AND status_kawin <> 1))
+                ->whereRaw("((DATE_FORMAT(FROM_DAYS(TO_DAYS({$this->tanggal_laporan_sql}) - TO_DAYS(tanggallahir)), '%Y')+0) >= 17
+                OR (status_kawin IS NOT NULL AND status_kawin <> 1))
                 AND (ktp_el != '3' OR ktp_el IS NULL)")
                 ->get()
                 ->toArray();
-
-        } elseif ($lap == 'kia') {
-            $semua = $this->data_jml_semua_penduduk()->whereRaw("((DATE_FORMAT(FROM_DAYS(TO_DAYS(NOW()) - TO_DAYS(tanggallahir)), '%Y')+0)<=17)")->get()->toArray();
+        } elseif ($lap === 'kia') {
+            $semua = $this->data_jml_semua_penduduk()
+                ->whereRaw("((DATE_FORMAT(FROM_DAYS(TO_DAYS({$this->tanggal_laporan_sql}) - TO_DAYS(tanggallahir)), '%Y')+0)<=17)")
+                ->get()
+                ->toArray();
         } elseif (in_array($lap, ['kelas_sosial', 'bantuan_keluarga'])) {
             $semua = $this->data_jml_semua_keluarga();
         } elseif (in_array($lap, ['bdt', 'dtsen'])) {
             $semua = $this->data_jml_semua_rtm();
+        } elseif ($lap === 'akta-kematian' || $lap === 'akta-kematian-wilayah') {
+            // FIX #11926: untuk status_dasar=2 (mati) jangan pakai filterTahunPenduduk (snapshot hidup akhir tahun)
+            // yang selalu menghasilkan 0 karena log terakhir MATI di-exclude NOT IN (2,3,4).
+            // TOTAL harus = semua penduduk meninggal pada tahun terfilter (YEAR l.tgl_lapor),
+            // konsisten dengan per-kategori yang sudah filter YEAR(l.tgl_lapor) di select_per_kategori().
+            $tahun     = $this->filter['tahun'] ?? null;
+            $idCluster = $this->filter['idCluster'] ?? null;
+            $semua = DB::table('tweb_penduduk as b')
+                ->selectRaw('COUNT(DISTINCT b.id) as jumlah')
+                ->selectRaw('COUNT(DISTINCT CASE WHEN b.sex = 1 THEN b.id END) as laki')
+                ->selectRaw('COUNT(DISTINCT CASE WHEN b.sex = 2 THEN b.id END) as perempuan')
+                ->join('log_penduduk as l', function ($join) use ($tahun) {
+                    $join->on('b.id', '=', 'l.id_pend')
+                        ->where('l.kode_peristiwa', PeristiwaPendudukEnum::MATI->value);
+                    if ($tahun) {
+                        $join->whereYear('l.tgl_lapor', $tahun);
+                    }
+                })
+                ->when($idCluster, static fn ($q) => $q->whereIn('b.id_cluster', $idCluster))
+                ->where('b.status_dasar', StatusDasarEnum::MATI)
+                ->where('b.config_id', identitas('id'))
+                ->get()->toArray();
+        } elseif ($lap === 'hamil') {
+            $semua = $this->data_jml_semua_penduduk($status_dasar)->where('b.sex', 2)->get()->toArray();
+        } elseif ($lap === 'buku-nikah') {
+            $semua = $this->data_jml_semua_penduduk($status_dasar)->where('b.status_kawin', '!=', 1)->get()->toArray();
         } else {
-            $query = $this->data_jml_semua_penduduk($status_dasar);
-            if ($lap == 'hamil') {
-                $semua = $query->where('b.sex', 2);
-            } elseif ($lap == 'buku-nikah') {
-                $semua = $query->where('b.status_kawin', '!=', 1);
-            } elseif ($lap == 'akta-kematian') {
-                $status_dasar = '2';
-                $semua        = $this->data_jml_semua_penduduk($status_dasar);
-            } else {
-                $semua = $query;
-            }
-
-            return $semua->get()->toArray()[0];
+            $semua = $this->data_jml_semua_penduduk($status_dasar)->get()->toArray();
         }
 
-        return $semua[0];
+        return $semua[0] ?? ['jumlah' => 0, 'laki' => 0, 'perempuan' => 0];
     }
 
     protected function data_jml_semua_keluarga()
@@ -206,6 +231,7 @@ class LaporanPenduduk
         $dusun = $this->filter['dusun'];
         $rw    = $this->filter['rw'];
         $rt    = $this->filter['rt'];
+        $tahun = $this->filter['tahun'] ?? null;
 
         return DB::table('keluarga_aktif as k')
             ->selectRaw('COUNT(k.id) as jumlah')
@@ -213,6 +239,7 @@ class LaporanPenduduk
             ->selectRaw('COUNT(CASE WHEN p.sex = 2 THEN p.id END) as perempuan')
             ->leftJoin('tweb_penduduk as p', 'p.id', '=', 'k.nik_kepala')
             ->leftJoin('tweb_wil_clusterdesa as a', 'p.id_cluster', '=', 'a.id')
+            ->when($tahun, fn ($sq) => $this->filterTahunKeluarga($sq, $tahun, 'k'))
             ->when($dusun, static function ($sq) use ($dusun, $rw, $rt) {
                 $sq->where(static function ($subquery) use ($dusun, $rw, $rt) {
                     $subquery->where('a.dusun', $dusun);
@@ -233,6 +260,7 @@ class LaporanPenduduk
         $dusun = $this->filter['dusun'];
         $rw    = $this->filter['rw'];
         $rt    = $this->filter['rt'];
+        $tahun = $this->filter['tahun'] ?? null;
 
         return DB::table('tweb_rtm as r')
             ->selectRaw('COUNT(r.id) as jumlah')
@@ -241,6 +269,7 @@ class LaporanPenduduk
             ->leftJoin('tweb_penduduk as p', 'p.id', '=', 'r.nik_kepala') // TODO: Ganti kolom no_kk jadi no_rtm
             ->leftJoin('tweb_wil_clusterdesa as a', 'p.id_cluster', '=', 'a.id')
             ->whereNotNull('r.nik_kepala')
+            ->when($tahun, fn ($sq) => $this->filterTahunKeluarga($sq, $tahun, 'r'))
             ->when($dusun, static function ($sq) use ($dusun, $rw, $rt) {
                 $sq->where(static function ($subquery) use ($dusun, $rw, $rt) {
                     $subquery->where('a.dusun', $dusun);
@@ -273,6 +302,7 @@ class LaporanPenduduk
     protected function data_jml_semua_penduduk($status_dasar = '1')
     {
         $idCluster = $this->filter['idCluster'];
+        $tahun     = $this->filter['tahun'] ?? null;
         $query     = DB::table('tweb_penduduk as b')
             ->selectRaw('COUNT(b.id) as jumlah')
             ->selectRaw('COUNT(CASE WHEN b.sex = 1 THEN b.id END) as laki')
@@ -280,6 +310,9 @@ class LaporanPenduduk
             ->leftJoin('tweb_wil_clusterdesa as a', 'b.id_cluster', '=', 'a.id')
             ->when($idCluster, static function ($sq) use ($idCluster) {
                 $sq->whereIn('a.id', $idCluster);
+            })
+            ->when($tahun, function ($sq) use ($tahun) {
+                $this->filterTahunPenduduk($sq, $tahun, 'b');
             })
             ->where('b.config_id', identitas('id'))
             ->where('b.status_dasar', $status_dasar);
@@ -309,7 +342,13 @@ class LaporanPenduduk
 
     protected function select_per_kategori()
     {
-        $lap = $this->lap;
+        $lap   = $this->lap;
+        $tahun = $this->filter['tahun'] ?? null;
+
+        // Validasi input
+        if ($tahun && ! preg_match('/^\d{4}$/', $tahun)) {
+            throw new InvalidArgumentException('Invalid year format');
+        }
 
         $statistik_penduduk = [];
 
@@ -320,7 +359,6 @@ class LaporanPenduduk
                     'pendidikan_kk_id',
                     PendidikanKKEnum::all()
                 );
-                break;
 
             // Pekerjaan
             case '1':
@@ -328,7 +366,6 @@ class LaporanPenduduk
                     'pekerjaan_id',
                     PekerjaanEnum::all()
                 );
-                break;
 
             // Status Kawin
             case '2':
@@ -336,7 +373,6 @@ class LaporanPenduduk
                     'status_kawin',
                     StatusKawinEnum::all()
                 );
-                break;
 
             // Hubungan KK (SHDK)
             case 'hubungan_kk':
@@ -344,7 +380,6 @@ class LaporanPenduduk
                     'kk_level',
                     SHDKEnum::all()
                 );
-                break;
 
             // Warga Negara
             case '5':
@@ -352,7 +387,6 @@ class LaporanPenduduk
                     'warganegara_id',
                     WargaNegaraEnum::all()
                 );
-                break;
 
             // Penduduk Status
             case '6':
@@ -360,7 +394,6 @@ class LaporanPenduduk
                     'status',
                     StatusPendudukEnum::all()
                 );
-                break;
 
             // Golongan Darah
             case '7':
@@ -368,7 +401,6 @@ class LaporanPenduduk
                     'golongan_darah_id',
                     GolonganDarahEnum::all()
                 );
-                break;
 
             // Sakit Menahun
             case '10':
@@ -376,7 +408,6 @@ class LaporanPenduduk
                     'sakit_menahun_id',
                     SakitMenahunEnum::all()
                 );
-                break;
 
             // Cara KB
             case '16':
@@ -384,7 +415,6 @@ class LaporanPenduduk
                     'cara_kb_id',
                     CaraKBEnum::all()
                 );
-                break;
 
             // Cacat
             case '9':
@@ -392,7 +422,6 @@ class LaporanPenduduk
                     'cacat_id',
                     CacatEnum::all()
                 );
-                break;
 
             // Pendidikan Sedang
             case '14':
@@ -400,7 +429,6 @@ class LaporanPenduduk
                     'pendidikan_sedang_id',
                     PendidikanSedangEnum::all()
                 );
-                break;
 
             // Agama
             case '3':
@@ -408,7 +436,6 @@ class LaporanPenduduk
                     'agama_id',
                     AgamaEnum::all()
                 );
-                break;
 
             // Jenis Kelamin
             case '4':
@@ -416,7 +443,6 @@ class LaporanPenduduk
                     'sex',
                     JenisKelaminEnum::all()
                 );
-                break;
 
             // Asuransi
             case '19':
@@ -424,7 +450,6 @@ class LaporanPenduduk
                     'id_asuransi',
                     AsuransiEnum::all()
                 );
-                break;
 
             // Kehamilan
             case 'hamil':
@@ -433,11 +458,10 @@ class LaporanPenduduk
                     HamilEnum::all(),
                     static fn ($query) => $query->where('p.sex', JenisKelaminEnum::PEREMPUAN)
                 );
-                break;
 
             // Umur rentang
             case '13':
-                $where = "(DATE_FORMAT(FROM_DAYS(TO_DAYS( NOW()) - TO_DAYS(tanggallahir)) , '%Y')+0)>=u.dari AND (DATE_FORMAT(FROM_DAYS( TO_DAYS(NOW()) - TO_DAYS(tanggallahir)) , '%Y')+0) <= u.sampai";
+                $where = "(DATE_FORMAT(FROM_DAYS(TO_DAYS({$this->tanggal_laporan_sql}) - TO_DAYS(tanggallahir)) , '%Y')+0)>=u.dari AND (DATE_FORMAT(FROM_DAYS( TO_DAYS({$this->tanggal_laporan_sql}) - TO_DAYS(tanggallahir)) , '%Y')+0) <= u.sampai";
                 $jml   = $this->select_jml($where);
 
                 return DB::table('tweb_penduduk_umur as u')
@@ -451,17 +475,21 @@ class LaporanPenduduk
                         $query->take($param['length'])->skip($param['start']);
                     })
                     ->get();
-                break;
 
             case 'akta-kematian':
                 // Akta Kematian
-                $where = "(DATE_FORMAT(FROM_DAYS(TO_DAYS(NOW()) - TO_DAYS(tanggallahir)), '%Y')+0) >= u.dari
-    AND (DATE_FORMAT(FROM_DAYS(TO_DAYS(NOW()) - TO_DAYS(tanggallahir)), '%Y')+0) <= u.sampai
-    AND l.akta_mati IS NOT NULL
-    AND l.akta_mati != ''
-    AND l.file_akta_mati IS NOT NULL ";
+                $tahun = $this->filter['tahun'] ?? null;
+                $where = "TIMESTAMPDIFF(YEAR, b.tanggallahir, l.tgl_peristiwa) BETWEEN u.dari AND u.sampai
+                    AND l.akta_mati IS NOT NULL
+                    AND l.akta_mati != ''
+                    AND l.file_akta_mati IS NOT NULL
+                    AND l.kode_peristiwa = " . PeristiwaPendudukEnum::MATI->value;
 
-                $jml = $this->select_jml($where, '2');
+                if ($tahun) {
+                    $where .= " AND YEAR(l.tgl_lapor) = {$tahun}";
+                }
+
+                $jml = $this->select_jml($where, '2', true);
 
                 return DB::table('tweb_penduduk_umur as u')
                     ->select('u.*')
@@ -471,12 +499,42 @@ class LaporanPenduduk
                     ->selectRaw(DB::raw('(' . $jml['str_jml_perempuan'] . ') as perempuan'))
                     ->where('u.status', '1')
                     ->where('u.config_id', identitas('id'))
-                // kondisi param datatable
+                    // kondisi param datatable
                     ->when($this->paramCetak, static function ($query, $param) {
                         $query->take($param['length'])->skip($param['start']);
                     })
                     ->get();
-                break;
+
+            case 'akta-kematian-wilayah':
+                // Kepemilikan Akta Kematian Berdasarkan Wilayah
+                $idCluster   = $this->filter['idCluster'];
+                $tahun       = $this->filter['tahun'] ?? null;
+                $adaAktaMati = 'l.akta_mati IS NOT NULL AND l.akta_mati != "" AND l.file_akta_mati IS NOT NULL';
+
+                return DB::table('tweb_wil_clusterdesa as w')
+                    ->select('w.dusun as id', 'w.dusun as nama')
+                    ->selectRaw("COUNT(DISTINCT CASE WHEN {$adaAktaMati} THEN b.id END) as jumlah")
+                    ->selectRaw("COUNT(DISTINCT CASE WHEN {$adaAktaMati} AND b.sex = 1 THEN b.id END) as laki")
+                    ->selectRaw("COUNT(DISTINCT CASE WHEN {$adaAktaMati} AND b.sex = 2 THEN b.id END) as perempuan")
+                    ->leftJoin('tweb_penduduk as b', 'b.id_cluster', '=', 'w.id')
+                    ->leftJoin('log_penduduk as l', static function ($join) use ($tahun) {
+                        $join->on('b.id', '=', 'l.id_pend')
+                             ->where('l.kode_peristiwa', PeristiwaPendudukEnum::MATI->value);
+                        if ($tahun) {
+                            $join->whereYear('l.tgl_lapor', $tahun);
+                        }
+                    })
+                    ->where('b.status_dasar', StatusDasarEnum::MATI)
+                    ->where('b.config_id', identitas('id'))
+                    ->where('w.config_id', identitas('id'))
+                    ->groupBy('w.dusun')
+                    ->when($idCluster, static function ($sq) use ($idCluster) {
+                        $sq->whereIn('w.id', $idCluster);
+                    })
+                    ->when($this->paramCetak, static function ($query, $param) {
+                        $query->take($param['length'])->skip($param['start']);
+                    })
+                    ->get();
 
                 // KELUARGA
             case 'kelas_sosial':
@@ -486,14 +544,16 @@ class LaporanPenduduk
                     ->selectRaw('COUNT(k.id) as jumlah')
                     ->selectRaw('COUNT(CASE WHEN k.kelas_sosial = u.id AND p.sex = 1 THEN p.id END) AS laki')
                     ->selectRaw('COUNT(CASE WHEN k.kelas_sosial = u.id AND p.sex = 2 THEN p.id END) AS perempuan')
-                    ->leftJoin('keluarga_aktif as k', static function ($join) {
+                    ->leftJoin('keluarga_aktif as k', function ($join) use ($tahun) {
                         $join->on('k.kelas_sosial', '=', 'u.id')
                             ->where('k.config_id', '=', identitas('id'));
+                        if ($tahun) {
+                            $this->filterTahunKeluarga($join, $tahun, 'k');
+                        }
                     })
                     ->leftJoin('tweb_penduduk as p', 'p.id', '=', 'k.nik_kepala')
                     ->groupBy(['u.id', 'u.nama'])
                     ->get();
-                break;
 
                 // RTM
             case 'bdt':
@@ -505,9 +565,9 @@ class LaporanPenduduk
                     ->join('tweb_penduduk as p', 'p.id', '=', 'u.nik_kepala')
                     ->whereNotNull('u.bdt')
                     ->where('u.config_id', identitas('id'))
+                    ->when($tahun, fn ($sq) => $this->filterTahunKeluarga($sq, $tahun, 'u'))
                     ->groupBy('u.id')
                     ->get();
-                break;
 
             case 'dtsen':
                 // DTSEN
@@ -518,18 +578,44 @@ class LaporanPenduduk
                     ->join('tweb_penduduk as p', 'p.id', '=', 'u.nik_kepala')
                     ->where('u.terdaftar_dtks', '!=', '0')
                     ->where('u.config_id', identitas('id'))
+                    ->when($tahun, fn ($sq) => $this->filterTahunKeluarga($sq, $tahun, 'u'))
                     ->groupBy('u.id')
                     ->get();
-                break;
 
                 // BANTUAN
             case 'bantuan_penduduk':
+                $tahunFilter = $this->filter['tahun'] ?? null;
+                $configId    = identitas('id');
+                $tahunWhere  = '';
+                $tahunParam  = [];
+                if ($tahunFilter) {
+                    $akhirTahun = $tahunFilter . '-12-31 23:59:59';
+                    $nonAktif   = implode(',', [
+                        PeristiwaPendudukEnum::MATI->value,
+                        PeristiwaPendudukEnum::PINDAH_KELUAR->value,
+                        PeristiwaPendudukEnum::HILANG->value,
+                    ]);
+                    $tahunWhere = 'AND EXISTS (
+                        SELECT 1 FROM log_penduduk lp
+                        INNER JOIN (
+                            SELECT id_pend, MAX(id) as max_id
+                            FROM log_penduduk
+                            WHERE config_id = ' . $configId . ' AND tgl_peristiwa <= ?
+                            GROUP BY id_pend
+                        ) lp_max ON lp.id = lp_max.max_id
+                        WHERE lp.id_pend = p.id
+                        AND lp.kode_peristiwa NOT IN (' . $nonAktif . ')
+                    )';
+                    $tahunParam = [$akhirTahun];
+                }
+
                 $sql = 'SELECT u.*,
-                    (SELECT COUNT(kartu_nik) FROM program_peserta WHERE program_id = u.id AND config_id = u.config_id) AS jumlah,
-                    (SELECT COUNT(k.kartu_nik) FROM program_peserta k INNER JOIN tweb_penduduk p ON k.kartu_nik=p.nik WHERE program_id = u.id AND p.sex = 1 AND config_id = u.config_id) AS laki,
-                    (SELECT COUNT(k.kartu_nik) FROM program_peserta k INNER JOIN tweb_penduduk p ON k.kartu_nik=p.nik WHERE program_id = u.id AND p.sex = 2 AND config_id = u.config_id) AS perempuan
-                    FROM program u WHERE (u.config_id = ' . identitas('id') . ' OR u.config_id IS NULL)';
-                break;
+                    (SELECT COUNT(k.kartu_nik) FROM program_peserta k INNER JOIN tweb_penduduk p ON k.kartu_nik=p.nik WHERE program_id = u.id AND config_id = u.config_id ' . $tahunWhere . ') AS jumlah,
+                    (SELECT COUNT(k.kartu_nik) FROM program_peserta k INNER JOIN tweb_penduduk p ON k.kartu_nik=p.nik WHERE program_id = u.id AND p.sex = 1 AND config_id = u.config_id ' . $tahunWhere . ') AS laki,
+                    (SELECT COUNT(k.kartu_nik) FROM program_peserta k INNER JOIN tweb_penduduk p ON k.kartu_nik=p.nik WHERE program_id = u.id AND p.sex = 2 AND config_id = u.config_id ' . $tahunWhere . ') AS perempuan
+                    FROM program u WHERE (u.config_id = ' . $configId . ' OR u.config_id IS NULL)';
+
+                return DB::select(DB::raw($sql), array_merge($tahunParam, $tahunParam, $tahunParam));
 
             // PENDUDUK
             case 'buku-nikah':
@@ -539,15 +625,12 @@ class LaporanPenduduk
                     StatusKawinEnum::all()
                 );
 
-                return $data->filter(static function ($row) {
-                    return ! empty($row['jumlah'])
-                        && $row['id'] != StatusKawinEnum::BELUMKAWIN;
-                })->values();
-                break;
+                return $data->filter(static fn ($row) => ! empty($row['jumlah'])
+                        && $row['id'] != StatusKawinEnum::BELUMKAWIN)->values();
 
             case 'kia':
                 // Kepemilikan kia
-                $where = "((DATE_FORMAT(FROM_DAYS(TO_DAYS(NOW()) - TO_DAYS(tanggallahir)), '%Y')+0)<=17) AND u.status_rekam = status_rekam AND b.ktp_el != '2'";
+                $where = "((DATE_FORMAT(FROM_DAYS(TO_DAYS({$this->tanggal_laporan_sql}) - TO_DAYS(tanggallahir)), '%Y')+0)<=17) AND u.status_rekam = status_rekam AND b.ktp_el != '2'";
                 $jml   = $this->select_jml($where);
 
                 return DB::table('tweb_status_ktp as u')
@@ -556,7 +639,6 @@ class LaporanPenduduk
                     ->selectRaw(DB::raw('(' . $jml['str_jml_laki'] . ') as laki'))
                     ->selectRaw(DB::raw('(' . $jml['str_jml_perempuan'] . ') as perempuan'))
                     ->get();
-                break;
 
             case 'covid':
                 // Covid
@@ -565,14 +647,16 @@ class LaporanPenduduk
                     ->selectRaw('COUNT(k.id) as jumlah')
                     ->selectRaw('COUNT(CASE WHEN k.status_covid = u.id AND p.sex = 1 THEN k.id_terdata END) AS laki')
                     ->selectRaw('COUNT(CASE WHEN k.status_covid = u.id AND p.sex = 2 THEN k.id_terdata END) AS perempuan')
-                    ->leftJoin('covid19_pemudik as k', static function ($join) {
+                    ->leftJoin('covid19_pemudik as k', static function ($join) use ($tahun) {
                         $join->on('k.status_covid', '=', 'u.id')
                             ->where('k.config_id', '=', identitas('id'));
+                        if ($tahun) {
+                            $join->whereRaw('YEAR(k.tanggal_datang) = ?', [$tahun]);
+                        }
                     })
                     ->leftJoin('tweb_penduduk as p', 'p.id', '=', 'k.id_terdata')
                     ->groupBy('u.id', 'u.nama')
                     ->get();
-                break;
 
                 case 'adat':
                     // Adat
@@ -592,11 +676,10 @@ class LaporanPenduduk
                         ->when($idCluster, static function ($sq) use ($idCluster) {
                             $sq->whereIn('a.id', $idCluster);
                         })
+                        ->when($tahun, fn ($sq) => $this->filterTahunPenduduk($sq, $tahun, 'u'))
                         ->get();
 
                     return $query;
-
-                    break;
 
             case 'suku':
                 // Suku
@@ -615,11 +698,10 @@ class LaporanPenduduk
                     ->when($idCluster, static function ($sq) use ($idCluster) {
                         $sq->whereIn('a.id', $idCluster);
                     })
+                    ->when($tahun, fn ($sq) => $this->filterTahunPenduduk($sq, $tahun, 'u'))
                     ->get();
 
                 return $query;
-
-                break;
 
             case 'marga':
                 // Marga
@@ -639,11 +721,10 @@ class LaporanPenduduk
                     ->when($idCluster, static function ($sq) use ($idCluster) {
                         $sq->whereIn('a.id', $idCluster);
                     })
+                    ->when($tahun, fn ($sq) => $this->filterTahunPenduduk($sq, $tahun, 'u'))
                     ->get();
 
                 return $query;
-
-                break;
 
             case 'pekerja_migran':
                 // Pekerja Migran
@@ -662,11 +743,10 @@ class LaporanPenduduk
                     ->when($idCluster, static function ($sq) use ($idCluster) {
                         $sq->whereIn('a.id', $idCluster);
                     })
+                    ->when($tahun, fn ($sq) => $this->filterTahunPenduduk($sq, $tahun, 'u'))
                     ->get();
 
                 return $query;
-
-                break;
 
             case 'bpjs-tenagakerja':
                 // BPJS Tenaga Kerja
@@ -675,8 +755,6 @@ class LaporanPenduduk
                 return $data->where('p.bpjs_ketenagakerjaan', '!=', null)
                     ->where('p.bpjs_ketenagakerjaan', '!=', '')
                     ->get();
-
-                break;
 
             case 'status-asuransi-kesehatan':
                 $idCluster = $this->filter['idCluster'];
@@ -699,14 +777,13 @@ class LaporanPenduduk
                     ->when($idCluster, static function ($sq) use ($idCluster) {
                         $sq->whereIn('a.id', $idCluster);
                     })
+                    ->when($tahun, fn ($sq) => $this->filterTahunPenduduk($sq, $tahun, 'u'))
                     ->groupBy('u.status_asuransi')
                     ->get();
 
-                break;
-
             case '15':
                 // Umur kategori
-                $where = "(DATE_FORMAT(FROM_DAYS(TO_DAYS( NOW()) - TO_DAYS(tanggallahir)) , '%Y')+0)>=u.dari AND (DATE_FORMAT(FROM_DAYS( TO_DAYS(NOW()) - TO_DAYS(tanggallahir)) , '%Y')+0) <= u.sampai";
+                $where = "(DATE_FORMAT(FROM_DAYS(TO_DAYS({$this->tanggal_laporan_sql}) - TO_DAYS(tanggallahir)) , '%Y')+0)>=u.dari AND (DATE_FORMAT(FROM_DAYS( TO_DAYS({$this->tanggal_laporan_sql}) - TO_DAYS(tanggallahir)) , '%Y')+0) <= u.sampai";
                 $jml   = $this->select_jml($where);
 
                 return DB::table('tweb_penduduk_umur as u')
@@ -724,11 +801,9 @@ class LaporanPenduduk
                     })
                     ->get();
 
-                break;
-
             case '17':
                 // Akta kelahiran
-                $where = "(DATE_FORMAT(FROM_DAYS(TO_DAYS( NOW()) - TO_DAYS(tanggallahir)) , '%Y')+0)>=u.dari AND (DATE_FORMAT(FROM_DAYS( TO_DAYS(NOW()) - TO_DAYS(tanggallahir)) , '%Y')+0) <= u.sampai AND akta_lahir <> '' ";
+                $where = "(DATE_FORMAT(FROM_DAYS(TO_DAYS({$this->tanggal_laporan_sql}) - TO_DAYS(tanggallahir)) , '%Y')+0)>=u.dari AND (DATE_FORMAT(FROM_DAYS( TO_DAYS({$this->tanggal_laporan_sql}) - TO_DAYS(tanggallahir)) , '%Y')+0) <= u.sampai AND akta_lahir <> '' ";
                 $jml   = $this->select_jml($where);
 
                 return DB::table('tweb_penduduk_umur as u')
@@ -745,12 +820,10 @@ class LaporanPenduduk
                     })
                     ->get();
 
-                break;
-
             case '18':
                 // Kepemilikan ktp
                 $where = "(
-              (DATE_FORMAT(FROM_DAYS(TO_DAYS(NOW()) - TO_DAYS(tanggallahir)), '%Y')+0) >= 17
+              (DATE_FORMAT(FROM_DAYS(TO_DAYS({$this->tanggal_laporan_sql}) - TO_DAYS(tanggallahir)), '%Y')+0) >= 17
               OR (status_kawin IS NOT NULL AND status_kawin <> 1)
           )
           AND u.status_rekam = status_rekam
@@ -768,16 +841,76 @@ class LaporanPenduduk
                         $query->take($param['length'])->skip($param['start']);
                     })
                     ->get();
-                break;
 
             default:
                 return $this->select_jml_penduduk_per_kategori($statistik_penduduk['0']['id_referensi'], $statistik_penduduk['0']['tabel_referensi'])->get();
         }
-
-        return true;
     }
 
-    private function str_jml_penduduk(string $where, string $sex = '', string $status_dasar = '1')
+    /**
+     * Filter penduduk yang aktif pada akhir tahun tertentu menggunakan log_penduduk.
+     * Konsisten dengan Penduduk::awalBulan() dan scopePeristiwaSampaiDengan().
+     *
+     * Logika: penduduk dianggap aktif di akhir tahun X jika log terakhir
+     * (berdasarkan tgl_peristiwa <= '{tahun}-12-31') bukan peristiwa
+     * MATI(2), PINDAH_KELUAR(3), atau HILANG(4).
+     *
+     * @param mixed $query
+     */
+    private function filterTahunPenduduk($query, string $tahun, string $alias = 'b')
+    {
+        if (! in_array($alias, ['b', 'p', 'u', 'k'], true)) {
+            throw new InvalidArgumentException("Alias tabel tidak valid: {$alias}");
+        }
+
+        $akhirTahun = $tahun . '-12-31 23:59:59';
+        $configId   = identitas('id');
+        $nonAktif   = implode(',', [
+            PeristiwaPendudukEnum::MATI->value,
+            PeristiwaPendudukEnum::PINDAH_KELUAR->value,
+            PeristiwaPendudukEnum::HILANG->value,
+        ]);
+
+        // Penduduk harus punya log entry sampai akhir tahun
+        // dan log terakhirnya bukan peristiwa non-aktif
+        $query->whereRaw("
+            EXISTS (
+                SELECT 1 FROM log_penduduk lp
+                INNER JOIN (
+                    SELECT id_pend, MAX(id) as max_id
+                    FROM log_penduduk
+                    WHERE config_id = ? AND tgl_peristiwa <= ?
+                    GROUP BY id_pend
+                ) lp_max ON lp.id = lp_max.max_id
+                WHERE lp.id_pend = {$alias}.id
+                AND lp.kode_peristiwa NOT IN ({$nonAktif})
+            )
+        ", [$configId, $akhirTahun]);
+
+        return $query;
+    }
+
+    /**
+     * Filter keluarga/RTM berdasarkan tahun untuk statistik keluarga.
+     *
+     * Tabel keluarga/RTM tidak menyimpan histori kelas sosial maupun status
+     * keanggotaan, sehingga filter tahun di sini berarti "keluarga yang sudah
+     * terdaftar sampai dengan akhir tahun X" (berdasarkan tgl_daftar), bukan
+     * snapshot kondisi keluarga pada tahun tersebut. Keluarga tanpa tgl_daftar
+     * dianggap sudah terdaftar sejak awal sehingga tetap ikut terhitung.
+     *
+     * @param mixed $query
+     */
+    private function filterTahunKeluarga($query, string $tahun, string $alias = 'k')
+    {
+        if (! in_array($alias, ['k', 'u', 'r'], true)) {
+            throw new InvalidArgumentException("Alias tabel tidak valid: {$alias}");
+        }
+
+        return $query->whereRaw("({$alias}.tgl_daftar IS NULL OR {$alias}.tgl_daftar <= ?)", [$tahun . '-12-31 23:59:59']);
+    }
+
+    private function str_jml_penduduk(string $where, string $sex = '', string $status_dasar = '1', bool $skipTahunFilter = false)
     {
         $query = DB::table('tweb_penduduk as b')
             ->selectRaw('COUNT(b.id)')
@@ -797,6 +930,13 @@ class LaporanPenduduk
             $sq->whereIn('a.id', $idCluster);
         });
 
+        if (! $skipTahunFilter) {
+            $tahun = $this->filter['tahun'] ?? null;
+            $query->when($tahun, function ($sq) use ($tahun) {
+                $this->filterTahunPenduduk($sq, $tahun, 'b');
+            });
+        }
+
         return $query
             ->where('b.status_dasar', $status_dasar)
             ->where('b.config_id', identitas('id'))
@@ -804,11 +944,11 @@ class LaporanPenduduk
             ->toRawSql();
     }
 
-    private function select_jml(string $where, string $status_dasar = '1')
+    private function select_jml(string $where, string $status_dasar = '1', bool $skipTahunFilter = false)
     {
-        $str_jml_penduduk  = $this->str_jml_penduduk($where, '', $status_dasar);
-        $str_jml_laki      = $this->str_jml_penduduk($where, '1', $status_dasar);
-        $str_jml_perempuan = $this->str_jml_penduduk($where, '2', $status_dasar);
+        $str_jml_penduduk  = $this->str_jml_penduduk($where, '', $status_dasar, $skipTahunFilter);
+        $str_jml_laki      = $this->str_jml_penduduk($where, '1', $status_dasar, $skipTahunFilter);
+        $str_jml_perempuan = $this->str_jml_penduduk($where, '2', $status_dasar, $skipTahunFilter);
 
         return [
             'str_jml_penduduk'  => $str_jml_penduduk,
@@ -819,6 +959,8 @@ class LaporanPenduduk
 
     private function select_jml_penduduk_per_kategori(string $id_referensi, string $tabel_referensi)
     {
+        $tahun = $this->filter['tahun'] ?? null;
+
         $query = DB::table("{$tabel_referensi} as u")
             ->select('u.*')
             ->selectRaw('COUNT(p.id) AS jumlah')
@@ -827,6 +969,9 @@ class LaporanPenduduk
             ->leftJoin('penduduk_hidup as p', static function ($join) use ($id_referensi) {
                 $join->on('u.id', '=', "p.{$id_referensi}")
                     ->where('p.config_id', '=', identitas('id'));
+            })
+            ->when($tahun, function ($sq) use ($tahun) {
+                $this->filterTahunPenduduk($sq, $tahun, 'p');
             })
             ->leftJoin('tweb_wil_clusterdesa as a', 'p.id_cluster', '=', 'a.id');
 
@@ -858,10 +1003,15 @@ class LaporanPenduduk
         }
 
         $idCluster = $this->filter['idCluster'] ?? null;
+        $tahun     = $this->filter['tahun'] ?? null;
 
         if ($idCluster) {
             $query->leftJoin('tweb_wil_clusterdesa as a', 'p.id_cluster', '=', 'a.id')
                 ->whereIn('a.id', $idCluster);
+        }
+
+        if ($tahun) {
+            $this->filterTahunPenduduk($query, $tahun, 'p');
         }
 
         $rows = $query->groupBy("p.{$id_referensi}")->get()->keyBy($id_referensi);

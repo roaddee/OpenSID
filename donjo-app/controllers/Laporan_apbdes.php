@@ -11,7 +11,7 @@
  * Aplikasi dan source code ini dirilis berdasarkan lisensi GPL V3
  *
  * Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  *
  * Dengan ini diberikan izin, secara gratis, kepada siapa pun yang mendapatkan salinan
  * dari perangkat lunak ini dan file dokumentasi terkait ("Aplikasi Ini"), untuk diperlakukan
@@ -29,7 +29,7 @@
  * @package   OpenSID
  * @author    Tim Pengembang OpenDesa
  * @copyright Hak Cipta 2009 - 2015 Combine Resource Institution (http://lumbungkomunitas.net/)
- * @copyright Hak Cipta 2016 - 2025 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
+ * @copyright Hak Cipta 2016 - 2026 Perkumpulan Desa Digital Terbuka (https://opendesa.id)
  * @license   http://www.gnu.org/licenses/gpl.html GPL V3
  * @link      https://github.com/OpenSID/OpenSID
  *
@@ -199,22 +199,38 @@ class Laporan_apbdes extends Admin_Controller
 
         $response  = json_decode(curl_exec($curl), null);
         $http_code = curl_getinfo($curl, CURLINFO_HTTP_CODE);
-
-        if (! curl_errno($curl) && $http_code !== 422) {
-            // Ubah tgl kirim
-            LaporanSinkronisasi::where(['id' => $id])->update(['kirim' => date('Y-m-d H:i:s')]);
-        }
+        $curl_error = curl_errno($curl);
 
         curl_close($curl);
-        $this->session->unset_userdata(['success', 'error_msg']);
-        $this->session->set_flashdata('notif', $response);
 
-        redirect($this->controller);
+        if ($curl_error) {
+            redirect_with('error', 'Gagal koneksi ke server OpenDK: ' . curl_strerror($curl_error), $this->controller);
+        }
+
+        if ($http_code === 422) {
+            $pesan = $response->message ?? 'Validasi data gagal di server OpenDK';
+            redirect_with('error', 'Error OpenDK: ' . $pesan, $this->controller);
+        }
+
+        if ($http_code >= 400) {
+            $pesan = $response->message ?? "HTTP {$http_code} dari server OpenDK";
+            redirect_with('error', 'Error OpenDK: ' . $pesan, $this->controller);
+        }
+
+        if (! $response) {
+            redirect_with('error', 'Response tidak valid dari server OpenDK', $this->controller);
+        }
+
+        // Ubah tgl kirim
+        LaporanSinkronisasi::where(['id' => $id])->update(['kirim' => date('Y-m-d H:i:s')]);
+
+        $pesan = $response->message ?? 'Berhasil kirim data ke OpenDK';
+        redirect_with('success', $pesan, $this->controller);
     }
 
     private function getTahun()
     {
-        return LaporanSinkronisasi::select(['tahun'])->whereTipe($this->tipe)->get();
+        return LaporanSinkronisasi::select(['tahun'])->whereTipe($this->tipe)->distinct()->get();
     }
 
     private function uploadFile($namaFile)
