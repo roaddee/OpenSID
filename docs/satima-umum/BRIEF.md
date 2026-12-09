@@ -2,10 +2,14 @@
 
 **Proyek:** Satima Umum (kustomisasi OpenSID versi umum)
 **Repo / Branch:** `roaddee/opensid` @ `satima-umum-kekeran`
-**Basis kode:** OpenSID fork `roaddee/opensid`, folder app `donjo-app/` (CodeIgniter 3)
+**Basis kode:** OpenSID umum Rilis-v2709.0.0 + port Satima (Laravel 13 + `donjo-app/` CodeIgniter 3 legacy)
 **Pilot:** Desa Kekeran
 **Tanggal:** 2026-12-09
 **Status:** Draf untuk direview sebelum eksekusi
+
+> **Perlu revisi.** Brief ini ditulis saat basis masih OpenSID CI3 lama. Basis branch sekarang 2709 (lihat
+> `SATIMA.md`): TTE kades sudah bawaan, ada `routes/api.php` (Sanctum), sistem `Modules/` untuk ekstensi, dan
+> titik ekstensi `GerbangFitur`. Bagian yang dianggap "kustom besar" di bawah perlu dipetakan ulang ke fitur bawaan itu.
 
 ---
 

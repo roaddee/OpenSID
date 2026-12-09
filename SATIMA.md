@@ -1,10 +1,59 @@
 # OpenSID umum — edisi Satima
 
-Branch `satima-umum` = rilis resmi OpenSID umum **Rilis-v2607.0.2** (VERSION tetap `2607.0.1`)
-ditambah perbaikan & pengerasan dari PT. Satima Putra Informa. Dipasang oleh Panel Satima bila situs memilih
-"repo Satima"; repo resmi `OpenSID/OpenSID` tetap bisa dipilih.
+Branch `satima-umum-kekeran` = OpenSID umum **Rilis-v2709.0.0** (zip `teknis-rilis-2709-integrasi`, pra-rilis;
+VERSION `2709.0.0`) ditambah perbaikan & pengerasan PT. Satima Putra Informa yang di-port dari `satima-umum`
+(Rilis-v2607.0.2), plus kesiapan **PHP 8.5**. Basis lama `satima-umum` tetap utuh. Saat 2709.0.0 resmi terbit,
+merge rilis resmi itu dengan cara pada bagian "Merawat saat OpenSID rilis baru".
 
-## Isi (di atas Rilis-v2607.0.2)
+## Port ke Rilis-v2709.0.0 (9 Des 2026)
+
+Cara port: 3-way merge (`Upstream: … 2709.0.0` berinduk pada dasar 2607.0.2 → di-merge dengan `satima-umum`), tiap
+konflik diputuskan menurut niat patch. Diuji di **PHP 8.5.9 + MariaDB 10.11**: `php -l` 10.254 berkas tanpa
+peringatan; instalasi web; 468 halaman admin + 143 endpoint datatables, halaman publik & Layanan Mandiri tanpa satu pun
+Deprecated/Warning; uji fungsional decrypt, 429, QR, lampiran; `.htaccess` 25/25 kasus di Apache 2.4.58.
+
+### Nasib tiap perubahan satima-umum
+
+| Perubahan (lihat tabel 2607 di bawah) | Di 2709 |
+|---|---|
+| captcha, `Controller`/`abort()` | rute captcha tetap; `Controller` & `abort()` kini bawaan Laravel → patch Satima pensiun |
+| endpoint uji | `PlaywrightController` & rutenya tetap dihapus (2709 menjaganya dengan ENVIRONMENT, Satima menghapus) |
+| decrypt | `illuminate_helper.php` hilang (2709 memakai `decrypt()` Laravel) → **`app/Satima/EncrypterAman`** lewat `extend('encrypter')` |
+| .htaccess | 2709: `public/` + forwarder `.htaccess` root (dilacak git). Ditambah: blokir skrip selain `index.php` (folder unggahan di-symlink ke `public/desa`), `/.well-known/` dikecualikan, `CF-Visitor` → `HTTPS=on`, blok redirect HTTPS 2709 (sebelumnya mati karena di bawah aturan `[L]`) dipindah ke atas & memakai `THE_REQUEST` |
+| tanpa obfuscate | 2709 sudah mengirim `Admin_Controller`, `AdminModulController`, `WebModulController`, `core_helper` bersih |
+| login mandiri, cookie, RW/RT, header ganda, AppServiceProvider pra-instalasi, `sinergi_program`, `use` ganda | sudah diperbaiki upstream; fallback ID acak cookie pengunjung tetap di-port |
+| surat & pesan mandiri, cetak permohonan (PWA/printer), QR surat & lampiran, og:image | ter-merge apa adanya; QR kini juga untuk **surat dinas** (`LogSuratDinas`, rute 2709) |
+| PHP 8.4 | batas kini di `App\Libraries\Sistem::syaratPhp()` → **max `8.5.99`** |
+| vendor deprecated | **`bin/satima/tambal-vendor.php`** (idempoten, tokenizer) — jalankan ulang setiap habis `composer install/update` |
+| vendor aman | Symfony 8.1.x → 8.1.12/8.1.13 (16 advisori); backport `illuminate/mail`/`validation` & `audit.ignore` dibuang (Laravel 13 sudah memuat perbaikannya) |
+| 429 | di-port ke `ThrottleRequests` 2709 (bawaan 2709: 150/menit untuk semua) |
+| alias `Str` | tidak diperlukan (2709 sudah alias Facade) |
+| anjungan (penanda Panel Satima) | `cek_anjungan()` 2709 bertanya ke `GerbangFitur` → resolver `anjungan` di **`SatimaServiceProvider`** membaca `desa/config/anjungan_aktif` |
+| anjungan UUID & ikon | pencocokan UUID dari cookie kini bawaan 2709 (`MY_Controller`, `anjungan-ajax`); `anjungan-client.js`, `data-baru`, ikon bawaan tetap versi Satima |
+
+### Tambahan karena 2709
+
+| Perubahan | Alasan |
+|---|---|
+| Modul **Anjungan & BukuTamu** dipertahankan (2709 umum membuangnya; inti menyediakan titik ekstensi) | event/listener/notifikasi Buku Tamu dikembalikan & didaftarkan dari ServiceProvider modul; view composer header lewat `callAfterResolving` (facade saat boot membuat `$list_setting` kosong); spatie/image v3 |
+| Migrasi BukuTamu ditulis ulang (`return new class`, idempoten, skema = struktur inti 2607) | migrasi lama membuat tabel `pelapak` & memakai kelas bernama → runner modul berhenti, Kehadiran/Lapak tidak termigrasi |
+| Menu admin Anjungan (migrasi + seeder modul), rute `gawai_layanan` dari modul | 2709 tidak lagi men-seed menu Anjungan & mematikan rute inti `gawai_layanan` bila modul ada |
+| `Migrasi_2026120981`: menu Layanan Pelanggan & Pendaftaran Kerjasama disembunyikan (`hidden = 2`) | modul Pelanggan (langganan OpenDesa) dibuang → menu 404 |
+| PHP 8.5: kunci array `null`, `Pdo\Mysql::ATTR_SSL_CA`, hapus 31 `imagedestroy`/`curl_close`/`finfo_close`/`xml_parser_free` | deprecated 8.5; dengan `display_errors` menyala, 2709 asli langsung "headers already sent" |
+
+`VERSI_DATABASE` = `2026120981` (migrasi Satima berakhiran **81**). Migrasi otomatis 2709 hanya jalan bila nilai ini
+belum tercatat, jadi setiap migrasi Satima baru wajib menaikkannya. Saat merge rilis OpenSID, ambil nilai terbesar.
+
+### Catatan pemasangan
+
+- **PHP 8.4 atau 8.5**. `vendor/` tetap di-commit (`.gitignore` 2709 yang mengabaikan `/vendor/` sudah diubah).
+- 2709 memindahkan `index.php` ke `public/`. Paling aman: docroot vhost diarahkan ke `public/`. Forwarder `.htaccess`
+  root membuat situs lama tetap jalan, tetapi **belum diuji di OpenLiteSpeed** — uji satu situs CyberPanel dulu.
+  `.htaccess` root lama (dulu diabaikan git) tertimpa versi forwarder saat `git pull`.
+- Folder `public/desa` berisi symlink ke `desa/…` (dibuat migrasi). Hosting yang melarang symlink membuat unggahan tidak tampil.
+- Upgrade situs 2607 → 2709 berjalan lewat migrasi otomatis pada permintaan pertama; uji dengan salinan situs nyata.
+
+## Riwayat: isi `satima-umum` (di atas Rilis-v2607.0.2)
 
 | Commit | Perubahan | Alasan |
 |---|---|---|
@@ -87,16 +136,22 @@ mode gambar QR terbaca; pratinjau tidak menambah baris `urls`.
 
 ## Merawat saat OpenSID rilis baru
 
+Cara yang dipakai untuk 2709 (port otomatis lewat merge, konflik = titik yang perlu diputuskan):
+
 ```sh
-git fetch upstream                                  # upstream = https://github.com/OpenSID/OpenSID.git
-git checkout -b satima-umum-<versi> <tag/branch rilis baru>
-git cherry-pick <commit Satima satu per satu>       # lewati yang sudah diperbaiki OpenSID
+# 1. commit pohon rilis baru (dengan vendor/) berinduk pada commit dasar rilis sebelumnya
+git --work-tree=<folder-rilis> add -A && git commit-tree <tree> -p <commit dasar lama>   # lihat commit "Upstream: …"
+# 2. merge ke branch Satima
+git checkout satima-umum-kekeran && git merge --no-commit <commit upstream baru>
+# 3. vendor/ & composer.* ikut rilis; lalu tambal ulang
+php bin/satima/tambal-vendor.php
 ```
-Cek dulu: rute `captcha` & `app/Http/Controllers/Controller.php` sudah ada di rilis baru? Endpoint rentan lama
-(`dokumen_web`, `tampil/`, `unduh/`) tidak kembali? `PlaywrightController` masih dibatasi ENVIRONMENT?
-Jalankan `composer audit --locked`; bila vendor rilis baru masih rentan, ulangi pembaruan vendor di atas (dan cek apakah
-backport `illuminate/mail` masih diperlukan — hapus dari `config.audit.ignore` & `storage/app/vendor/illuminate/` bila sudah tidak).
+Cek setelah merge: `VERSI_DATABASE` (ambil yang terbesar), `Sistem::syaratPhp()`, apakah rilis baru sudah
+memperbaiki sendiri item di tabel di atas (bila ya, buang patch Satima), `bootstrap/cache/services.php` memuat
+`SatimaServiceProvider`. Lalu cek advisori vendor (`composer audit`), `php -l` dengan PHP target, pasang di DB
+kosong, dan jelajahi halaman admin dalam mode development (`CI_ENV=development`) supaya Deprecated terlihat.
 
 **Jangan** memakai branch `teknis/rilis-2701-integrasi` untuk produksi: masih tahap integrasi, dibuat dari kode
 Premium v2601.0.2 sehingga tidak membawa perbaikan keamanan 2607.0.1 & 2607.0.2, butuh PHP ≥ 8.2, sistem
-migrasi baru, dan membuang modul Anjungan/Pelanggan/BukuTamu.
+migrasi baru, dan membuang modul Anjungan/Pelanggan/BukuTamu. (Zip 2709 berbeda: lini umum setelah 2609, membawa
+perbaikan keamanan, rute rentan lama `dokumen_web`/`tampil` tidak kembali — tetapi tetap pra-rilis.)
