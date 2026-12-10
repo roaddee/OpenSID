@@ -1,0 +1,20 @@
+{
+	"name": "satima/surat-tte",
+	"description": "Modul Surat TTE (e-Surat kabupaten) untuk OpenSID edisi Satima",
+	"license": "GPL-3.0-or-later",
+	"type": "library",
+	"keywords": [
+		"surat",
+		"tte",
+		"modules",
+		"opensid"
+	],
+	"require": {
+		"php": "^8.4"
+	},
+	"minimum-stability": "dev",
+	"prefer-stable": true,
+	"config": {
+		"sort-packages": true
+	}
+}

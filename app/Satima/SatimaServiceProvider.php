@@ -11,6 +11,7 @@
 
 namespace App\Satima;
 
+use App\Satima\SuratTte\TitikSurat;
 use App\Services\Kapabilitas\GerbangFitur;
 use Illuminate\Encryption\Encrypter;
 use Illuminate\Support\ServiceProvider;
@@ -33,6 +34,10 @@ class SatimaServiceProvider extends ServiceProvider
     {
         // decrypt() tanpa object injection (dulu di illuminate_helper.php 2607)
         $this->app->extend('encrypter', static fn (Encrypter $encrypter): Encrypter => $encrypter instanceof EncrypterAman ? $encrypter : EncrypterAman::dari($encrypter));
+
+        // Titik C1–C8 alur surat TTE e-Surat kabupaten. Bawaan: tanpa efek (perilaku asli OpenSID);
+        // Modules/SuratTte menggantinya lewat extend() saat aktif.
+        $this->app->singleton(TitikSurat::class);
     }
 
     public function boot(): void

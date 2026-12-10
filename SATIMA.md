@@ -41,7 +41,7 @@ Deprecated/Warning; uji fungsional decrypt, 429, QR, lampiran; `.htaccess` 25/25
 | `Migrasi_2026120981`: menu Layanan Pelanggan & Pendaftaran Kerjasama disembunyikan (`hidden = 2`) | modul Pelanggan (langganan OpenDesa) dibuang → menu 404 |
 | PHP 8.5: kunci array `null`, `Pdo\Mysql::ATTR_SSL_CA`, hapus 31 `imagedestroy`/`curl_close`/`finfo_close`/`xml_parser_free` | deprecated 8.5; dengan `display_errors` menyala, 2709 asli langsung "headers already sent" |
 
-`VERSI_DATABASE` = `2026120981` (migrasi Satima berakhiran **81**). Migrasi otomatis 2709 hanya jalan bila nilai ini
+`VERSI_DATABASE` = `2026120981` (migrasi Satima berakhiran **81**; kini `2026121081`, lihat Modul Surat TTE). Migrasi otomatis 2709 hanya jalan bila nilai ini
 belum tercatat, jadi setiap migrasi Satima baru wajib menaikkannya. Saat merge rilis OpenSID, ambil nilai terbesar.
 
 ### Catatan pemasangan
@@ -52,6 +52,36 @@ belum tercatat, jadi setiap migrasi Satima baru wajib menaikkannya. Saat merge r
   `.htaccess` root lama (dulu diabaikan git) tertimpa versi forwarder saat `git pull`.
 - Folder `public/desa` berisi symlink ke `desa/…` (dibuat migrasi). Hosting yang melarang symlink membuat unggahan tidak tampil.
 - Upgrade situs 2607 → 2709 berjalan lewat migrasi otomatis pada permintaan pertama; uji dengan salinan situs nyata.
+
+## Modul Surat TTE — alur surat ber-TTE lewat e-Surat kabupaten (pilot Kekeran)
+
+Rancangan (M0) dan keputusan §9 ada di brief `Brief Kekeran - Alur Surat TTE e-Surat Kabupaten.md` dan dokumen
+rancangan M0. Nomor surat jalur ini berasal dari e-Surat kabupaten; tahap alur disimpan di tabel modul, status bawaan
+`permohonan_surat`/`log_surat` hanya diselaraskan.
+
+### M1 — fondasi modul (10 Des 2026)
+
+| Perubahan | Keterangan |
+|---|---|
+| `Modules/SuratTte/` (baru) | kerangka modul (acuan Kehadiran), 4 tabel `satima_surat_tte_format`, `satima_surat_tte`, `satima_surat_kadus`, `satima_surat_tte_log`; migrasi idempoten `return new class`, dibungkus try/catch; rujukan ke tabel inti tanpa FK (hanya `config_id` lewat macro `configId()`) |
+| Seeder modul | menu **Surat TTE Kabupaten → Format Surat TTE** (`surat_tte_format`), setelan kategori `Surat TTE`: `satima_surat_tte_aktif` (bawaan **Tidak**), `satima_surat_tte_placeholder`, `satima_surat_tte_maks_mb`; nilai yang sudah diatur desa tidak ditimpa |
+| Grup Kepala Dusun | memakai grup sistem bawaan 2709 `kepala-dusun` (dibatasi per dusun lewat `batasi_wilayah`/`akses_wilayah`). Seeder hanya **menambah** akses menu modul bila belum ada; akses bawaan grup tidak diubah. Daftar menu kadus (`GrupKadusSeeder::MENU_KADUS`) diisi di M2/M5 |
+| Halaman Format Surat TTE | per format TinyMCE: lewat e-Surat (ya/tidak), perlu persetujuan kadus, isian penentu dusun (bawaan: domisili pemohon), placeholder nomor pratinjau |
+| `app/Satima/SuratTte/TitikSurat.php` (baru) | jembatan titik inti C1–C8. Bawaan tanpa efek; didaftarkan singleton di `SatimaServiceProvider`. Modul menggantinya lewat `extend()` dengan `TitikSuratModul` hanya bila `satima_surat_tte_aktif` = Ya dan tabel modul sudah ada. Panggil dari inti dengan `\App\Satima\SuratTte\TitikSurat::pakai()` |
+| `Migrasi_2026121081`, `VERSI_DATABASE` = `2026121081` | hanya untuk memicu migrasi (tabel/menu/setelan dibuat migrasi modul lewat `Migrasi_module`) |
+| `.gitignore` | `Modules/*` diabaikan kecuali daftar putih → `Modules/SuratTte/` ditambahkan |
+
+Controller modul meng-extend `Admin_Controller`, bukan `AdminModulController`: `ModulTrait::activate()` menolak modul
+yang tidak ada di `MODUL_BAWAAN` dan tidak berlangganan OpenDesa. Dengan begitu `core_helper.php` tidak perlu diubah.
+
+M1 belum mengubah berkas inti surat (C1–C8 masuk M2–M5), jadi tanpa modul atau dengan setelan mati semua surat
+berjalan seperti bawaan.
+
+Diuji di PHP 8.5.13 + MariaDB 10.11 (`CI_ENV=development`): `opensid:desa-baru` di DB kosong lalu migrasi ulang, dan
+migrasi dari 2026120981 dua kali, tanpa galat/Deprecated; Analisis, Anjungan, BukuTamu, Kehadiran, Lapak tetap
+termigrasi (SuratTte berjalan paling akhir); halaman Format Surat TTE, form, simpan, saring jalur, modal setelan, serta
+`surat`, `keluar`, `permohonan_surat_admin`, `surat_master` tanpa Deprecated/Warning; folder modul dihapus → TitikSurat
+kembali ke bawaan. Salinan situs Kekeran belum diuji (M7).
 
 ## Riwayat: isi `satima-umum` (di atas Rilis-v2607.0.2)
 

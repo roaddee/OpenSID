@@ -130,6 +130,9 @@ Modules/*
 !Modules/Pelanggan/**
 !Modules/DTSEN/
 !Modules/DTSEN/**
+# Satima: modul Surat TTE (e-Surat kabupaten)
+!Modules/SuratTte/
+!Modules/SuratTte/**
 
 # Do not ignore specific files
 !Modules/.gitkeep
