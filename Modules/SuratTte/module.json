@@ -1,0 +1,12 @@
+{
+    "name": "SuratTte",
+    "alias": "Modul Surat TTE",
+    "description": "Alur surat ber-TTE lewat e-Surat kabupaten: persetujuan kadus, nomor dari e-Surat, arsip PDF ber-TTE (Satima)",
+    "keywords": ["surat", "tte", "e-surat", "kadus", "satima"],
+    "priority": 0,
+    "providers": [],
+    "files": [],
+    "marketplace": false,
+    "removable": false,
+    "version": "0.1.0"
+}
