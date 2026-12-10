@@ -148,6 +148,9 @@ phpstan.neon
 
 # ignore favicon.ico
 favicon.ico
+# Satima: favicon bawaan OpenSID untuk installer & sumber copyFavicon() (tertimpa favicon desa setelah logo diunggah)
+!/public/favicon.ico
+!/public/assets/files/logo/favicon.ico
 
 # Node.js dependencies
 node_modules/
