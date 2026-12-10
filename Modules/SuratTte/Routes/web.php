@@ -19,3 +19,18 @@ Route::group('surat_tte_format', ['namespace' => 'SuratTte/BackEnd'], static fun
     Route::get('/form/{id}', 'SuratTteFormatController@form')->name('surat_tte_format.form');
     Route::post('/update/{id}', 'SuratTteFormatController@update')->name('surat_tte_format.update');
 });
+
+// Surat TTE Kabupaten > Antrean Kepala Dusun
+Route::group('surat_tte_kadus', ['namespace' => 'SuratTte/BackEnd'], static function (): void {
+    Route::get('/', 'SuratTteKadusController@index')->name('surat_tte_kadus.index');
+    Route::post('/datatables', 'SuratTteKadusController@datatables')->name('surat_tte_kadus.datatables');
+    Route::get('/detail/{id}', 'SuratTteKadusController@detail')->name('surat_tte_kadus.detail');
+    Route::post('/setujui/{id}', 'SuratTteKadusController@setujui')->name('surat_tte_kadus.setujui');
+    Route::post('/tolak/{id}', 'SuratTteKadusController@tolak')->name('surat_tte_kadus.tolak');
+});
+
+// Surat TTE Kabupaten > Register Pengantar Kadus
+Route::group('surat_tte_pengantar', ['namespace' => 'SuratTte/BackEnd'], static function (): void {
+    Route::get('/', 'SuratTtePengantarController@index')->name('surat_tte_pengantar.index');
+    Route::post('/datatables', 'SuratTtePengantarController@datatables')->name('surat_tte_pengantar.datatables');
+});

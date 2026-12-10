@@ -13,8 +13,10 @@
 
 namespace Modules\SuratTte\Providers;
 
+use App\Models\PermohonanSurat;
 use App\Satima\SuratTte\TitikSurat;
 use Illuminate\Support\ServiceProvider;
+use Modules\SuratTte\Listeners\PermohonanSuratObserver;
 use Modules\SuratTte\Services\TitikSuratModul;
 
 class SuratTteServiceProvider extends ServiceProvider
@@ -35,5 +37,9 @@ class SuratTteServiceProvider extends ServiceProvider
         $this->mergeConfigFrom(__DIR__ . '/../Config/config.php', $this->moduleNameLower);
 
         $this->loadViewsFrom(FCPATH . 'Modules' . DIRECTORY_SEPARATOR . $this->moduleName . DIRECTORY_SEPARATOR . 'Views', $this->moduleNameLower);
+
+        // Permohonan warga masuk tahap kadus, pengajuan ulang setelah ditolak, dan pembatalan.
+        // Observer memeriksa sendiri apakah alur aktif dan format ini lewat e-Surat.
+        PermohonanSurat::observe(PermohonanSuratObserver::class);
     }
 }
