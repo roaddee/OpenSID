@@ -25,5 +25,6 @@ class SuratTteSeeder extends Seeder
         $this->call(ModulSeeder::class);
         $this->call(SettingSeeder::class);
         $this->call(GrupKadusSeeder::class);
+        $this->call(IsianSuratSeeder::class);
     }
 }

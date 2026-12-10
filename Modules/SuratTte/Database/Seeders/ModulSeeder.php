@@ -24,7 +24,10 @@ class ModulSeeder extends Seeder
 {
     use Migrator;
 
-    public const SLUG_INDUK = 'surat-tte';
+    public const SLUG_INDUK     = 'surat-tte';
+    public const SLUG_KADUS     = 'surat-tte-kadus';
+    public const SLUG_PENGANTAR = 'surat-tte-pengantar';
+    public const SLUG_FORMAT    = 'surat-tte-format';
 
     public function run(): void
     {
@@ -43,8 +46,26 @@ class ModulSeeder extends Seeder
 
         $this->createModuls([
             [
+                'modul'       => 'Antrean Kepala Dusun',
+                'slug'        => self::SLUG_KADUS,
+                'url'         => 'surat_tte_kadus',
+                'ikon'        => 'fa-check-square-o',
+                'urut'        => 1,
+                'level'       => 2,
+                'parent_slug' => self::SLUG_INDUK,
+            ],
+            [
+                'modul'       => 'Register Pengantar Kadus',
+                'slug'        => self::SLUG_PENGANTAR,
+                'url'         => 'surat_tte_pengantar',
+                'ikon'        => 'fa-list-ol',
+                'urut'        => 2,
+                'level'       => 2,
+                'parent_slug' => self::SLUG_INDUK,
+            ],
+            [
                 'modul'       => 'Format Surat TTE',
-                'slug'        => 'surat-tte-format',
+                'slug'        => self::SLUG_FORMAT,
                 'url'         => 'surat_tte_format',
                 'ikon'        => 'fa-cog',
                 'urut'        => 9,

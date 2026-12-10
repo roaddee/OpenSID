@@ -14,6 +14,8 @@
 namespace Modules\SuratTte\Services;
 
 use App\Satima\SuratTte\TitikSurat;
+use Illuminate\Contracts\Database\Query\Builder;
+use Modules\SuratTte\Enums\Tahap;
 use Illuminate\Support\Facades\Schema;
 use Modules\SuratTte\Models\SuratTteFormat;
 use Throwable;
@@ -23,8 +25,8 @@ defined('BASEPATH') || exit('No direct script access allowed');
 /**
  * Implementasi TitikSurat milik modul, dipasang lewat container hanya bila alur surat TTE aktif.
  *
- * M1 baru mengisi penentuan jalur per format surat. Titik lain (cetak, antrean admin, permohonan,
- * nomor, arsip warga) masih mewarisi perilaku bawaan sampai tahap M2–M5.
+ * Terisi: penentuan jalur per format surat (M1), saringan antrean admin C5 (M2). Titik lain (cetak,
+ * permohonan, nomor, arsip warga) masih mewarisi perilaku bawaan sampai tahap M3–M5.
  */
 class TitikSuratModul extends TitikSurat
 {
@@ -57,5 +59,18 @@ class TitikSuratModul extends TitikSurat
         }
 
         return $this->jalur[$formatSuratId] ??= SuratTteFormat::aktif()->where('format_surat_id', $formatSuratId)->exists();
+    }
+
+    /**
+     * C5: permohonan yang masih menunggu keputusan kepala dusun tidak tampil di antrean admin.
+     */
+    public function saringAntreanAdmin(Builder $query): Builder
+    {
+        return $query->whereNotExists(static function ($sub): void {
+            $sub->selectRaw('1')
+                ->from('satima_surat_tte')
+                ->whereColumn('satima_surat_tte.permohonan_id', 'permohonan_surat.id')
+                ->where('satima_surat_tte.tahap', Tahap::MENUNGGU_KADUS->value);
+        });
     }
 }

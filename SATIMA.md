@@ -83,6 +83,29 @@ termigrasi (SuratTte berjalan paling akhir); halaman Format Surat TTE, form, sim
 `surat`, `keluar`, `permohonan_surat_admin`, `surat_master` tanpa Deprecated/Warning; folder modul dihapus → TitikSurat
 kembali ke bawaan. Salinan situs Kekeran belum diuji (M7).
 
+### M2 — verifikasi kepala dusun (10 Des 2026)
+
+| Perubahan | Keterangan |
+|---|---|
+| `Listeners/PermohonanSuratObserver` | observer `PermohonanSurat` (didaftarkan di provider modul). Permohonan warga baru (status 1) untuk format jalur e-Surat → baris `satima_surat_tte` tahap **Menunggu Kepala Dusun** (atau langsung Antrean Admin bila format tidak memakai kadus). Status 0→1 (warga memperbaiki) membuka putaran kadus baru; status 5 → Dibatalkan. Galat ditangkap & dicatat, permohonan inti tetap jalan |
+| `Services/AlurSurat` | satu pintu perubahan tahap: masuk, setujui (nomor + tanggal pengantar wajib, tanggal tidak boleh di masa depan, ditulis juga ke `isian_form` sebagai `nomor_pengantar`/`tanggal_pengantar`), tolak (status permohonan 0 + alasan, pesan & notifikasi Layanan Mandiri ke warga), ajukan ulang, batal; setiap langkah dicatat di `satima_surat_tte_log` |
+| Dusun penentu | dari isian penentu format (mis. **Dusun Lokasi Usaha** untuk SKU, keputusan 6A), bila kosong dari domisili pemohon |
+| `Services/AksesKadus` | kadus = akun aktif dengan `batasi_wilayah` dan `akses_wilayah` mencakup dusun itu, serta punya akses ubah menu Antrean Kepala Dusun. Kadus hanya melihat/memutus dusunnya (juga lewat URL langsung → 404). Akun tanpa batas wilayah (admin) hanya boleh memutus **atas nama kadus** bila dusun itu belum punya akun kadus; tercatat di riwayat |
+| Menu baru | **Antrean Kepala Dusun** (`surat_tte_kadus`: daftar, detail, setujui, tolak) dan **Register Pengantar Kadus** (`surat_tte_pengantar`, saring dusun/tahun, tanda *ganda* bila nomor pengantar sama di dusun & tahun yang sama). Grup `kepala-dusun`: antrean = ubah, register = baca |
+| Isian SKU | seeder menambah isian *Pilihan Referensi* `[form_dusun_lokasi_usaha]` ke `sistem-surat-keterangan-usaha` bila belum ada (dipasang lagi bila pembaruan inti menimpa format) |
+| **C5** `Permohonan_surat_admin` (`// Satima: C5`, 2 tempat) | datatables dan `periksa()` dibungkus `TitikSurat::pakai()->saringAntreanAdmin()`: permohonan yang masih menunggu kadus tidak tampil di antrean admin dan `periksa/{id}` → 404 |
+
+Catatan: grup bawaan `kepala-dusun` berstatus nonaktif, tetapi login inti hanya memeriksa `user.active`, jadi modul
+juga tidak menyaring status grup. Notifikasi admin "permohonan baru" bawaan masih muncul untuk permohonan yang menunggu
+kadus (tidak diubah, supaya inti tetap kecil). Kode isian `[form_nomor_pengantar]`/`[form_tanggal_pengantar]` di format
+surat menyusul di M3.
+
+Diuji di PHP 8.5.13 + MariaDB 10.11 (`CI_ENV=development`): migrasi dua kali (isian SKU & akses tidak ganda); SKU warga
+Kelod dengan usaha di Kaja masuk antrean kadus Kaja; kadus Kaja tidak bisa membuka/menyetujui permohonan Kelod (404);
+setujui → Antrean Admin + register; tolak → permohonan Belum Lengkap + pesan warga; ajukan ulang → putaran 2; batal →
+Dibatalkan; dusun tanpa kadus → peringatan + admin setujui atas nama; antrean admin & `periksa` menyembunyikan yang
+menunggu kadus.
+
 ### Favicon bawaan (10 Des 2026)
 
 `public/favicon.ico` dan `public/assets/files/logo/favicon.ico` (dari `opensid_logo.png`, 16–64 px) kini dilacak git;

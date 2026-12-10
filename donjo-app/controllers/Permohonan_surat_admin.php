@@ -68,7 +68,8 @@ class Permohonan_surat_admin extends Admin_Controller
     public function datatables()
     {
         if ($this->input->is_ajax_request()) {
-            return datatables(PermohonanSurat::select('permohonan_surat.*')->with(['penduduk:id,nik,nama', 'surat:id,nama'])->status((string) $this->input->post_get('status')))
+            // Satima: C5 — permohonan alur surat TTE yang masih menunggu kepala dusun tidak masuk antrean admin.
+            return datatables(\App\Satima\SuratTte\TitikSurat::pakai()->saringAntreanAdmin(PermohonanSurat::select('permohonan_surat.*')->with(['penduduk:id,nik,nama', 'surat:id,nama'])->status((string) $this->input->post_get('status'))))
                 ->addIndexColumn()
                 ->addColumn('aksi', static function ($row): string {
                     $aksi = '';
@@ -161,7 +162,8 @@ class Permohonan_surat_admin extends Admin_Controller
     public function periksa($id = ''): void
     {
         // Cek hanya status = 1 (sedang diperiksa) yg boleh di proses
-        $periksa = PermohonanSurat::whereStatus(PermohonanSurat::SEDANG_DIPERIKSA)->find($id);
+        // Satima: C5 — permohonan yang masih menunggu kepala dusun tidak bisa diperiksa admin (juga lewat URL langsung).
+        $periksa = \App\Satima\SuratTte\TitikSurat::pakai()->saringAntreanAdmin(PermohonanSurat::whereStatus(PermohonanSurat::SEDANG_DIPERIKSA))->find($id);
 
         if (! $id || ! $periksa) {
             show_404();

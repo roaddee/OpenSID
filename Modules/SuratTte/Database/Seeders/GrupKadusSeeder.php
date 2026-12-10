@@ -31,19 +31,18 @@ class GrupKadusSeeder extends Seeder
     public const SLUG_GRUP = 'kepala-dusun';
 
     /**
-     * Menu modul untuk kadus: slug => tingkat akses. Antrean kadus ditambahkan di M2, arsip kadus di M5.
+     * Menu modul untuk kadus: slug => tingkat akses (antrean & register: M2, arsip kadus: M5).
      *
      * @var array<string, int>
      */
-    public const MENU_KADUS = [];
+    public const MENU_KADUS = [
+        ModulSeeder::SLUG_KADUS     => GrupAkses::UBAH,
+        ModulSeeder::SLUG_PENGANTAR => GrupAkses::BACA,
+    ];
 
     public function run(): void
     {
         Model::unguard();
-
-        if (self::MENU_KADUS === []) {
-            return;
-        }
 
         $grupId = UserGrup::getGrupId(self::SLUG_GRUP);
         if (! $grupId) {
