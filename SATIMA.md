@@ -83,6 +83,15 @@ termigrasi (SuratTte berjalan paling akhir); halaman Format Surat TTE, form, sim
 `surat`, `keluar`, `permohonan_surat_admin`, `surat_master` tanpa Deprecated/Warning; folder modul dihapus → TitikSurat
 kembali ke bawaan. Salinan situs Kekeran belum diuji (M7).
 
+### Favicon bawaan (10 Des 2026)
+
+`public/favicon.ico` dan `public/assets/files/logo/favicon.ico` (dari `opensid_logo.png`, 16–64 px) kini dilacak git;
+`.gitignore` mengabaikan semua `favicon.ico`. Tanpa berkas itu logo halaman pemasangan (`base_url('favicon.ico')`) 404
+bila docroot `public/`, dan `copyFavicon()` saat instalasi menyalin dari sumber yang tidak ada. Setelah desa mengunggah
+logo, `copyFavicon()` menimpa `public/favicon.ico` dengan favicon desa, sehingga `git status` di situs menampilkannya
+berubah; `git pull` tetap jalan selama berkas ini tidak diubah lagi di repo (bila perlu:
+`git update-index --skip-worktree public/favicon.ico`).
+
 ## Riwayat: isi `satima-umum` (di atas Rilis-v2607.0.2)
 
 | Commit | Perubahan | Alasan |
