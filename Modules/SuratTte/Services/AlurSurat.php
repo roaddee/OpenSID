@@ -397,6 +397,160 @@ class AlurSurat
     }
 
     /**
+     * Admin/kades menandai PDF bernomor sudah diunggah ke e-Surat kabupaten (opsional): SIAP_TTE → DIKIRIM_TTE.
+     */
+    public function tandaiDikirim(SuratTte $surat, User $user): void
+    {
+        if ($surat->tahap !== Tahap::SIAP_TTE) {
+            throw new AlurSuratException('Hanya surat berstatus Siap TTE yang bisa ditandai dikirim.');
+        }
+
+        DB::transaction(function () use ($surat, $user): void {
+            $surat->dikirim_pada = Carbon::now();
+            $surat->dikirim_oleh = $user->id;
+            $this->pindah($surat, Tahap::DIKIRIM_TTE);
+            $this->catat($surat, 'tandai_dikirim', Tahap::SIAP_TTE, Tahap::DIKIRIM_TTE, null, $user->id);
+        });
+    }
+
+    /**
+     * Unggah PDF ber-TTE dari e-Surat: arsip OpenSID (log_surat.nama_surat) diarahkan ke berkas ber-TTE sehingga
+     * semua jalur unduh bawaan menyajikan versi ber-TTE. Surat yang sudah ber-TTE boleh diganti berkasnya
+     * (alasan wajib; berkas lama tetap disimpan dan tercatat).
+     *
+     * @param string $berkasSementara path berkas unggahan (tmp)
+     *
+     * @return list<string> peringatan (tidak menolak unggahan)
+     */
+    public function unggahTte(SuratTte $surat, User $user, string $berkasSementara, string $tanggalTte, ?string $alasanGanti = null): array
+    {
+        $ganti = $surat->tahap->berTte();
+        if (! $ganti && ! in_array($surat->tahap, [Tahap::SIAP_TTE, Tahap::DIKIRIM_TTE], true)) {
+            throw new AlurSuratException('Surat ini belum dicetak dengan nomor e-Surat, jadi belum bisa diunggah PDF ber-TTE-nya.');
+        }
+
+        $alasanGanti = trim(strip_tags((string) $alasanGanti));
+        if ($ganti && $alasanGanti === '') {
+            throw new AlurSuratException('Surat ini sudah ber-TTE. Isi alasan penggantian berkas.');
+        }
+
+        if (trim((string) $surat->nomor) === '') {
+            throw new AlurSuratException('Nomor e-Surat surat ini kosong. Batalkan cetak lalu cetak ulang dengan nomor e-Surat.');
+        }
+
+        $ganda = SuratTte::where('nomor', $surat->nomor)->where('id', '!=', $surat->id)->where('tahap', '!=', Tahap::DIBATALKAN->value)->exists();
+        if ($ganda) {
+            throw new AlurSuratException("Nomor e-Surat {$surat->nomor} sudah dipakai surat lain.");
+        }
+
+        $log = $surat->log_surat_id ? LogSurat::whereNull('deleted_at')->find($surat->log_surat_id) : null;
+        if (! $log instanceof LogSurat) {
+            throw new AlurSuratException('Arsip cetakan surat ini tidak ditemukan. Cetak ulang surat bila perlu.');
+        }
+
+        $tanggal = $this->tanggal($tanggalTte, 'Tanggal TTE');
+        if ($surat->tanggal_pengantar && $tanggal->lt($surat->tanggal_pengantar)) {
+            throw new AlurSuratException('Tanggal TTE tidak boleh sebelum tanggal pengantar.');
+        }
+
+        $berkasAsli = $surat->berkas_asli ?: (string) $log->nama_surat;
+        $hasil      = (new PeriksaPdf())->periksa(
+            $berkasSementara,
+            $surat->nomor,
+            FCPATH . LOKASI_ARSIP . basename($berkasAsli),
+            (int) setting('satima_surat_tte_maks_mb') ?: 5
+        );
+
+        $peringatan = $hasil['peringatan'];
+        if ($hasil['sama_dengan_asli'] === false) {
+            $peringatan[] = 'Isi awal PDF ber-TTE tidak sama dengan PDF cetakan OpenSID (wajar bila e-Surat menyusun ulang PDF). Pastikan berkasnya benar.';
+        }
+
+        $namaBaru = preg_replace('/(_tte-[a-z0-9]+)?(_bertte-[a-z0-9]+)?\.pdf$/i', '', basename($berkasAsli)) . '_bertte-' . strtolower(bin2hex(random_bytes(4))) . '.pdf';
+        $tujuan   = FCPATH . LOKASI_ARSIP . $namaBaru;
+        if (! @copy($berkasSementara, $tujuan)) {
+            throw new AlurSuratException('Berkas gagal disimpan ke folder arsip. Periksa izin tulis folder desa/arsip.');
+        }
+
+        try {
+            DB::transaction(function () use ($surat, $user, $log, $berkasAsli, $namaBaru, $hasil, $tanggal, $ganti, $alasanGanti, $peringatan): void {
+                $dari      = $surat->tahap;
+                $berkasLama = $surat->berkas_tte;
+
+                $surat->fill([
+                    'berkas_asli'       => $berkasAsli,
+                    'berkas_tte'        => $namaBaru,
+                    'hash_tte'          => $hasil['hash'],
+                    'tanggal_tte'       => $tanggal->toDateString(),
+                    'tautan_verifikasi' => $hasil['tautan'] ?? $surat->tautan_verifikasi,
+                    'diunggah_pada'     => Carbon::now(),
+                    'diunggah_oleh'     => $user->id,
+                ]);
+
+                // Arsip bawaan menyajikan versi ber-TTE; tte = 1 supaya tidak lagi tampil di antrean TTE bawaan kades.
+                $log->nama_surat     = $namaBaru;
+                $log->tte            = 1;
+                $log->log_verifikasi = null;
+                $log->save();
+
+                if ($ganti) {
+                    $surat->save();
+                    $this->catat($surat, 'ganti_berkas_tte', null, null, 'Berkas lama ' . ($berkasLama ?? '-') . '. Alasan: ' . $alasanGanti, $user->id);
+
+                    return;
+                }
+
+                $this->pindah($surat, Tahap::BER_TTE);
+                $this->catat($surat, 'unggah_tte', $dari, Tahap::BER_TTE, 'Tanggal TTE ' . $tanggal->format('d-m-Y') . ($peringatan === [] ? '' : '. Peringatan: ' . implode(' ', $peringatan)), $user->id);
+
+                $permohonan = $surat->permohonan()->first();
+                if ($permohonan instanceof PermohonanSurat) {
+                    $permohonan->status = PermohonanSurat::SIAP_DIAMBIL;
+                    $permohonan->saveQuietly();
+                }
+            });
+        } catch (Throwable $e) {
+            @unlink($tujuan);
+
+            throw $e;
+        }
+
+        if (! $ganti) {
+            $namaSurat = FormatSurat::withoutGlobalScopes()->where('id', $surat->format_surat_id)->value('nama');
+            $this->beriTahuWarga(
+                (int) ($surat->id_pend_pemohon ?: $surat->id_pend),
+                'Surat ' . $namaSurat . ' Sudah Ber-TTE',
+                'Surat ' . $namaSurat . ' nomor ' . $surat->nomor . ' sudah ditandatangani secara elektronik dan bisa diunduh di menu Arsip Surat Layanan Mandiri.',
+                '/layanan-mandiri/arsip-surat'
+            );
+        }
+
+        return $peringatan;
+    }
+
+    /**
+     * Warga mengunduh PDF ber-TTE dari Layanan Mandiri: unduhan pertama mencatat DIAMBIL.
+     */
+    public function diunduhWarga(SuratTte $surat, ?int $idPend): void
+    {
+        if ($surat->tahap !== Tahap::BER_TTE) {
+            return;
+        }
+
+        DB::transaction(function () use ($surat, $idPend): void {
+            $surat->diambil_pada = Carbon::now();
+            $this->pindah($surat, Tahap::DIAMBIL);
+            $this->catat($surat, 'diunduh_warga', Tahap::BER_TTE, Tahap::DIAMBIL, null, null, $idPend);
+
+            $permohonan = $surat->permohonan()->first();
+            if ($permohonan instanceof PermohonanSurat) {
+                $permohonan->status = PermohonanSurat::SUDAH_DIAMBIL;
+                $permohonan->saveQuietly();
+            }
+        });
+    }
+
+    /**
      * Batal cetak (mis. ada salah isi): arsip log_surat dihapus lunak. Jalur online kembali ke antrean admin
      * (permohonan Sedang Diperiksa) supaya bisa dicetak ulang; jalur offline dibatalkan (buat surat baru).
      */
@@ -491,7 +645,7 @@ class AlurSurat
         $surat->save();
     }
 
-    private function tanggal(string $tanggal): Carbon
+    private function tanggal(string $tanggal, string $label = 'Tanggal surat pengantar'): Carbon
     {
         $tanggal = trim($tanggal);
 
@@ -500,7 +654,7 @@ class AlurSurat
                 $hasil = Carbon::createFromFormat('!' . $format, $tanggal);
                 if ($hasil !== false && $hasil->format($format) === $tanggal) {
                     if ($hasil->isFuture()) {
-                        throw new AlurSuratException('Tanggal surat pengantar tidak boleh melewati hari ini.');
+                        throw new AlurSuratException($label . ' tidak boleh melewati hari ini.');
                     }
 
                     return $hasil;
@@ -512,7 +666,7 @@ class AlurSurat
             }
         }
 
-        throw new AlurSuratException('Tanggal surat pengantar wajib diisi dengan format dd-mm-yyyy.');
+        throw new AlurSuratException($label . ' wajib diisi dengan format dd-mm-yyyy.');
     }
 
     private function pengantarGanda(SuratTte $surat, string $nomor, Carbon $tanggal): bool
@@ -540,32 +694,48 @@ class AlurSurat
      */
     private function beriTahuWargaDitolak(PermohonanSurat $permohonan, string $alasan): void
     {
-        try {
-            $namaSurat = FormatSurat::withoutGlobalScopes()->where('id', $permohonan->id_surat)->value('nama');
-            $subjek    = 'Permohonan Surat ' . $namaSurat . ' Ditolak Kepala Dusun';
-            $owner     = DB::table('tweb_penduduk')->where('id', $permohonan->id_pemohon)->value('nama');
+        $namaSurat = FormatSurat::withoutGlobalScopes()->where('id', $permohonan->id_surat)->value('nama');
 
+        $this->beriTahuWarga(
+            (int) $permohonan->id_pemohon,
+            'Permohonan Surat ' . $namaSurat . ' Ditolak Kepala Dusun',
+            'Alasan: ' . $alasan . '. Silakan perbaiki permohonan Anda lalu ajukan kembali.',
+            '/layanan',
+            $alasan
+        );
+    }
+
+    /**
+     * Pesan Layanan Mandiri + notifikasi aplikasi (bila warga punya akun). Kegagalan hanya dicatat di log.
+     */
+    private function beriTahuWarga(int $idPend, string $subjek, string $pesan, string $payload, ?string $isiNotifikasi = null): void
+    {
+        if ($idPend <= 0) {
+            return;
+        }
+
+        try {
             PesanMandiri::create([
-                'owner'       => $owner,
-                'penduduk_id' => $permohonan->id_pemohon,
+                'owner'       => DB::table('tweb_penduduk')->where('id', $idPend)->value('nama'),
+                'penduduk_id' => $idPend,
                 'subjek'      => $subjek,
-                'komentar'    => 'Alasan: ' . $alasan . '. Silakan perbaiki permohonan Anda lalu ajukan kembali.',
+                'komentar'    => $pesan,
                 'status'      => 2,
                 'tipe'        => 2,
             ]);
 
-            if (PendudukMandiri::where('id_pend', $permohonan->id_pemohon)->exists()) {
+            if (PendudukMandiri::where('id_pend', $idPend)->exists()) {
                 LogNotifikasiMandiri::create([
                     'judul'           => $subjek,
-                    'isi'             => $alasan,
-                    'payload'         => '/layanan',
+                    'isi'             => $isiNotifikasi ?? $pesan,
+                    'payload'         => $payload,
                     'read'            => 0,
-                    'id_user_mandiri' => $permohonan->id_pemohon,
+                    'id_user_mandiri' => $idPend,
                     'created_at'      => date('Y-m-d H:i:s'),
                 ]);
             }
         } catch (Throwable $e) {
-            log_message('error', 'SuratTte: pemberitahuan penolakan ke warga gagal: ' . $e->getMessage());
+            log_message('error', 'SuratTte: pemberitahuan ke warga gagal: ' . $e->getMessage());
         }
     }
 }

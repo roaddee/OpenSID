@@ -16,9 +16,18 @@
 Route::group('surat_tte', ['namespace' => 'SuratTte/BackEnd'], static function (): void {
     Route::get('/', 'SuratTteController@index')->name('surat_tte.index');
     Route::post('/datatables', 'SuratTteController@datatables')->name('surat_tte.datatables');
-    Route::get('/unduh/{id}', 'SuratTteController@unduh')->name('surat_tte.unduh');
+    Route::get('/unduh/{id}/{versi?}', 'SuratTteController@unduh')->name('surat_tte.unduh');
+    Route::post('/tandai/{id}', 'SuratTteController@tandai')->name('surat_tte.tandai');
+    Route::post('/unggah/{id}', 'SuratTteController@unggah')->name('surat_tte.unggah');
     Route::post('/batal/{id}', 'SuratTteController@batal')->name('surat_tte.batal');
     Route::get('/buka/{id}', 'SuratTteController@buka')->name('surat_tte.buka');
+});
+
+// Surat TTE Kabupaten > Arsip Surat TTE (admin: semua; kadus: dusun penentu + dusun domisili warga)
+Route::group('surat_tte_arsip', ['namespace' => 'SuratTte/BackEnd'], static function (): void {
+    Route::get('/', 'SuratTteArsipController@index')->name('surat_tte_arsip.index');
+    Route::post('/datatables', 'SuratTteArsipController@datatables')->name('surat_tte_arsip.datatables');
+    Route::get('/unduh/{id}', 'SuratTteArsipController@unduh')->name('surat_tte_arsip.unduh');
 });
 
 // Surat TTE Kabupaten > Format Surat TTE

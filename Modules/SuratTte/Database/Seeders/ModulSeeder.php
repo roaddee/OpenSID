@@ -29,6 +29,7 @@ class ModulSeeder extends Seeder
     public const SLUG_KADUS     = 'surat-tte-kadus';
     public const SLUG_PENGANTAR = 'surat-tte-pengantar';
     public const SLUG_FORMAT    = 'surat-tte-format';
+    public const SLUG_ARSIP     = 'surat-tte-arsip';
 
     public function run(): void
     {
@@ -70,6 +71,15 @@ class ModulSeeder extends Seeder
                 'url'         => 'surat_tte_pengantar',
                 'ikon'        => 'fa-list-ol',
                 'urut'        => 2,
+                'level'       => 2,
+                'parent_slug' => self::SLUG_INDUK,
+            ],
+            [
+                'modul'       => 'Arsip Surat TTE',
+                'slug'        => self::SLUG_ARSIP,
+                'url'         => 'surat_tte_arsip',
+                'ikon'        => 'fa-archive',
+                'urut'        => 4,
                 'level'       => 2,
                 'parent_slug' => self::SLUG_INDUK,
             ],

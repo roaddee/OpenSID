@@ -31,13 +31,14 @@ class GrupKadusSeeder extends Seeder
     public const SLUG_GRUP = 'kepala-dusun';
 
     /**
-     * Menu modul untuk kadus: slug => tingkat akses (antrean & register: M2, arsip kadus: M5).
+     * Menu modul untuk kadus: slug => tingkat akses (antrean & register: M2, arsip ber-TTE: M4).
      *
      * @var array<string, int>
      */
     public const MENU_KADUS = [
         ModulSeeder::SLUG_KADUS     => GrupAkses::UBAH,
         ModulSeeder::SLUG_PENGANTAR => GrupAkses::BACA,
+        ModulSeeder::SLUG_ARSIP     => GrupAkses::BACA,
     ];
 
     public function run(): void
