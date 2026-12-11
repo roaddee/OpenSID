@@ -469,7 +469,7 @@ class Keluar extends Admin_Controller
 
         $id                 = $this->input->post('id');
         $surat              = LogSurat::withOnly(['formatSurat'])->find($id);
-        $mandiri            = PermohonanSurat::where('id_surat', $surat->id_format_surat)->where('isian_form->nomor', $surat->no_surat)->first();
+        $mandiri            = \App\Satima\SuratTte\TitikSurat::pakai()->permohonanUntuk($surat, static fn () => PermohonanSurat::where('id_surat', $surat->id_format_surat)->where('isian_form->nomor', $surat->no_surat)->first()); // Satima: C6
         $ref_jabatan_kades  = setting('sebutan_kepala_desa');
         $ref_jabatan_sekdes = setting('sebutan_sekretaris_desa');
 
@@ -705,7 +705,7 @@ class Keluar extends Admin_Controller
             $id      = $this->input->post('id');
             $alasan  = $this->input->post('alasan');
             $surat   = LogSurat::find($id);
-            $mandiri = PermohonanSurat::where('id_surat', $surat->id_format_surat)->where('isian_form->nomor', $surat->no_surat)->first();
+            $mandiri = \App\Satima\SuratTte\TitikSurat::pakai()->permohonanUntuk($surat, static fn () => PermohonanSurat::where('id_surat', $surat->id_format_surat)->where('isian_form->nomor', $surat->no_surat)->first()); // Satima: C6
             if ($mandiri == null) {
                 return json([
                     'status'  => false,
@@ -733,7 +733,7 @@ class Keluar extends Admin_Controller
 
         $surat                = LogSurat::find($id);
         $data['surat']        = $surat;
-        $data['mandiri']      = PermohonanSurat::where('id_surat', $surat->id_format_surat)->where('isian_form->nomor', $surat->no_surat)->first();
+        $data['mandiri']      = \App\Satima\SuratTte\TitikSurat::pakai()->permohonanUntuk($surat, static fn () => PermohonanSurat::where('id_surat', $surat->id_format_surat)->where('isian_form->nomor', $surat->no_surat)->first()); // Satima: C6
         $data['individu']     = $surat->penduduk;
         $data['operator']     = ($this->isAdmin->jabatan_id == kades()->id || $this->isAdmin->jabatan_id == sekdes()->id) ? false : true;
         $data['list_dokumen'] = Dokumen::hidup()->where('id_pend', $data['individu']->id)->get();

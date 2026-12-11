@@ -14,7 +14,9 @@
 namespace Modules\SuratTte\Services;
 
 use Admin_Controller;
+use Closure;
 use App\Models\LogSurat;
+use App\Models\PermohonanSurat;
 use App\Satima\SuratTte\TitikSurat;
 use Illuminate\Contracts\Database\Query\Builder;
 use Illuminate\Support\Facades\Schema;
@@ -180,5 +182,82 @@ class TitikSuratModul extends TitikSurat
         }
 
         return $this->nomor[$surat->id];
+    }
+
+    /**
+     * C6: permohonan surat jalur TTE diambil dari kaitan modul (offline: tidak ada); surat lain memakai bawaan.
+     */
+    public function permohonanUntuk(LogSurat $surat, Closure $bawaan): ?PermohonanSurat
+    {
+        $tte = $this->suratTte($surat);
+        if (! $tte instanceof SuratTte) {
+            return $bawaan();
+        }
+
+        return $tte->permohonan_id ? PermohonanSurat::find($tte->permohonan_id) : null;
+    }
+
+    /**
+     * C8: arsip warga = surat bawaan miliknya, tanpa surat jalur TTE yang belum ber-TTE, ditambah surat ber-TTE
+     * yang ia mohonkan untuk orang lain (pemohon bukan subjek).
+     */
+    public function saringArsipWarga(Builder $query, int $idPend): Builder
+    {
+        $berTte = [Tahap::BER_TTE->value, Tahap::DIAMBIL->value];
+
+        return $query
+            ->where(static function ($q) use ($idPend, $berTte): void {
+                $q->where('log_surat.id_pend', $idPend)
+                    ->orWhereIn('log_surat.id', static fn ($sub) => $sub->select('log_surat_id')
+                        ->from('satima_surat_tte')
+                        ->where('id_pend_pemohon', $idPend)
+                        ->whereIn('tahap', $berTte)
+                        ->whereNotNull('log_surat_id'));
+            })
+            ->whereNotIn('log_surat.id', static fn ($sub) => $sub->select('log_surat_id')
+                ->from('satima_surat_tte')
+                ->whereNotIn('tahap', $berTte)
+                ->whereNotNull('log_surat_id'));
+    }
+
+    /**
+     * C8: pemohon (bukan subjek) boleh mengunduh surat ber-TTE yang ia mohonkan.
+     */
+    public function suratWarga(int $id, int $idPend): ?LogSurat
+    {
+        $tte = SuratTte::where('log_surat_id', $id)
+            ->where(static fn ($q) => $q->where('id_pend', $idPend)->orWhere('id_pend_pemohon', $idPend))
+            ->first();
+
+        return $tte instanceof SuratTte ? LogSurat::whereNull('deleted_at')->find($id) : null;
+    }
+
+    /**
+     * C8: surat jalur TTE hanya boleh diunduh warga setelah ber-TTE (walau setelan tte bawaan mati).
+     */
+    public function bolehUnduhWarga(LogSurat $surat): ?bool
+    {
+        $tte = $this->suratTte($surat);
+
+        return $tte instanceof SuratTte ? $tte->tahap->berTte() : null;
+    }
+
+    /**
+     * C8: unduhan pertama warga mencatat tahap DIAMBIL.
+     */
+    public function diunduhWarga(LogSurat $surat, int $idPend): void
+    {
+        $tte = $this->suratTte($surat);
+        if ($tte instanceof SuratTte) {
+            app(AlurSurat::class)->diunduhWarga($tte, $idPend);
+        }
+    }
+
+    /**
+     * Baris modul untuk log_surat ini (tidak bergantung pada format yang masih aktif).
+     */
+    private function suratTte(LogSurat $surat): ?SuratTte
+    {
+        return $surat->id ? SuratTte::where('log_surat_id', $surat->id)->first() : null;
     }
 }

@@ -129,17 +129,20 @@ class Surat extends Mandiri_Controller
     {
         if ($this->input->is_ajax_request()) {
             $isTte = setting('tte');
+            // Satima: C8 — arsip warga lewat jembatan Surat TTE (surat jalur e-Surat tampil setelah ber-TTE, juga di arsip pemohon)
+            $titik = \App\Satima\SuratTte\TitikSurat::pakai();
 
             return datatables(
-                LogSurat::with(['formatSurat', 'pamong'])
-                    ->whereNull('deleted_at')
-                    ->whereIdPend($this->is_login->id_pend)
+                $titik->saringArsipWarga(
+                    LogSurat::with(['formatSurat', 'pamong'])->whereNull('deleted_at'),
+                    (int) $this->is_login->id_pend
+                )
             )
                 ->addIndexColumn()
-                ->addColumn('aksi', static function ($item) use ($isTte) {
+                ->addColumn('aksi', static function ($item) use ($isTte, $titik) {
                     $aksi = '';
 
-                    if ($isTte) {
+                    if ($titik->bolehUnduhWarga($item) ?? $isTte) { // Satima: C8
                         $url = site_url("layanan-mandiri/surat/cetak/{$item->id}");
                         $aksi .= "<a href='{$url}' class='btn bg-fuchsia btn-sm' title='Cetak Surat PDF' target='_blank'><i class='fa fa-file-pdf-o'></i></a>";
                     }
@@ -376,10 +379,18 @@ class Surat extends Mandiri_Controller
 
     public function cetak($id)
     {
-        $surat = $this->layananSuratCetak->milikPenduduk($id, $this->is_login->id_pend);
+        // Satima: C8 — surat jalur e-Surat hanya boleh diunduh setelah ber-TTE; unduhan pertama dicatat
+        $titik = \App\Satima\SuratTte\TitikSurat::pakai();
+        $surat = $titik->suratWarga((int) $id, (int) $this->is_login->id_pend)
+            ?? $this->layananSuratCetak->milikPenduduk($id, $this->is_login->id_pend);
+        if ($titik->bolehUnduhWarga($surat) === false) {
+            show_404();
+        }
 
         // Cek ada file
         if (file_exists(FCPATH . LOKASI_ARSIP . $surat->nama_surat)) {
+            $titik->diunduhWarga($surat, (int) $this->is_login->id_pend); // Satima: C8
+
             return ambilBerkas($surat->nama_surat, $this->controller, null, LOKASI_ARSIP, true);
         }
         echo 'Berkas tidak ditemukan';

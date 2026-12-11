@@ -111,6 +111,45 @@ class AksesKadus
     }
 
     /**
+     * Arsip ber-TTE: kadus dusun penentu (mis. lokasi usaha) DAN kadus dusun domisili warga (subjek atau pemohon)
+     * boleh melihat dan mengunduh.
+     */
+    public function bolehLihatArsip(?User $user, SuratTte $surat): bool
+    {
+        $query = SuratTte::where('satima_surat_tte.id', $surat->id);
+
+        return $this->saringArsip($query, $user)->exists();
+    }
+
+    /**
+     * Saring query arsip satima_surat_tte: dusun penentu atau dusun domisili subjek/pemohon termasuk dusun pengguna.
+     * Domisili dibaca lewat query builder (bukan model Penduduk) supaya tidak ikut tersaring AccessWilayahScope.
+     */
+    public function saringArsip($query, ?User $user)
+    {
+        $dusun = $this->dusunPengguna($user);
+        if ($dusun === null) {
+            return $query;
+        }
+
+        $daftar = $dusun->all() ?: [''];
+
+        return $query->where(static function ($q) use ($daftar): void {
+            $q->whereIn('satima_surat_tte.dusun', $daftar)
+                ->orWhereExists(static function ($sub) use ($daftar): void {
+                    $sub->selectRaw('1')
+                        ->from('tweb_penduduk as dom_p')
+                        ->join('tweb_wil_clusterdesa as dom_w', 'dom_w.id', '=', 'dom_p.id_cluster')
+                        ->where(static function ($w): void {
+                            $w->whereColumn('dom_p.id', 'satima_surat_tte.id_pend')
+                                ->orWhereColumn('dom_p.id', 'satima_surat_tte.id_pend_pemohon');
+                        })
+                        ->whereIn('dom_w.dusun', $daftar);
+                });
+        });
+    }
+
+    /**
      * Saring query satima_surat_tte menurut dusun pengguna.
      */
     public function saring($query, ?User $user)

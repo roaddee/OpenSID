@@ -102,7 +102,7 @@ class Tte extends Tte_Controller
 
         try {
             $data    = LogSurat::where('id', '=', $request['id'])->first();
-            $mandiri = PermohonanSurat::where('id_surat', $data->id_format_surat)->where('isian_form->nomor', $data->no_surat)->first();
+            $mandiri = \App\Satima\SuratTte\TitikSurat::pakai()->permohonanUntuk($data, static fn () => PermohonanSurat::where('id_surat', $data->id_format_surat)->where('isian_form->nomor', $data->no_surat)->first()); // Satima: C6
 
             $response = $this->client->post('api/sign/pdf', [
                 'headers'   => ['X-Requested-With' => 'XMLHttpRequest'],
@@ -191,7 +191,7 @@ class Tte extends Tte_Controller
             $tipe = $request['tipe'] ?? 'layanan_surat';
             $data = $tipe == 'surat_dinas' ? LogSuratDinas::where('id', '=', $request['id'])->first() : LogSurat::where('id', '=', $request['id'])->first();
 
-            $mandiri  = PermohonanSurat::where('id_surat', $data->id_format_surat)->where('isian_form->nomor', $data->no_surat)->first();
+            $mandiri  = \App\Satima\SuratTte\TitikSurat::pakai()->permohonanUntuk($data, static fn () => PermohonanSurat::where('id_surat', $data->id_format_surat)->where('isian_form->nomor', $data->no_surat)->first()); // Satima: C6
             $tag      = TinyMCE::TAG_TTE;
             $tampilan = 'visible';
             if (setting('visual_tte') == 1) {

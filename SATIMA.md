@@ -41,7 +41,7 @@ Deprecated/Warning; uji fungsional decrypt, 429, QR, lampiran; `.htaccess` 25/25
 | `Migrasi_2026120981`: menu Layanan Pelanggan & Pendaftaran Kerjasama disembunyikan (`hidden = 2`) | modul Pelanggan (langganan OpenDesa) dibuang → menu 404 |
 | PHP 8.5: kunci array `null`, `Pdo\Mysql::ATTR_SSL_CA`, hapus 31 `imagedestroy`/`curl_close`/`finfo_close`/`xml_parser_free` | deprecated 8.5; dengan `display_errors` menyala, 2709 asli langsung "headers already sent" |
 
-`VERSI_DATABASE` = `2026120981` (migrasi Satima berakhiran **81**; kini `2026121184`, lihat Modul Surat TTE). Migrasi otomatis 2709 hanya jalan bila nilai ini
+`VERSI_DATABASE` = `2026120981` (migrasi Satima berakhiran **81**; kini `2026121185`, lihat Modul Surat TTE). Migrasi otomatis 2709 hanya jalan bila nilai ini
 belum tercatat, jadi setiap migrasi Satima baru wajib menaikkannya. Saat merge rilis OpenSID, ambil nilai terbesar.
 
 ### Catatan pemasangan
@@ -65,7 +65,7 @@ rancangan M0. Nomor surat jalur ini berasal dari e-Surat kabupaten; tahap alur d
 |---|---|
 | `Modules/SuratTte/` (baru) | kerangka modul (acuan Kehadiran), 4 tabel `satima_surat_tte_format`, `satima_surat_tte`, `satima_surat_kadus`, `satima_surat_tte_log`; migrasi idempoten `return new class`, dibungkus try/catch; rujukan ke tabel inti tanpa FK (hanya `config_id` lewat macro `configId()`) |
 | Seeder modul | menu **Surat TTE Kabupaten → Format Surat TTE** (`surat_tte_format`), setelan kategori `Surat TTE`: `satima_surat_tte_aktif` (bawaan **Tidak**), `satima_surat_tte_placeholder`, `satima_surat_tte_maks_mb`; nilai yang sudah diatur desa tidak ditimpa |
-| Grup Kepala Dusun | memakai grup sistem bawaan 2709 `kepala-dusun` (dibatasi per dusun lewat `batasi_wilayah`/`akses_wilayah`). Seeder hanya **menambah** akses menu modul bila belum ada; akses bawaan grup tidak diubah. Daftar menu kadus (`GrupKadusSeeder::MENU_KADUS`) diisi di M2/M5 |
+| Grup Kepala Dusun | memakai grup sistem bawaan 2709 `kepala-dusun` (dibatasi per dusun lewat `batasi_wilayah`/`akses_wilayah`). Seeder hanya **menambah** akses menu modul bila belum ada; akses bawaan grup tidak diubah. Daftar menu kadus (`GrupKadusSeeder::MENU_KADUS`) diisi di M2 (antrean, register) dan M4 (arsip) |
 | Halaman Format Surat TTE | per format TinyMCE: lewat e-Surat (ya/tidak), perlu persetujuan kadus, isian penentu dusun (bawaan: domisili pemohon), placeholder nomor pratinjau |
 | `app/Satima/SuratTte/TitikSurat.php` (baru) | jembatan titik inti C1–C8. Bawaan tanpa efek; didaftarkan singleton di `SatimaServiceProvider`. Modul menggantinya lewat `extend()` dengan `TitikSuratModul` hanya bila `satima_surat_tte_aktif` = Ya dan tabel modul sudah ada. Panggil dari inti dengan `\App\Satima\SuratTte\TitikSurat::pakai()` |
 | `Migrasi_2026121081`, `VERSI_DATABASE` = `2026121081` | hanya untuk memicu migrasi (tabel/menu/setelan dibuat migrasi modul lewat `Migrasi_module`) |
@@ -135,13 +135,42 @@ Catatan:
 - Pendaftaran service provider: composer view didaftarkan lewat `callAfterResolving('view')`, bukan facade `View`
   saat boot — facade yang dipanggil terlalu awal membuat `View::share` inti (token CSRF) tidak sampai ke view.
 - Bila setelan `tte` bawaan aktif, daftar *masuk* kades bawaan menyaring `tte = 0`, sehingga surat jalur ini bisa
-  muncul di sana; dibereskan bersama C6 (M4).
+  muncul di sana; setelah PDF ber-TTE diunggah (M4) `tte = 1` sehingga hilang dari sana.
 
 Diuji di PHP 8.5.13 (+gd) + MariaDB 10.11 (`CI_ENV=development`): online tanpa nomor (placeholder di pratinjau, cetak
 ditolak), online dengan nomor (PDF, `no_surat` kosong, verifikasi 1, SIAP_TTE, nomor tampil di arsip Keluar), nomor
 ganda ditolak, offline tanpa/dengan pengantar (dusun dari domisili), dua surat warga yang sama di hari yang sama
 (berkas berbeda), cetak dari konsep, batal cetak + cetak ulang nomor sama, unduh PDF, form Layanan Mandiri tanpa isian
 pengantar, format lain tetap nomor register bawaan, modul nonaktif → kolom nomor bawaan.
+
+### M4 — terima PDF ber-TTE, unduh warga, arsip kadus (11 Des 2026)
+
+Mencakup rancangan M4 dan bagian arsip M5. PDF ber-TTE dari e-Surat diunggah admin, menjadi arsip resmi, dan bisa
+diunduh warga serta kadus.
+
+| Perubahan | Keterangan |
+|---|---|
+| Daftar Surat TTE | **Tandai dikirim** (Siap TTE → Dikirim ke e-Surat, opsional); **Unggah TTE** (berkas + tanggal TTE) → Ber-TTE; **Ganti berkas** untuk surat yang sudah ber-TTE (alasan wajib, berkas lama tetap di disk, tercatat `ganti_berkas_tte`); unduh PDF cetakan sebelum TTE (`unduh/{id}/asli`) |
+| `Services/PeriksaPdf` | tolak: bukan PDF (header `%PDF-` + MIME), kosong, melebihi `satima_surat_tte_maks_mb`. Peringatan saja: tanpa `/ByteRange`, nomor e-Surat tidak terbaca di teks PDF (teks mentah + stream FlateDecode), isi awal berkas tidak sama dengan PDF cetakan (TTE PAdES menambah di belakang berkas asli). Tautan verifikasi dibaca dari anotasi `/URI` (hanya yang mengandung verif/tte/bsre/e-surat). Tanpa pustaka tambahan (rancangan awal menyebut smalot/pdfparser; tidak perlu karena teks cetakan html2pdf terbaca langsung) |
+| `AlurSurat::unggahTte()` | berkas disimpan `desa/arsip/<nama>_bertte-xxxxxxxx.pdf`; `berkas_asli`, `berkas_tte`, `hash_tte` (SHA-256), `tanggal_tte` (tidak boleh di masa depan / sebelum tanggal pengantar), `tautan_verifikasi`; `log_surat.nama_surat` diarahkan ke berkas ber-TTE (semua jalur unduh bawaan menyajikan versi ber-TTE), `log_surat.tte = 1`; permohonan → Siap Diambil; pesan + notifikasi ke warga (pemohon, atau subjek untuk offline) |
+| **C6** `Keluar::verifikasi/kembalikan/periksa`, `external_api/Tte::sign_invisible/sign_visible` (`// Satima: C6`) | `TitikSurat::permohonanUntuk($surat, fn () => <pencocokan nomor bawaan>)`: surat jalur TTE memakai kaitan `permohonan_id` modul (offline: tanpa permohonan), bukan `isian_form->nomor == no_surat` yang salah pasang saat nomor kosong |
+| **C8** `fmandiri/Surat::arsip()` dan `cetak()` (`// Satima: C8`) | arsip warga lewat `saringArsipWarga($query, $idPend)`: surat jalur TTE disembunyikan sebelum ber-TTE; surat ber-TTE yang dimohonkan warga untuk orang lain ikut tampil (`id_pend_pemohon`). Tombol unduh untuk surat ber-TTE walau setelan `tte` bawaan mati; unduh surat jalur TTE sebelum ber-TTE → 404; unduhan pertama → tahap Sudah Diambil + permohonan Sudah Diambil |
+| Menu **Arsip Surat TTE** (`surat_tte_arsip`) | surat ber-TTE. Admin: semua. Kadus: surat yang dusun penentunya (mis. lokasi usaha SKU) **atau** dusun domisili subjek/pemohon termasuk dusun aksesnya (domisili dibaca lewat query builder, tidak tersaring `AccessWilayahScope`). Cari nomor pengantar, saring dusun/tahun TTE, unduh/cetak lewat controller berotorisasi |
+| `Migrasi_2026121185`, `VERSI_DATABASE` = `2026121185` | memicu migrasi modul (menu Arsip Surat TTE; seeder grup `kepala-dusun` menambah akses Baca). Grup kustom (mis. Kasun) harus dicentang manual |
+
+Catatan:
+- Koreksi nomor e-Surat setelah cetak = **Batal cetak** lalu cetak ulang (M3); setelah ber-TTE nomor tidak bisa diubah.
+- Hak unggah kades mengikuti hak akses menu Daftar Surat TTE grupnya (tidak ada setelan terpisah).
+- Bila setelan `tte` bawaan aktif, surat jalur ini masih bisa tampil di daftar *masuk* kades bawaan selama Siap TTE /
+  Dikirim (sebelum diunggah); setelah unggah `tte = 1` sehingga hilang dari sana.
+
+Diuji di PHP 8.5.13 + MariaDB 10.11 (`CI_ENV=development`): unggah bukan PDF ditolak, tanggal TTE masa depan ditolak,
+tandai dikirim, unggah ber-`/ByteRange` (tautan verifikasi terbaca, tanpa catatan), unggah PDF surat lain (3 catatan:
+tanpa tanda tangan, nomor tidak terbaca, isi berbeda), ganti berkas tanpa/dengan alasan, arsip admin (2), kadus dusun
+penentu KAJA (1, surat TENGAH → 404), kadus dusun domisili KELOD melihat surat SKU berlokasi usaha KAJA, cari nomor
+pengantar, warga mengunduh surat ber-TTE (berkas = berkas unggahan, tahap Sudah Diambil, permohonan status 4), surat
+orang lain → 404, pemohon bukan subjek melihat & mengunduh, surat jalur TTE belum ber-TTE tersembunyi dari arsip warga,
+C6 (offline → tanpa permohonan; online → permohonan yang benar), modul nonaktif → arsip warga & Keluar bawaan.
 
 ### Perbaikan skema log_notifikasi_mandiri (11 Des 2026)
 

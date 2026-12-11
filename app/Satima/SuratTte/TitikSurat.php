@@ -13,6 +13,7 @@ namespace App\Satima\SuratTte;
 
 use App\Models\LogSurat;
 use App\Models\PermohonanSurat;
+use Closure;
 use Illuminate\Contracts\Database\Query\Builder;
 
 /**
@@ -118,11 +119,15 @@ class TitikSurat
     }
 
     /**
-     * C6: permohonan yang terkait dengan surat ini, atau null untuk memakai pencocokan nomor bawaan.
+     * C6: permohonan yang terkait dengan surat ini. Bawaan: pencocokan nomor inti ($bawaan). Untuk surat jalur
+     * TTE (no_surat kosong) pencocokan nomor bisa salah pasang, jadi modul memakai kaitan yang disimpannya
+     * (null untuk surat offline tanpa permohonan).
+     *
+     * @param Closure(): ?PermohonanSurat $bawaan
      */
-    public function permohonanUntuk(LogSurat $surat): ?PermohonanSurat
+    public function permohonanUntuk(LogSurat $surat, Closure $bawaan): ?PermohonanSurat
     {
-        return null;
+        return $bawaan();
     }
 
     /**
@@ -134,15 +139,24 @@ class TitikSurat
     }
 
     /**
-     * C8: saring arsip surat di Layanan Mandiri (menyembunyikan surat jalur TTE sebelum ber-TTE).
+     * C8: arsip surat di Layanan Mandiri untuk penduduk ini. Bawaan: surat dengan id_pend penduduk tersebut.
      */
-    public function saringArsipWarga(Builder $query): Builder
+    public function saringArsipWarga(Builder $query, int $idPend): Builder
     {
-        return $query;
+        return $query->where('id_pend', $idPend);
     }
 
     /**
-     * C8: boleh tidaknya warga mengunduh surat ini; null = ikuti aturan bawaan.
+     * C8: surat yang boleh diunduh warga ini di luar aturan bawaan (mis. pemohon yang bukan subjek surat);
+     * null = cari dengan aturan bawaan.
+     */
+    public function suratWarga(int $id, int $idPend): ?LogSurat
+    {
+        return null;
+    }
+
+    /**
+     * C8: boleh tidaknya warga mengunduh surat ini; null = ikuti aturan bawaan (setelan tte).
      */
     public function bolehUnduhWarga(LogSurat $surat): ?bool
     {
@@ -152,7 +166,7 @@ class TitikSurat
     /**
      * C8: dipanggil saat warga mengunduh surat dari Layanan Mandiri.
      */
-    public function diunduhWarga(LogSurat $surat): void
+    public function diunduhWarga(LogSurat $surat, int $idPend): void
     {
     }
 }
