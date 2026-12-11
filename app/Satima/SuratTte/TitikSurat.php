@@ -169,4 +169,12 @@ class TitikSurat
     public function diunduhWarga(LogSurat $surat, int $idPend): void
     {
     }
+
+    /**
+     * C8: tombol status (dan unduh) permohonan di daftar Permohonan Surat Layanan Mandiri; null = tampilan bawaan.
+     */
+    public function aksiPermohonanWarga(PermohonanSurat $permohonan): ?string
+    {
+        return null;
+    }
 }

@@ -254,6 +254,45 @@ class TitikSuratModul extends TitikSurat
     }
 
     /**
+     * C8: daftar Permohonan Surat warga untuk surat jalur e-Surat. Status menunjukkan posisi surat
+     * (kepala dusun → admin → e-Surat → siap diunduh) dan tombol unduh tampil begitu PDF ber-TTE tersedia.
+     */
+    public function aksiPermohonanWarga(PermohonanSurat $permohonan): ?string
+    {
+        $tte = $permohonan->id ? SuratTte::where('permohonan_id', $permohonan->id)->first() : null;
+        if (! $tte instanceof SuratTte || $tte->tahap === Tahap::DIBATALKAN) {
+            return null;
+        }
+
+        $dusun = $tte->dusun ? ' ' . $tte->dusun : '';
+
+        [$label, $kelas, $ikon, $langkah, $keterangan] = match ($tte->tahap) {
+            Tahap::MENUNGGU_KADUS => ['Di Kepala Dusun', 'btn-info', 'fa-spinner', 1, 'Menunggu persetujuan Kepala Dusun' . $dusun . '.'],
+            Tahap::DITOLAK_KADUS  => ['Lengkapi Surat', 'bg-navy', 'fa-info-circle', 1, 'Ditolak Kepala Dusun' . $dusun . ': ' . ($permohonan->alasan ?: '-') . '. Perbaiki lalu ajukan kembali.'],
+            Tahap::ANTREAN_ADMIN  => ['Diperiksa Admin', 'btn-info', 'fa-spinner', 2, 'Disetujui Kepala Dusun' . $dusun . ', sedang diperiksa admin desa.'],
+            Tahap::SIAP_TTE, Tahap::DIKIRIM_TTE => ['Proses TTE', 'bg-purple', 'fa-edit', 3, 'Surat sudah bernomor dan sedang ditandatangani elektronik lewat e-Surat kabupaten.'],
+            Tahap::BER_TTE        => ['Siap Diunduh', 'bg-orange', 'fa-thumbs-o-up', 4, 'Surat sudah ditandatangani elektronik. Silakan unduh.'],
+            Tahap::DIAMBIL        => ['Sudah Diunduh', 'btn-success', 'fa-check', 4, 'Surat sudah ditandatangani elektronik dan sudah diunduh.'],
+        };
+
+        $judul = e('Langkah ' . $langkah . ' dari 4: ' . $keterangan);
+
+        if ($tte->tahap === Tahap::DITOLAK_KADUS) {
+            $aksi = "<a href='" . e(site_url("layanan-mandiri/surat/buat/{$permohonan->id}")) . "' class='btn btn-social {$kelas} btn-sm' title='{$judul}' style='width: 170px'><i class='fa {$ikon}'></i>{$label}</a> ";
+        } else {
+            $aksi = "<a class='btn btn-social {$kelas} btn-sm btn-proses' title='{$judul}' style='width: 170px'><i class='fa {$ikon}'></i>{$label}</a> ";
+        }
+
+        $aksi .= "<button type='button' title='Posisi surat' class='btn bg-gray btn-sm keterangan' data-toggle='popover' data-trigger='focus' data-content='{$judul}'><i class='fa fa-map-marker'></i></button> ";
+
+        if ($tte->tahap->berTte() && $tte->log_surat_id) {
+            $aksi .= "<a href='" . e(site_url("layanan-mandiri/surat/cetak/{$tte->log_surat_id}")) . "' class='btn btn-social bg-fuchsia btn-sm' title='Unduh surat ber-TTE (PDF)' target='_blank'><i class='fa fa-file-pdf-o'></i>Unduh</a> ";
+        }
+
+        return $aksi;
+    }
+
+    /**
      * Baris modul untuk log_surat ini (tidak bergantung pada format yang masih aktif).
      */
     private function suratTte(LogSurat $surat): ?SuratTte
