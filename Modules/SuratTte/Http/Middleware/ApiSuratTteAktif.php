@@ -41,6 +41,13 @@ class ApiSuratTteAktif
 
         $this->siapkanCodeIgniter();
 
+        // Memuat setelan aplikasi sekaligus zona waktu desa (setelan 'timezone'), supaya semua waktu di jawaban API
+        // memakai zona desa, bukan UTC.
+        try {
+            setting('timezone');
+        } catch (\Throwable) {
+        }
+
         return $next($request);
     }
 

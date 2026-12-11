@@ -16,6 +16,7 @@ Alat pengembang, bukan bagian aplikasi. Menjalankan satu siklus lengkap per pera
   E. Tahap 1 API Android: info desa, profil & salinan KK, penilaian, dokumen syarat (unggah, ajukan surat dengan
      dokumen, kadus melihat syarat), ganti PIN (bila SATIMA_NIK_GANTI_PIN diisi). Selama bagian E syarat_surat
      format 17 diubah menjadi KK + KTP, lalu dikosongkan lagi.
+  F. Tahap 2 API Android: artikel, agenda, galeri, perangkat, pembangunan, lapak (tanpa login).
 
 Akun yang dipakai (sandi semua SATIMA_SANDI): admin, kadus_kaja (dusun KAJA), kadus_kelod (dusun KELOD),
 kades (pamong Kepala Desa, akses Daftar + Arsip Surat TTE), dan warga SATIMA_NIK_WARGA (dusun KELOD,
@@ -473,6 +474,34 @@ def main():
     langkah('D3 semua token uji dicabut (keluar)')
 
     tahap1()
+    tahap2()
+
+
+def tahap2():
+    """F. Tahap 2: informasi desa tanpa login. Memeriksa bentuk jawaban; rincian diuji bila daftar berisi."""
+    a = Api()
+    halaman = ('item', 'halaman', 'per_halaman', 'total')
+    for path, kunci_item in [('artikel', 'judul'), ('agenda', 'agenda'), ('agenda?waktu=lalu', 'agenda'), ('galeri', 'sampul'),
+                             ('pembangunan', 'progres'), ('lapak/produk', 'harga_akhir')]:
+        k, d = a.req('GET', path)
+        data = d.get('data', {})
+        ok = k == 200 and all(x in data for x in halaman) and all(kunci_item in i for i in data.get('item', []))
+        langkah(f'F1 daftar {path} (tanpa login, berhalaman)', ok, (k, data.get('total')))
+        item = (data.get('item') or [None])[0]
+        dasar = path.split('?')[0]
+        if item and dasar in ('artikel', 'galeri', 'pembangunan', 'lapak/produk'):
+            k, d = a.req('GET', f"{dasar}/{item['id']}")
+            langkah(f'F2 rincian {dasar}/{item["id"]}', k == 200 and d.get('data'), k)
+    for path in ('artikel/kategori', 'lapak/kategori', 'perangkat'):
+        k, d = a.req('GET', path)
+        langkah(f'F3 {path}', k == 200 and isinstance(d.get('data'), list), k)
+    k, d = a.req('GET', 'perangkat')
+    langkah('F4 perangkat memuat jabatan & status kehadiran', all('jabatan' in p and 'status_kehadiran' in p for p in d.get('data', [])), len(d.get('data', [])))
+    k, d = a.req('GET', 'artikel?per_halaman=1&halaman=1')
+    langkah('F5 per_halaman dihormati', k == 200 and len(d['data']['item']) <= 1 and d['data']['per_halaman'] == 1, k)
+    for path in ('artikel/999999', 'galeri/999999', 'pembangunan/999999', 'lapak/produk/999999'):
+        k, d = a.req('GET', path)
+        langkah(f'F6 {path} -> 404', k == 404, k)
 
 
 def tahap1():
