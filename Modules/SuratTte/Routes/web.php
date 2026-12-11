@@ -50,6 +50,7 @@ Route::group('surat_tte_kadus', ['namespace' => 'SuratTte/BackEnd'], static func
     Route::get('/', 'SuratTteKadusController@index')->name('surat_tte_kadus.index');
     Route::post('/datatables', 'SuratTteKadusController@datatables')->name('surat_tte_kadus.datatables');
     Route::get('/detail/{id}', 'SuratTteKadusController@detail')->name('surat_tte_kadus.detail');
+    Route::get('/syarat/{id}/{dokumen}', 'SuratTteKadusController@syarat')->name('surat_tte_kadus.syarat');
     Route::post('/setujui/{id}', 'SuratTteKadusController@setujui')->name('surat_tte_kadus.setujui');
     Route::post('/tolak/{id}', 'SuratTteKadusController@tolak')->name('surat_tte_kadus.tolak');
 });

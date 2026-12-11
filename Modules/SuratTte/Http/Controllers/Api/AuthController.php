@@ -54,11 +54,12 @@ class AuthController extends ApiController
 
         RateLimiter::clear($kunci);
 
+        // Akun yang wajib ganti PIN mendapat token terbatas: hanya boleh POST warga/pin (lalu menerima token penuh).
         if ((int) $user->ganti_pin === 1) {
-            return $this->pesan('PIN Anda harus diganti dulu lewat Layanan Mandiri di web sebelum memakai aplikasi.', 403);
+            return $this->terbitkan($user, ['ganti-pin'], $data['perangkat'], ['tipe' => 'warga', 'wajib_ganti_pin' => true], 1);
         }
 
-        return $this->terbitkan($user, ['warga'], $data['perangkat'], ['tipe' => 'warga']);
+        return $this->terbitkan($user, ['warga'], $data['perangkat'], ['tipe' => 'warga', 'wajib_ganti_pin' => false]);
     }
 
     /**
@@ -109,13 +110,14 @@ class AuthController extends ApiController
         $token = $user->currentAccessToken();
 
         if ($user instanceof ApiWarga) {
-            $this->akunWarga($request);
+            $this->akunWargaGantiPin($request);
 
             return $this->ok([
                 'tipe'      => 'warga',
                 'nama'      => $user->penduduk?->nama,
                 'nik'       => $user->penduduk?->nik,
                 'peran'     => ['warga'],
+                'wajib_ganti_pin' => ! $user->tokenCan('warga'),
                 'perangkat' => $token?->name,
                 'berlaku'   => $this->waktu($token?->expires_at),
             ]);
@@ -182,19 +184,5 @@ class AuthController extends ApiController
         RateLimiter::hit($kunci, self::JEDA_DETIK);
 
         return $this->pesan($pesan, 401);
-    }
-
-    /**
-     * @param list<string>         $kemampuan
-     * @param array<string, mixed> $profil
-     */
-    private function terbitkan(ApiStaf|ApiWarga $user, array $kemampuan, string $perangkat, array $profil): JsonResponse
-    {
-        $token = $user->createToken(mb_substr(strip_tags($perangkat), 0, 100), $kemampuan, now()->addDays(self::MASA_TOKEN_HARI));
-
-        return $this->ok([
-            'token'   => $token->plainTextToken,
-            'berlaku' => $this->waktu($token->accessToken->expires_at),
-        ] + $profil, 201);
     }
 }

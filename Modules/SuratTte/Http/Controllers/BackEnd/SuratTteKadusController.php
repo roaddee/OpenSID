@@ -176,6 +176,22 @@ class SuratTteKadusController extends Admin_Controller
     }
 
     /**
+     * Lihat dokumen syarat yang diunggah warga untuk permohonan ini (Tahap 1 API Android).
+     */
+    public function syarat($id = '', $dokumen = ''): void
+    {
+        $surat      = $this->suratBolehDilihat($id);
+        $permohonan = PermohonanSurat::withoutGlobalScopes()->without(['penduduk', 'surat'])->find($surat->permohonan_id);
+        $berkas     = RincianPermohonan::dokumenSyarat($permohonan, (int) $dokumen);
+
+        if (! $berkas) {
+            show_404();
+        }
+
+        ambilBerkas(basename($berkas), ci_route('surat_tte_kadus.detail', $surat->id), null, LOKASI_DOKUMEN, true);
+    }
+
+    /**
      * Surat jalur online yang boleh dilihat pengguna ini; dusun lain dianggap tidak ada.
      */
     private function suratBolehDilihat($id): SuratTte
