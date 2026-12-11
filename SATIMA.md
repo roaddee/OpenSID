@@ -41,7 +41,7 @@ Deprecated/Warning; uji fungsional decrypt, 429, QR, lampiran; `.htaccess` 25/25
 | `Migrasi_2026120981`: menu Layanan Pelanggan & Pendaftaran Kerjasama disembunyikan (`hidden = 2`) | modul Pelanggan (langganan OpenDesa) dibuang → menu 404 |
 | PHP 8.5: kunci array `null`, `Pdo\Mysql::ATTR_SSL_CA`, hapus 31 `imagedestroy`/`curl_close`/`finfo_close`/`xml_parser_free` | deprecated 8.5; dengan `display_errors` menyala, 2709 asli langsung "headers already sent" |
 
-`VERSI_DATABASE` = `2026120981` (migrasi Satima berakhiran **81**; kini `2026121081`, lihat Modul Surat TTE). Migrasi otomatis 2709 hanya jalan bila nilai ini
+`VERSI_DATABASE` = `2026120981` (migrasi Satima berakhiran **81**; kini `2026121181`, lihat Modul Surat TTE). Migrasi otomatis 2709 hanya jalan bila nilai ini
 belum tercatat, jadi setiap migrasi Satima baru wajib menaikkannya. Saat merge rilis OpenSID, ambil nilai terbesar.
 
 ### Catatan pemasangan
@@ -94,6 +94,13 @@ kembali ke bawaan. Salinan situs Kekeran belum diuji (M7).
 | Menu baru | **Antrean Kepala Dusun** (`surat_tte_kadus`: daftar, detail, setujui, tolak) dan **Register Pengantar Kadus** (`surat_tte_pengantar`, saring dusun/tahun, tanda *ganda* bila nomor pengantar sama di dusun & tahun yang sama). Grup `kepala-dusun`: antrean = ubah, register = baca |
 | Isian SKU | seeder menambah isian *Pilihan Referensi* `[form_dusun_lokasi_usaha]` ke `sistem-surat-keterangan-usaha` bila belum ada (dipasang lagi bila pembaruan inti menimpa format) |
 | **C5** `Permohonan_surat_admin` (`// Satima: C5`, 2 tempat) | datatables dan `periksa()` dibungkus `TitikSurat::pakai()->saringAntreanAdmin()`: permohonan yang masih menunggu kadus tidak tampil di antrean admin dan `periksa/{id}` → 404 |
+
+`Migrasi_2026121181`, `VERSI_DATABASE` = `2026121181` (susulan): tanpa kenaikan versi, situs yang sudah di M1
+(2026121081) tidak menjalankan migrasi lagi sehingga menu M2 tidak muncul. **Setiap perubahan seeder/migrasi modul wajib
+menaikkan `VERSI_DATABASE`.**
+
+Kadus tidak harus memakai grup bawaan: kadus = akun aktif dengan `batasi_wilayah` + akses **Ubah** menu Antrean
+Kepala Dusun, apa pun grupnya (mis. grup desa "Kasun").
 
 Catatan: grup bawaan `kepala-dusun` berstatus nonaktif, tetapi login inti hanya memeriksa `user.active`, jadi modul
 juga tidak menyaring status grup. Notifikasi admin "permohonan baru" bawaan masih muncul untuk permohonan yang menunggu
