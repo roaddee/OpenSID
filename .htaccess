@@ -22,6 +22,12 @@
 
 RewriteEngine On
 
+# Satima: teruskan header Authorization ke PHP. Apache dengan PHP-CGI/FastCGI (mis. Laragon,
+# sebagian shared hosting) membuang header ini, sehingga token Bearer API /api/satima/v1 tidak
+# sampai ke Sanctum dan setiap permintaan setelah login dijawab 401 "Unauthenticated".
+RewriteCond %{HTTP:Authorization} .
+RewriteRule .* - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]
+
 # =====================================================
 # BLOKIR FOLDER & BERKAS YANG TIDAK PERLU DIAKSES WEB
 # =====================================================
