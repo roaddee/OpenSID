@@ -264,16 +264,17 @@ class TitikSuratModul extends TitikSurat
             return null;
         }
 
-        $dusun = $tte->dusun ? ' ' . $tte->dusun : '';
-
-        [$label, $kelas, $ikon, $langkah, $keterangan] = match ($tte->tahap) {
-            Tahap::MENUNGGU_KADUS => ['Di Kepala Dusun', 'btn-info', 'fa-spinner', 1, 'Menunggu persetujuan Kepala Dusun' . $dusun . '.'],
-            Tahap::DITOLAK_KADUS  => ['Lengkapi Surat', 'bg-navy', 'fa-info-circle', 1, 'Ditolak Kepala Dusun' . $dusun . ': ' . ($permohonan->alasan ?: '-') . '. Perbaiki lalu ajukan kembali.'],
-            Tahap::ANTREAN_ADMIN  => ['Diperiksa Admin', 'btn-info', 'fa-spinner', 2, 'Disetujui Kepala Dusun' . $dusun . ', sedang diperiksa admin desa.'],
-            Tahap::SIAP_TTE, Tahap::DIKIRIM_TTE => ['Proses TTE', 'bg-purple', 'fa-edit', 3, 'Surat sudah bernomor dan sedang ditandatangani elektronik lewat e-Surat kabupaten.'],
-            Tahap::BER_TTE        => ['Siap Diunduh', 'bg-orange', 'fa-thumbs-o-up', 4, 'Surat sudah ditandatangani elektronik. Silakan unduh.'],
-            Tahap::DIAMBIL        => ['Sudah Diunduh', 'btn-success', 'fa-check', 4, 'Surat sudah ditandatangani elektronik dan sudah diunduh.'],
+        $posisi = $tte->tahap->posisiWarga($tte->dusun, $permohonan->alasan);
+        [$kelas, $ikon] = match ($tte->tahap) {
+            Tahap::DITOLAK_KADUS                => ['bg-navy', 'fa-info-circle'],
+            Tahap::SIAP_TTE, Tahap::DIKIRIM_TTE => ['bg-purple', 'fa-edit'],
+            Tahap::BER_TTE                      => ['bg-orange', 'fa-thumbs-o-up'],
+            Tahap::DIAMBIL                      => ['btn-success', 'fa-check'],
+            default                             => ['btn-info', 'fa-spinner'],
         };
+        $label      = e($posisi['label']);
+        $langkah    = $posisi['langkah'];
+        $keterangan = $posisi['keterangan'];
 
         $judul = e('Langkah ' . $langkah . ' dari 4: ' . $keterangan);
 

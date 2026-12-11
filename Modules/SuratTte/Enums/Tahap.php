@@ -72,6 +72,28 @@ enum Tahap: string
     }
 
     /**
+     * Posisi surat untuk warga (Layanan Mandiri dan API): label singkat, langkah 1–4, dan keterangan.
+     *
+     * @return array{label: string, langkah: int, keterangan: string}
+     */
+    public function posisiWarga(?string $dusun = null, ?string $alasan = null): array
+    {
+        $dusun = $dusun ? ' ' . $dusun : '';
+
+        [$label, $langkah, $keterangan] = match ($this) {
+            self::MENUNGGU_KADUS              => ['Di Kepala Dusun', 1, 'Menunggu persetujuan Kepala Dusun' . $dusun . '.'],
+            self::DITOLAK_KADUS               => ['Lengkapi Surat', 1, 'Ditolak Kepala Dusun' . $dusun . ': ' . ($alasan ?: '-') . '. Perbaiki lalu ajukan kembali.'],
+            self::ANTREAN_ADMIN               => ['Diperiksa Admin', 2, 'Disetujui Kepala Dusun' . $dusun . ', sedang diperiksa admin desa.'],
+            self::SIAP_TTE, self::DIKIRIM_TTE => ['Proses TTE', 3, 'Surat sudah bernomor dan sedang ditandatangani elektronik lewat e-Surat kabupaten.'],
+            self::BER_TTE                     => ['Siap Diunduh', 4, 'Surat sudah ditandatangani elektronik. Silakan unduh.'],
+            self::DIAMBIL                     => ['Sudah Diunduh', 4, 'Surat sudah ditandatangani elektronik dan sudah diunduh.'],
+            self::DIBATALKAN                  => ['Dibatalkan', 0, 'Permohonan dibatalkan.'],
+        };
+
+        return ['label' => $label, 'langkah' => $langkah, 'keterangan' => $keterangan];
+    }
+
+    /**
      * @return array<string, string> nilai => label
      */
     public static function all(): array

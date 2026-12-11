@@ -19,6 +19,7 @@ use Modules\SuratTte\Enums\Tahap;
 use Modules\SuratTte\Exceptions\AlurSuratException;
 use Modules\SuratTte\Models\SuratTte;
 use Modules\SuratTte\Services\AlurSurat;
+use Modules\SuratTte\Services\RincianPermohonan;
 
 defined('BASEPATH') || exit('No direct script access allowed');
 
@@ -111,10 +112,7 @@ class SuratTteKadusController extends Admin_Controller
         $surat = $this->suratBolehDilihat($id);
         $user  = auth('admin')->user();
 
-        $pemohon = DB::table('tweb_penduduk as p')
-            ->leftJoin('tweb_wil_clusterdesa as w', 'w.id', '=', 'p.id_cluster')
-            ->where('p.id', $surat->id_pend)
-            ->first(['p.nama', 'p.nik', 'p.alamat_sekarang', 'w.dusun', 'w.rw', 'w.rt']);
+        $pemohon = RincianPermohonan::pemohon($surat);
 
         $permohonan = PermohonanSurat::withoutGlobalScopes()->without(['penduduk', 'surat'])->find($surat->permohonan_id);
         $format     = DB::table('tweb_surat_format')->where('id', $surat->format_surat_id)->first(['nama', 'kode_isian']);
@@ -126,8 +124,8 @@ class SuratTteKadusController extends Admin_Controller
             'pemohon'         => $pemohon,
             'permohonan'      => $permohonan,
             'namaSurat'       => $format->nama ?? '-',
-            'isian'           => $this->isianTerbaca($format->kode_isian ?? null, (array) ($permohonan->isian_form ?? [])),
-            'syarat'          => $this->syarat($permohonan),
+            'isian'           => RincianPermohonan::isianTerbaca($format->kode_isian ?? null, (array) ($permohonan->isian_form ?? [])),
+            'syarat'          => RincianPermohonan::syarat($permohonan),
             'putaran'         => $surat->putaranKadus()->get(),
             'jejak'           => $surat->jejak()->get(),
             'namaPengguna'    => DB::table('user')->pluck('nama', 'id'),
@@ -189,45 +187,5 @@ class SuratTteKadusController extends Admin_Controller
         }
 
         return $surat;
-    }
-
-    /**
-     * Isian form permohonan dengan label dari kode isian format surat.
-     *
-     * @return array<string, string> label => nilai
-     */
-    private function isianTerbaca(?string $kodeIsian, array $isianForm): array
-    {
-        $hasil = [];
-
-        foreach ((array) json_decode((string) $kodeIsian) as $item) {
-            if (empty($item->nama)) {
-                continue;
-            }
-
-            $kunci = underscore($item->nama, true, true);
-            if (array_key_exists($kunci, $isianForm) && is_scalar($isianForm[$kunci])) {
-                $hasil[$item->nama] = (string) $isianForm[$kunci];
-            }
-        }
-
-        return $hasil;
-    }
-
-    /**
-     * @return list<array{nama: string, dokumen: string}>
-     */
-    private function syarat(?PermohonanSurat $permohonan): array
-    {
-        $hasil = [];
-
-        foreach ((array) ($permohonan->syarat ?? []) as $refSyaratId => $dokumenId) {
-            $hasil[] = [
-                'nama'    => (string) DB::table('ref_syarat_surat')->where('ref_syarat_id', $refSyaratId)->value('ref_syarat_nama'),
-                'dokumen' => $dokumenId == '-1' ? 'Bawa bukti fisik ke Kantor Desa' : (string) DB::table('dokumen')->where('id', $dokumenId)->value('nama'),
-            ];
-        }
-
-        return $hasil;
     }
 }

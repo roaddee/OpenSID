@@ -1,0 +1,356 @@
+openapi: 3.0.3
+info:
+  title: API Surat TTE e-Surat Kabupaten (Satima OpenSID)
+  version: "1.0.0"
+  description: |
+    API untuk aplikasi Android: warga, kepala dusun, admin/kades. Semua jawaban JSON:
+    sukses `{"data": ...}`, gagal `{"message": "...", "errors": {...}}`.
+
+    - Masuk: `POST /auth/warga` (NIK + PIN Layanan Mandiri) atau `POST /auth/staf` (akun OpenSID).
+      Token dikirim di header `Authorization: Bearer <token>`, berlaku 180 hari, satu token per perangkat.
+    - Hak akses staf dihitung ulang setiap permintaan dari grup pengguna: peran `kadus` (menu Antrean Kepala Dusun),
+      `admin` (menu Daftar Surat TTE; aksi perlu akses Ubah), `arsip` (menu Arsip Surat TTE). Register pengantar
+      memakai menu Register Pengantar Kadus. Data kadus dibatasi dusun di akses wilayah akunnya.
+    - 5 kali gagal masuk per menit (per IP + akun) → 429 dengan `retry_after`.
+    - Alur nonaktif → 503. Cetak surat (isi surat, nomor e-Surat) tetap di halaman web (WebView).
+    - Kode: 401 belum/tidak lagi masuk, 403 bukan peran yang tepat, 404 tidak ada atau bukan milik/dusun Anda,
+      422 isian/aturan alur tidak terpenuhi.
+servers:
+  - url: https://{desa}/api/satima/v1
+    variables:
+      desa:
+        default: contoh.desa.id
+security:
+  - bearer: []
+components:
+  securitySchemes:
+    bearer:
+      type: http
+      scheme: bearer
+  parameters:
+    id:
+      name: id
+      in: path
+      required: true
+      schema: { type: integer }
+      description: id surat di alur e-Surat (satima_surat_tte.id)
+    halaman:
+      name: halaman
+      in: query
+      schema: { type: integer, default: 1 }
+    per_halaman:
+      name: per_halaman
+      in: query
+      schema: { type: integer, default: 20, maximum: 100 }
+  schemas:
+    Tahap:
+      type: string
+      enum: [menunggu_kadus, ditolak_kadus, antrean_admin, siap_tte, dikirim_tte, ber_tte, diambil, dibatalkan]
+    Posisi:
+      type: object
+      properties:
+        label: { type: string, example: Di Kepala Dusun }
+        langkah: { type: integer, description: "1 kadus, 2 admin, 3 TTE, 4 siap/sudah diunduh, 0 dibatalkan" }
+        keterangan: { type: string }
+    PermohonanWarga:
+      type: object
+      properties:
+        id: { type: integer }
+        permohonan_id: { type: integer }
+        surat: { type: string }
+        format_surat_id: { type: integer }
+        tahap: { $ref: '#/components/schemas/Tahap' }
+        posisi: { $ref: '#/components/schemas/Posisi' }
+        dusun: { type: string, nullable: true }
+        nomor: { type: string, nullable: true, description: Nomor e-Surat }
+        tanggal_tte: { type: string, format: date, nullable: true }
+        bisa_diperbaiki: { type: boolean }
+        bisa_diunduh: { type: boolean }
+        diajukan: { type: string, format: date-time }
+    SuratStaf:
+      type: object
+      properties:
+        id: { type: integer }
+        jalur: { type: string, enum: [online, offline] }
+        tahap: { $ref: '#/components/schemas/Tahap' }
+        tahap_label: { type: string }
+        surat: { type: string }
+        penduduk: { type: string }
+        nik: { type: string }
+        dusun: { type: string, nullable: true }
+        nomor: { type: string, nullable: true }
+        nomor_pengantar: { type: string, nullable: true }
+        tanggal_pengantar: { type: string, format: date, nullable: true }
+        tanggal_tte: { type: string, format: date, nullable: true }
+        tautan_verifikasi: { type: string, nullable: true }
+        diperbarui: { type: string, format: date-time }
+    Halaman:
+      type: object
+      properties:
+        item: { type: array, items: { $ref: '#/components/schemas/SuratStaf' } }
+        halaman: { type: integer }
+        per_halaman: { type: integer }
+        total: { type: integer }
+paths:
+  /auth/warga:
+    post:
+      tags: [Masuk]
+      security: []
+      summary: Masuk warga (NIK + PIN Layanan Mandiri)
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [nik, pin, perangkat]
+              properties:
+                nik: { type: string, example: "5103020000000003" }
+                pin: { type: string }
+                perangkat: { type: string, example: "Samsung A15 Budi" }
+      responses:
+        "201": { description: "data: token, berlaku, tipe=warga" }
+        "401": { description: NIK/PIN salah atau akun belum aktif }
+        "403": { description: PIN wajib diganti dulu lewat web }
+        "429": { description: Terlalu banyak percobaan }
+  /auth/staf:
+    post:
+      tags: [Masuk]
+      security: []
+      summary: Masuk perangkat desa (nama pengguna + kata sandi OpenSID)
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [username, password, perangkat]
+              properties:
+                username: { type: string }
+                password: { type: string }
+                perangkat: { type: string }
+      responses:
+        "201": { description: "data: token, berlaku, tipe=staf, peran[]" }
+        "401": { description: Salah / akun nonaktif }
+        "403": { description: Akun 2FA, atau tanpa hak akses menu Surat TTE }
+        "429": { description: Terlalu banyak percobaan }
+  /auth/saya:
+    get:
+      tags: [Masuk]
+      summary: Profil pemilik token (tipe, nama, peran, dusun untuk kadus)
+      responses: { "200": { description: OK } }
+  /auth/keluar:
+    post:
+      tags: [Masuk]
+      summary: Cabut token perangkat ini
+      responses: { "200": { description: OK } }
+  /perangkat/fcm:
+    post:
+      tags: [Masuk]
+      summary: Daftarkan token FCM perangkat ini untuk notifikasi push
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [fcm_token]
+              properties:
+                fcm_token: { type: string }
+                platform: { type: string, example: android }
+      responses: { "200": { description: OK } }
+  /warga/format:
+    get:
+      tags: [Warga]
+      summary: Format surat jalur e-Surat yang bisa diajukan, dengan isian form
+      description: "Setiap isian: kunci (nama field di `isian`), label, tipe, deskripsi, wajib, pilihan (untuk select)."
+      responses: { "200": { description: OK } }
+  /warga/permohonan:
+    get:
+      tags: [Warga]
+      summary: Permohonan milik warga beserta posisi surat
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { type: array, items: { $ref: '#/components/schemas/PermohonanWarga' } }
+    post:
+      tags: [Warga]
+      summary: Ajukan permohonan baru
+      description: Syarat dokumen dicatat "bawa bukti fisik ke Kantor Desa"; unggah dokumen lewat aplikasi belum didukung.
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [format_surat_id, isian, no_hp_aktif]
+              properties:
+                format_surat_id: { type: integer }
+                isian: { type: object, additionalProperties: { type: string }, example: { nama_usaha: Warung Kopi, keperluan: Kredit bank, dusun_lokasi_usaha: KAJA } }
+                keterangan: { type: string }
+                no_hp_aktif: { type: string }
+      responses:
+        "201": { description: "data: PermohonanWarga" }
+        "422": { description: Isian belum lengkap / bukan pilihan yang tersedia }
+  /warga/permohonan/{id}:
+    parameters: [ { $ref: '#/components/parameters/id' } ]
+    get:
+      tags: [Warga]
+      summary: Rincian permohonan (isian, keterangan, riwayat)
+      responses: { "200": { description: OK }, "404": { description: Bukan milik warga } }
+    put:
+      tags: [Warga]
+      summary: Perbaiki permohonan yang ditolak kepala dusun, lalu ajukan ulang
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [isian]
+              properties:
+                isian: { type: object, additionalProperties: { type: string } }
+                keterangan: { type: string }
+                no_hp_aktif: { type: string }
+      responses: { "200": { description: OK }, "422": { description: Tidak dalam status perlu dilengkapi } }
+  /warga/permohonan/{id}/batal:
+    parameters: [ { $ref: '#/components/parameters/id' } ]
+    post:
+      tags: [Warga]
+      summary: Batalkan permohonan yang belum dicetak
+      responses: { "200": { description: OK }, "422": { description: Sudah dicetak } }
+  /warga/surat:
+    get:
+      tags: [Warga]
+      summary: Surat ber-TTE milik warga (subjek atau pemohon), online dan offline
+      responses: { "200": { description: OK } }
+  /warga/surat/{id}/unduh:
+    parameters: [ { $ref: '#/components/parameters/id' } ]
+    get:
+      tags: [Warga]
+      summary: Unduh PDF ber-TTE (unduhan pertama mencatat Sudah Diambil)
+      responses: { "200": { description: application/pdf }, "404": { description: Bukan milik warga / belum ber-TTE } }
+  /kadus/antrean:
+    get:
+      tags: [Kepala Dusun]
+      summary: Antrean permohonan dusun Anda
+      parameters:
+        - { name: tahap, in: query, schema: { $ref: '#/components/schemas/Tahap' }, description: "bawaan menunggu_kadus" }
+        - { $ref: '#/components/parameters/halaman' }
+        - { $ref: '#/components/parameters/per_halaman' }
+      responses: { "200": { description: "data: Halaman" } }
+  /kadus/antrean/{id}:
+    parameters: [ { $ref: '#/components/parameters/id' } ]
+    get:
+      tags: [Kepala Dusun]
+      summary: Rincian permohonan (pemohon, isian, syarat, putaran, boleh_putus)
+      responses: { "200": { description: OK }, "404": { description: Bukan dusun Anda } }
+  /kadus/antrean/{id}/setujui:
+    parameters: [ { $ref: '#/components/parameters/id' } ]
+    post:
+      tags: [Kepala Dusun]
+      summary: Setujui dengan nomor dan tanggal surat pengantar
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [nomor_pengantar, tanggal_pengantar]
+              properties:
+                nomor_pengantar: { type: string }
+                tanggal_pengantar: { type: string, example: "11-12-2026", description: "dd-mm-yyyy atau yyyy-mm-dd" }
+      responses: { "200": { description: "data: SuratStaf + peringatan (mis. nomor pengantar ganda)" } }
+  /kadus/antrean/{id}/tolak:
+    parameters: [ { $ref: '#/components/parameters/id' } ]
+    post:
+      tags: [Kepala Dusun]
+      summary: Tolak dengan alasan (warga mendapat pesan)
+      requestBody:
+        content:
+          application/json:
+            schema: { type: object, required: [alasan], properties: { alasan: { type: string } } }
+      responses: { "200": { description: OK } }
+  /kadus/register:
+    get:
+      tags: [Kepala Dusun]
+      summary: Register pengantar kadus
+      parameters:
+        - { name: tahun, in: query, schema: { type: integer } }
+        - { name: nomor_pengantar, in: query, schema: { type: string } }
+        - { $ref: '#/components/parameters/halaman' }
+        - { $ref: '#/components/parameters/per_halaman' }
+      responses: { "200": { description: "data: Halaman" } }
+  /admin/surat:
+    get:
+      tags: [Admin]
+      summary: Daftar surat jalur e-Surat (tanpa yang masih di kadus)
+      parameters:
+        - { name: tahap, in: query, schema: { $ref: '#/components/schemas/Tahap' } }
+        - { name: jalur, in: query, schema: { type: string, enum: [online, offline] } }
+        - { $ref: '#/components/parameters/halaman' }
+        - { $ref: '#/components/parameters/per_halaman' }
+      responses: { "200": { description: "data: Halaman" } }
+  /admin/surat/{id}:
+    parameters: [ { $ref: '#/components/parameters/id' } ]
+    get:
+      tags: [Admin]
+      summary: Rincian surat dan riwayat
+      responses: { "200": { description: OK } }
+  /admin/surat/{id}/unduh:
+    parameters:
+      - { $ref: '#/components/parameters/id' }
+      - { name: versi, in: query, schema: { type: string, enum: [asli] }, description: "asli = PDF cetakan sebelum TTE" }
+    get:
+      tags: [Admin]
+      summary: Unduh PDF (bernomor untuk diunggah ke e-Surat, atau ber-TTE)
+      responses: { "200": { description: application/pdf } }
+  /admin/surat/{id}/tandai-dikirim:
+    parameters: [ { $ref: '#/components/parameters/id' } ]
+    post:
+      tags: [Admin]
+      summary: Tandai PDF sudah diunggah ke e-Surat (Siap TTE → Dikirim)
+      responses: { "200": { description: OK }, "422": { description: Bukan tahap Siap TTE } }
+  /admin/surat/{id}/unggah-tte:
+    parameters: [ { $ref: '#/components/parameters/id' } ]
+    post:
+      tags: [Admin]
+      summary: Unggah PDF ber-TTE dari e-Surat (atau ganti berkas dengan alasan)
+      requestBody:
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [berkas, tanggal_tte]
+              properties:
+                berkas: { type: string, format: binary }
+                tanggal_tte: { type: string, example: "2026-12-11" }
+                alasan: { type: string, description: Wajib bila surat sudah ber-TTE (ganti berkas) }
+      responses:
+        "200": { description: "data: SuratStaf + peringatan[] (tanpa tanda tangan, nomor tak terbaca, isi berbeda)" }
+        "422": { description: Bukan PDF, terlalu besar, tanggal salah, tahap tidak sesuai }
+  /admin/surat/{id}/batal-cetak:
+    parameters: [ { $ref: '#/components/parameters/id' } ]
+    post:
+      tags: [Admin]
+      summary: Batal cetak sebelum ber-TTE (online kembali ke antrean admin)
+      requestBody:
+        content:
+          application/json:
+            schema: { type: object, required: [alasan], properties: { alasan: { type: string } } }
+      responses: { "200": { description: OK } }
+  /arsip:
+    get:
+      tags: [Arsip]
+      summary: Arsip ber-TTE (kadus - dusun penentu dan dusun domisili warga)
+      parameters:
+        - { name: nomor_pengantar, in: query, schema: { type: string } }
+        - { name: tahun, in: query, schema: { type: integer } }
+        - { $ref: '#/components/parameters/halaman' }
+        - { $ref: '#/components/parameters/per_halaman' }
+      responses: { "200": { description: "data: Halaman" } }
+  /arsip/{id}/unduh:
+    parameters: [ { $ref: '#/components/parameters/id' } ]
+    get:
+      tags: [Arsip]
+      summary: Unduh PDF ber-TTE
+      responses: { "200": { description: application/pdf }, "404": { description: Di luar dusun Anda } }

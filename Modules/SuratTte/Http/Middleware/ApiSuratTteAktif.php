@@ -1,0 +1,55 @@
+<?php
+
+/*
+ * Edisi Satima — OpenSID umum (PT. Satima Putra Informa).
+ * Modul Surat TTE: alur surat ber-TTE lewat e-Surat kabupaten (pilot Desa Kekeran).
+ *
+ * Berkas ini bagian dari OpenSID dan dirilis berdasarkan lisensi GPL V3.
+ *
+ * @license   http://www.gnu.org/licenses/gpl.html GPL V3
+ * @link      https://github.com/OpenSID/OpenSID
+ */
+
+namespace Modules\SuratTte\Http\Middleware;
+
+use Closure;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Schema;
+use Modules\SuratTte\Services\TitikSuratModul;
+use Symfony\Component\HttpFoundation\Response;
+
+defined('BASEPATH') || exit('No direct script access allowed');
+
+/**
+ * API Surat TTE hanya melayani bila alur aktif dan tabel token sudah dimigrasi; jawaban selalu JSON.
+ */
+class ApiSuratTteAktif
+{
+    public function handle(Request $request, Closure $next): Response
+    {
+        $request->headers->set('Accept', 'application/json');
+
+        if (! TitikSuratModul::bolehAktif() || ! Schema::hasTable('personal_access_tokens')) {
+            return response()->json(['message' => 'Layanan surat TTE sedang nonaktif.'], 503);
+        }
+
+        $this->siapkanCodeIgniter();
+
+        return $next($request);
+    }
+
+    /**
+     * Rute Laravel tidak membuat controller CodeIgniter, sehingga helper inti (mis. ci_route, underscore) dan pustaka
+     * yang dipakai notifikasi/layanan inti belum dimuat. Buat sekali, seperti pada perintah konsol inti.
+     */
+    private function siapkanCodeIgniter(): void
+    {
+        try {
+            if (class_exists(\CI_Controller::class) && ! app()->bound(\CI_Controller::class)) {
+                app()->make(\CI_Controller::class);
+            }
+        } catch (\Throwable $e) {
+            logger()->warning('SuratTte API: CodeIgniter gagal disiapkan: ' . $e->getMessage());
+        }
+    }
+}
