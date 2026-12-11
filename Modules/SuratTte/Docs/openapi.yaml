@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
-  title: API Satima OpenSID untuk aplikasi Android (Surat TTE, profil, dokumen & layanan warga)
-  version: "1.3.0"
+  title: API Satima OpenSID untuk aplikasi Android (Surat TTE, layanan warga, perangkat desa)
+  version: "1.4.0"
   description: |
     API untuk aplikasi Android: warga, kepala dusun, admin/kades. Semua jawaban JSON:
     sukses `{"data": ...}`, gagal `{"message": "...", "errors": {...}}`.
@@ -16,6 +16,9 @@ info:
       rute lain tetap jalan, dan semua format surat diajukan lewat jalur biasa.
     - Waktu (`...T09:00:00+07:00`) memakai zona waktu desa (setelan timezone). Daftar berhalaman: `halaman`,
       `per_halaman` (maks 100) → `{item, halaman, per_halaman, total}`.
+    - 1.4: perangkat desa (`/staf/*`): profil, ganti sandi, beranda, absen kehadiran GPS, riwayat & rekap, laporan
+      warga. `POST /auth/staf` kini juga menerima akun yang terhubung ke perangkat desa aktif tanpa akses Surat TTE
+      (peran `perangkat`).
     - 1.3: layanan warga (bantuan, pengaduan, pesan, laporan kehadiran perangkat, lapak milik warga). Laravel membatasi
       60 permintaan per menit per akun/IP (429).
     - 1.2: informasi desa tanpa login (artikel, agenda, galeri, perangkat, pembangunan, lapak).
@@ -575,6 +578,89 @@ paths:
       tags: [Warga]
       summary: Unduh PDF ber-TTE (unduhan pertama mencatat Sudah Diambil)
       responses: { "200": { description: application/pdf }, "404": { description: Bukan milik warga / belum ber-TTE } }
+  /staf/profil:
+    get:
+      tags: [Perangkat Desa]
+      summary: Profil akun + data perangkat desa (pamong) yang terhubung
+      responses: { "200": { description: "nama, username, email, telepon, grup, peran, dusun, pamong: {id, nama, jabatan, nip, niap, nik, pangkat, no_sk, tanggal_sk, foto, absen} | null" } }
+  /staf/sandi:
+    post:
+      tags: [Perangkat Desa]
+      summary: Ganti kata sandi (aturan sama dengan web). Semua token akun dicabut, token baru diterbitkan
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [sandi_lama, sandi_baru, sandi_baru_konfirmasi]
+              properties:
+                sandi_lama: { type: string }
+                sandi_baru: { type: string, description: "8-20 karakter, huruf besar, huruf kecil, angka, karakter khusus, bukan sandi lama/riwayat" }
+                sandi_baru_konfirmasi: { type: string }
+      responses: { "201": { description: "token baru (seperti POST /auth/staf)" }, "422": { description: Sandi lama salah / sandi baru tidak memenuhi syarat } }
+  /staf/beranda:
+    get:
+      tags: [Perangkat Desa]
+      summary: Ringkasan layar awal
+      responses: { "200": { description: "peran, kehadiran (seperti /staf/kehadiran/status, null bila akun tanpa pamong), surat: {antrean_kadus?, antrean_admin?, siap_tte?, dikirim_tte?} | null bila alur Surat TTE nonaktif" } }
+  /staf/kehadiran/status:
+    get:
+      tags: [Perangkat Desa - Kehadiran]
+      summary: Status absen hari ini
+      description: "Aturan sama dengan Kehadiran web (hari libur, hari nonaktif, jam kerja +/- rentang), tanpa syarat gawai: diganti lokasi GPS dalam radius setelan jarak_kehadiran dari koordinat kantor (Identitas Desa)."
+      responses: { "200": { description: "tanggal, aktif, bisa_masuk, bisa_keluar, pesan, jam_kerja {masuk, keluar, buka_absen, tutup_absen}, sedang_hadir, catatan [{jam_masuk, jam_keluar, status}], kantor {lat, lng} | null, radius_meter, akurasi_maks, alasan_keluar [string]" }, "403": { description: Akun belum terhubung ke perangkat desa aktif / fitur kehadiran nonaktif } }
+  /staf/kehadiran/masuk:
+    post:
+      tags: [Perangkat Desa - Kehadiran]
+      summary: Absen masuk dengan lokasi GPS
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [lat, lng]
+              properties:
+                lat: { type: number }
+                lng: { type: number }
+                akurasi: { type: number, description: meter (dari GPS ponsel); di atas akurasi_maks ditolak }
+      responses: { "201": { description: "status hari ini + pesan" }, "409": { description: Sudah absen masuk dan belum keluar }, "422": { description: "Di luar jam kerja/hari libur, koordinat kantor belum diatur, akurasi buruk, atau di luar radius (jawaban memuat jarak & radius)" } }
+  /staf/kehadiran/keluar:
+    post:
+      tags: [Perangkat Desa - Kehadiran]
+      summary: Absen keluar dengan lokasi GPS dan alasan (bawaan "tidak berada di kantor"; pilihan dari alasan_keluar)
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [lat, lng]
+              properties:
+                lat: { type: number }
+                lng: { type: number }
+                akurasi: { type: number }
+                alasan: { type: string }
+      responses: { "200": { description: "status hari ini + pesan" }, "409": { description: Belum absen masuk }, "422": { description: Alasan tidak dikenal / lokasi ditolak } }
+  /staf/kehadiran:
+    get:
+      tags: [Perangkat Desa - Kehadiran]
+      summary: Riwayat kehadiran sebulan (terbaru dulu, sampai hari ini)
+      parameters:
+        - { name: bulan, in: query, schema: { type: string, example: "2026-12" }, description: "YYYY-MM, bawaan bulan ini" }
+      responses: { "200": { description: "bulan, hari: [{tanggal, hari, hari_kerja, libur, status, catatan: [{jam_masuk, jam_keluar, status, lewat_aplikasi}]}]" } }
+  /staf/kehadiran/rekap:
+    get:
+      tags: [Perangkat Desa - Kehadiran]
+      summary: Rekap bulanan (hitungan sama dengan Rekapitulasi Kehadiran admin)
+      parameters:
+        - { name: bulan, in: query, schema: { type: string } }
+      responses: { "200": { description: "bulan, hari_kerja, hari_kerja_berjalan, hadir, izin, sakit, cuti, dinas_luar, tanpa_keterangan, jumlah_absen, laporan_warga" } }
+  /staf/kehadiran/laporan-warga:
+    get:
+      tags: [Perangkat Desa - Kehadiran]
+      summary: Laporan warga bahwa perangkat ini tidak ada di kantor saat tercatat hadir (tanpa nama pelapor)
+      parameters:
+        - { name: bulan, in: query, schema: { type: string } }
+      responses: { "200": { description: "bulan, item: [{id, waktu, keterangan}]" } }
   /kadus/antrean:
     get:
       tags: [Kepala Dusun]

@@ -63,7 +63,8 @@ class AuthController extends ApiController
     }
 
     /**
-     * Masuk perangkat desa (admin, kades, kepala dusun) dengan nama pengguna + kata sandi OpenSID.
+     * Masuk perangkat desa (admin, kades, kepala dusun, perangkat lain yang absen lewat aplikasi) dengan nama pengguna +
+     * kata sandi OpenSID.
      */
     public function staf(Request $request): JsonResponse
     {
@@ -98,7 +99,7 @@ class AuthController extends ApiController
 
         $peran = $this->peranStaf($user);
         if ($peran === []) {
-            return $this->pesan('Akun Anda tidak punya hak akses menu Surat TTE.', 403);
+            return $this->pesan('Akun Anda tidak punya hak akses menu Surat TTE dan belum terhubung dengan data perangkat desa yang aktif.', 403);
         }
 
         return $this->terbitkan($user, ['staf'], $data['perangkat'], ['tipe' => 'staf', 'peran' => $peran]);

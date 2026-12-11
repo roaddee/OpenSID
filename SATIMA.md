@@ -143,6 +143,25 @@ ganda ditolak, offline tanpa/dengan pengantar (dusun dari domisili), dua surat w
 (berkas berbeda), cetak dari konsep, batal cetak + cetak ulang nomor sama, unduh PDF, form Layanan Mandiri tanpa isian
 pengantar, format lain tetap nomor register bawaan, modul nonaktif → kolom nomor bawaan.
 
+### Perluasan API Android — Tahap 4: perangkat desa (11 Des 2026)
+
+API 1.4. **Ada migrasi**: tabel `satima_kehadiran_lokasi` (migrasi modul `2026_12_11_000007`), `Migrasi_2026121188`,
+`VERSI_DATABASE` = `2026121188`. Tidak ada berkas inti yang diubah. `PerangkatDesaController`.
+
+| Endpoint | Sumber & aturan |
+|---|---|
+| `POST auth/staf` | kini juga menerima akun yang `pamong_id`-nya menunjuk perangkat aktif walau tanpa akses menu Surat TTE (peran `perangkat`); akses surat tetap dari hak grup |
+| `staf/profil`, `staf/sandi` | akun `user` + `Pamong` lewat `PemerintahTransformer`. Ganti sandi = aturan `Pengguna::validate_password` (regex `SYARAT_SANDI`, `MatchesCurrentPassword`, `NotInPasswordHistory`), semua token dicabut, token baru diterbitkan |
+| `staf/beranda` | kehadiran hari ini + jumlah surat per peran (`StafController::ringkasanBeranda`: antrean kadus; antrean admin, siap TTE, dikirim TTE) bila alur Surat TTE aktif |
+| `staf/kehadiran/status`, `masuk`, `keluar` | aturan `Kehadiran/PerangkatController` (hari libur terdaftar, hari nonaktif, jam kerja +/- `rentang_waktu_masuk/keluar`, satu kehadiran terbuka, alasan keluar dari `kehadiran_alasan_keluar`, bawaan "tidak berada di kantor"). Syarat gawai (IP/MAC/anjungan) diganti GPS: radius setelan inti `jarak_kehadiran` dari `config.lat/lng` (Identitas Desa), akurasi maks 100 m, haversine. Kehadiran tetap di `kehadiran_perangkat_desa`; lokasi tiap absen di `satima_kehadiran_lokasi` |
+| `staf/kehadiran?bulan=`, `staf/kehadiran/rekap`, `staf/kehadiran/laporan-warga` | riwayat per hari; rekap = hitungan `RekapitulasiController` inti untuk akun ini; laporan warga dari `kehadiran_pengaduan` (tanpa nama pelapor) |
+
+Catatan: jam kerja, hari libur, alasan keluar, dan koordinat kantor dibaca langsung dari tabel (bukan model ber-cache),
+dan nama hari dihitung sendiri (bahasa Carbon di rute API tidak selalu Indonesia). Penutupan "lupa melapor keluar"
+dilakukan per akun dengan jam kerja segar (padanan `cek_kehadiran()` inti). Diuji: `uji_ujung_ke_ujung.py` bagian H
+(22 langkah; koordinat kantor, jam kerja hari ini, satu pamong + akun uji dibuat sementara lalu dikembalikan) — total
+151/151 lulus tanpa Deprecated/Warning.
+
 ### Perluasan API Android — Tahap 3: layanan warga (11 Des 2026)
 
 Tanpa migrasi, tanpa berkas inti diubah. API 1.3. Semua endpoint perlu token warga; aturan dan batasnya sama dengan
