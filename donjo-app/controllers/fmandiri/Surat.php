@@ -80,8 +80,12 @@ class Surat extends Mandiri_Controller
                 ->addIndexColumn()
                 ->addColumn('aksi', function ($item) use ($printer) {
                     $aksi = '';
+                    // Satima: C8 — permohonan jalur e-Surat: status sesuai posisi surat (kadus/admin/TTE) dan tombol unduh PDF ber-TTE
+                    $aksiTte = \App\Satima\SuratTte\TitikSurat::pakai()->aksiPermohonanWarga($item);
 
-                    if ($item->status == 0) {
+                    if ($aksiTte !== null) {
+                        $aksi .= $aksiTte;
+                    } elseif ($item->status == 0) {
                         $url = site_url("layanan-mandiri/surat/buat/{$item->id}");
                         $aksi .= "<a href='{$url}' class='btn btn-social bg-navy btn-sm' title='Lengkapi Surat' style='width: 170px'><i class='fa fa-info-circle'></i>Lengkapi Surat</a> ";
                     } elseif ($item->status == 1) {
@@ -109,7 +113,7 @@ class Surat extends Mandiri_Controller
                         $aksi .= "<a href='{$url}' class='btn btn-social btn-sm bg-navy' title='Cetak No. Antrean'><i class='fa fa-print'></i>No. Antrean</a> ";
                     }
 
-                    if ($item->status == 3 && $item->logSurat?->last()?->tte != null) {
+                    if ($aksiTte === null && $item->status == 3 && $item->logSurat?->last()?->tte != null) {
                         $url = site_url("layanan-mandiri/surat/cetak/{$item->logSurat?->last()?->id}");
                         $aksi .= "<a href='{$url}' class='btn bg-fuchsia btn-sm' title='Cetak Surat PDF' target='_blank'><i class='fa fa-file-pdf-o'></i></a>";
                     }
