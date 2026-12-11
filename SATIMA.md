@@ -41,7 +41,7 @@ Deprecated/Warning; uji fungsional decrypt, 429, QR, lampiran; `.htaccess` 25/25
 | `Migrasi_2026120981`: menu Layanan Pelanggan & Pendaftaran Kerjasama disembunyikan (`hidden = 2`) | modul Pelanggan (langganan OpenDesa) dibuang → menu 404 |
 | PHP 8.5: kunci array `null`, `Pdo\Mysql::ATTR_SSL_CA`, hapus 31 `imagedestroy`/`curl_close`/`finfo_close`/`xml_parser_free` | deprecated 8.5; dengan `display_errors` menyala, 2709 asli langsung "headers already sent" |
 
-`VERSI_DATABASE` = `2026120981` (migrasi Satima berakhiran **81**; kini `2026121183`, lihat Modul Surat TTE). Migrasi otomatis 2709 hanya jalan bila nilai ini
+`VERSI_DATABASE` = `2026120981` (migrasi Satima berakhiran **81**; kini `2026121184`, lihat Modul Surat TTE). Migrasi otomatis 2709 hanya jalan bila nilai ini
 belum tercatat, jadi setiap migrasi Satima baru wajib menaikkannya. Saat merge rilis OpenSID, ambil nilai terbesar.
 
 ### Catatan pemasangan
@@ -150,6 +150,17 @@ pengantar, format lain tetap nomor register bawaan, modul nonaktif → kolom nom
 notifikasi warga tanpa token (`MY_Controller::kirim_notifikasi_penduduk`, dipanggil saat admin membuka Periksa
 permohonan), sehingga MySQL mode ketat menolak (galat 1364) dan admin terlempar ke halaman awal. Migrasi mengubah kedua
 kolom menjadi boleh NULL bila belum. Diuji: kolom dibuat NOT NULL → insert gagal 1364; setelah migrasi → berhasil.
+
+`Migrasi_2026121184` (`VERSI_DATABASE` = `2026121184`): di MySQL 8 pengguna kolom `device` tetap NOT NULL (nama kolom
+information_schema berhuruf besar sehingga `pluck('column_name')` tidak andal). Migrasi baru memeriksa **semua** kolom tabel
+itu lewat alias eksplisit: setiap kolom NOT NULL tanpa nilai bawaan yang tidak diisi inti (selain id, id_user_mandiri,
+config_id, judul, isi, payload, read, created_at, updated_at) dijadikan boleh NULL dengan tipe & komentar aslinya; kegagalan
+per kolom dicatat di log, tidak menghentikan migrasi. Diuji: token/device/image + kolom warisan dibuat NOT NULL → insert
+gagal 1364; setelah migrasi → berhasil.
+
+Peringatan "Symlink folder publik belum lengkap" di Info Sistem berasal dari 2709 bawaan (bukan perubahan Satima). Di
+Laragon/Windows jalankan `php artisan storage:link --relative` dari Terminal Laragon yang dibuka *Run as administrator*
+(atau aktifkan Developer Mode Windows). Tanpa symlink, berkas `desa/*` tetap tersaji lewat rute cadangan inti.
 
 ### Favicon bawaan (10 Des 2026)
 
