@@ -143,6 +143,24 @@ ganda ditolak, offline tanpa/dengan pengantar (dusun dari domisili), dua surat w
 (berkas berbeda), cetak dari konsep, batal cetak + cetak ulang nomor sama, unduh PDF, form Layanan Mandiri tanpa isian
 pengantar, format lain tetap nomor register bawaan, modul nonaktif → kolom nomor bawaan.
 
+### Perluasan API Android — Tahap 3: layanan warga (11 Des 2026)
+
+Tanpa migrasi, tanpa berkas inti diubah. API 1.3. Semua endpoint perlu token warga; aturan dan batasnya sama dengan
+Layanan Mandiri / halaman web inti. `LayananWargaController` dan `LapakWargaController`.
+
+| Endpoint | Sumber & aturan |
+|---|---|
+| `warga/bantuan`, `warga/bantuan/{id}/kartu` | `program_peserta` (`BantuanPeserta`): sasaran perorangan via NIK (sama dengan Layanan Mandiri), ditambah sasaran keluarga via No. KK dan rumah tangga via `id_rtm`. Kartu = `kartu_peserta` di `LOKASI_DOKUMEN` |
+| `warga/pengaduan` (daftar, kirim, rincian) | tabel `pengaduan` seperti `fweb/Pengaduan::kirim`: validasi + `NotSpam` sama, tanpa captcha (warga sudah masuk), nama/NIK dari akun, foto maks 1 MB → webp di `LOKASI_PENGADUAN`, batas `jumlah_aduan_pengguna` per hari dihitung per NIK (web: per IP), event `PengaduanSubmitted`. Tanggapan = baris `id_pengaduan` |
+| `warga/pesan` (masuk/keluar, baca, kirim) | `pesan_mandiri` seperti `fmandiri/Pesan`: kotak masuk = tipe 2, keluar = tipe 1, dibuka → dibaca, jeda `rentang_kirim_pesan`, event `PesanMasukSubmitted` (event meminta `PendudukMandiri`; web inti mengirim `Penduduk` sehingga notifikasinya gagal diam-diam — API mengirim akun mandiri) |
+| `warga/kehadiran-perangkat`, `.../{id}/lapor` | seperti `fmandiri/Kehadiran_perangkat`: hanya perangkat `kehadiran=1` yang tercatat hadir hari ini dan bila `tampilkan_kehadiran` aktif; sekali per hari per perangkat (inti tidak mencegah dobel), `keterangan` opsional. Catatan: relasi inti `Pamong::kehadiranPengaduan` memakai kolom `id` yang tidak ada, jadi status "sudah dilaporkan" dihitung langsung dari `kehadiran_pengaduan` |
+| `warga/lapak`, `warga/lapak/produk*` | modul Lapak seperti `fmandiri/Produk`: daftar pelapak (status 0, diverifikasi desa), tambah/ubah produk hanya bila pelapak aktif, batas `jumlah_pengajuan_produk` per hari, maks `banyak_foto_tiap_produk` foto (webp), setiap tambah/ubah → produk kembali menunggu verifikasi. Unggah foto tidak lewat `produkInsert/produkUpdate` (memakai upload CI dan `redirect`) |
+
+`ApiController::simpanGambar` dipakai bersama (simpan → webp bila GD ada). Diuji: `uji_ujung_ke_ujung.py` bagian G
+(bantuan, pengaduan + tanggapan + batas harian, pesan + jeda + tandai dibaca, lapor perangkat, kelola produk; data uji
+dibersihkan lagi; set `SATIMA_FOLDER_DESA` untuk menguji unduh kartu) — total 130/130 lulus tanpa Deprecated/Warning.
+Pendaftaran pelapak baru diuji manual (warga belum pelapak → daftar → menunggu verifikasi → tambah produk ditolak 403).
+
 ### Perluasan API Android — Tahap 2: informasi desa (11 Des 2026)
 
 Tanpa migrasi, tanpa berkas inti diubah. API 1.2. Semua endpoint tanpa login (data yang sama dengan situs web desa),

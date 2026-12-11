@@ -475,6 +475,165 @@ def main():
 
     tahap1()
     tahap2()
+    tahap3()
+
+
+def tahap3():
+    """G. Tahap 3: layanan warga (bantuan, pengaduan, pesan, laporan kehadiran perangkat, lapak milik warga)."""
+    w = Api().login_warga(NIK_WARGA, PIN)
+    id_pend, no_kk = q(f"select p.id, ifnull(k.no_kk,'') from tweb_penduduk p left join tweb_keluarga k on k.id=p.id_kk where p.nik='{NIK_WARGA}'").split('\t')
+    nik_lain = q(f"select nik from tweb_penduduk where nik<>'{NIK_WARGA}' and id_kk<>(select id_kk from tweb_penduduk where nik='{NIK_WARGA}') and length(nik)=16 limit 1")
+
+    # Bantuan: program perorangan (punya kartu), keluarga, dan milik orang lain
+    kartu = f'kartu_uji_{U}.pdf'
+    q(f"insert into program (config_id,nama,slug,sasaran,ndesc,sdate,edate,publikasi,asaldana) values "
+      f"(1,'Uji BLT {U}','uji-blt-{U}',1,'uji',curdate()-interval 1 day,curdate()+interval 30 day,1,'Dana Desa'),"
+      f"(1,'Uji PKH {U}','uji-pkh-{U}',2,'uji','2025-01-01','2025-12-31',1,'APBN'),"
+      f"(1,'Uji Lain {U}','uji-lain-{U}',1,'uji','2025-01-01','2030-12-31',1,'APBD')")
+    prog = dict(r.split('\t')[::-1] for r in q(f"select id, slug from program where slug like 'uji-%-{U}'").splitlines())
+    q(f"insert into program_peserta (config_id,peserta,program_id,no_id_kartu,kartu_nik,kartu_nama,kartu_tempat_lahir,kartu_tanggal_lahir,kartu_alamat,kartu_peserta,kartu_id_pend) values "
+      f"(1,'{NIK_WARGA}',{prog[f'uji-blt-{U}']},'BLT-{U}','{NIK_WARGA}','Uji','Badung','1990-01-01','Uji','{kartu}',{id_pend}),"
+      f"(1,'{no_kk}',{prog[f'uji-pkh-{U}']},'PKH-{U}','{NIK_WARGA}','Uji','Badung','1990-01-01','Uji',NULL,{id_pend}),"
+      f"(1,'{nik_lain}',{prog[f'uji-lain-{U}']},'LAIN-{U}','{nik_lain}','Lain','Badung','1990-01-01','Lain',NULL,NULL)")
+    folder = os.environ.get('SATIMA_FOLDER_DESA')
+    k, d = w.req('GET', 'warga/bantuan')
+    milik = {b['nama']: b for b in d.get('data', []) if U in b['nama']}
+    langkah('G1 warga lihat bantuan perorangan & keluarga, bukan milik orang lain',
+            k == 200 and set(milik) == {f'Uji BLT {U}', f'Uji PKH {U}'} and milik[f'Uji BLT {U}']['aktif'] and milik[f'Uji PKH {U}']['sasaran'] == 'keluarga', (k, list(milik)))
+    lain = q(f"select id from program_peserta where no_id_kartu='LAIN-{U}'")
+    k, _ = w.req('GET', f'warga/bantuan/{lain}/kartu', raw=True)
+    langkah('G2 kartu bantuan orang lain -> 404', k == 404, k)
+    if folder:
+        with open(os.path.join(folder, 'upload', 'dokumen', kartu), 'wb') as f:
+            f.write(b'%PDF-1.4 kartu uji\n%%EOF\n')
+        k, i = w.req('GET', f"warga/bantuan/{milik[f'Uji BLT {U}']['id']}/kartu", raw=True)
+        langkah('G3 warga unduh kartu peserta bantuan', k == 200 and i[:5] == b'%PDF-', k)
+        os.remove(os.path.join(folder, 'upload', 'dokumen', kartu))
+
+    # Pengaduan
+    batas = int(q("select value from setting_aplikasi where `key`='jumlah_aduan_pengguna'") or 1)
+    hari_ini = int(q(f"select count(*) from pengaduan where nik='{NIK_WARGA}' and id_pengaduan is null and date(created_at)=curdate()") or 0)
+    png = (b'\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01\x08\x02\x00\x00\x00\x90wS\xde\x00\x00\x00'
+           b'\x0cIDATx\x9cc\xf8\xcf\xc0\x00\x00\x03\x01\x01\x00\xc9\xfe\x92\xef\x00\x00\x00\x00IEND\xaeB`\x82')
+    k, d = w.req('POST', 'warga/pengaduan', {'judul': 'x', 'isi': 'pendek'})
+    langkah('G4 pengaduan tidak valid ditolak', k in (422, 429), k)
+    data = {'judul': f'Lampu jalan mati uji {U}', 'isi': f'Lampu penerangan jalan di depan balai banjar mati sejak minggu lalu ({U}).'}
+    k, d = w.req('POST', 'warga/pengaduan', data, files={'foto': ('lampu.png', png, 'image/png')})
+    if hari_ini >= batas:
+        langkah('G5 batas pengaduan harian dihormati (sudah penuh hari ini)', k == 429, k)
+    else:
+        aid = d.get('data', {}).get('id')
+        langkah('G5 warga kirim pengaduan + foto (jadi webp)', k == 201 and aid and (d['data'].get('foto') or '').endswith('.webp'), (k, d))
+        q(f"insert into pengaduan (config_id,id_pengaduan,nama,isi,status,ip_address,created_at,updated_at) values (1,{aid},'Admin uji','Sedang kami tindak lanjuti ({U}).',2,'127.0.0.1',now(),now())")
+        q(f"update pengaduan set status=2 where id={aid}")
+        k, d = w.req('GET', f'warga/pengaduan/{aid}')
+        t = d.get('data', {})
+        langkah('G6 rincian pengaduan memuat tanggapan desa', k == 200 and t.get('status_label') == 'Sedang Diproses' and len(t.get('tanggapan', [])) == 1, (k, t.get('status')))
+        k, d = w.req('GET', 'warga/pengaduan')
+        langkah('G7 riwayat pengaduan warga', k == 200 and any(i['id'] == aid for i in d['data']['item']), k)
+        if batas - hari_ini == 1:
+            k, _ = w.req('POST', 'warga/pengaduan', data)
+            langkah('G8 pengaduan kedua hari ini ditolak (batas harian)', k == 429, k)
+        foto = q(f"select ifnull(foto,'') from pengaduan where id={aid}")
+        q(f"delete from pengaduan where id={aid} or id_pengaduan={aid}")
+        if folder and foto:
+            try:
+                os.remove(os.path.join(folder, 'upload', 'pengaduan', foto))
+            except OSError:
+                pass
+
+    # Pesan
+    k, d = w.req('POST', 'warga/pesan', {'subjek': f'Tanya posyandu {U}', 'pesan': 'Kapan jadwal posyandu bulan depan?'})
+    pid = d.get('data', {}).get('id')
+    langkah('G9 warga kirim pesan ke desa', k in (201, 429), k)
+    if k == 201:
+        k, _ = w.req('POST', 'warga/pesan', {'subjek': 'lagi', 'pesan': 'lagi'})
+        langkah('G10 kirim pesan beruntun ditolak (jeda 60 detik)', k == 429, k)
+        k, d = w.req('GET', 'warga/pesan?kotak=keluar')
+        langkah('G11 pesan muncul di kotak keluar', k == 200 and any(i['id'] == pid for i in d['data']['item']), k)
+    q(f"insert into pesan_mandiri (uuid,config_id,owner,penduduk_id,subjek,komentar,status,tipe,is_archived,created_at,updated_at) values "
+      f"(uuid(),1,'Admin',{id_pend},'Balasan uji {U}','Posyandu tanggal 5.',2,2,0,now(),now())")
+    k, d = w.req('GET', 'warga/pesan')
+    masuk = next((i for i in d.get('data', {}).get('item', []) if i['subjek'] == f'Balasan uji {U}'), None)
+    langkah('G12 pesan dari desa di kotak masuk + hitungan belum dibaca', k == 200 and masuk and not masuk['dibaca'] and d['data']['belum_dibaca'] >= 1, k)
+    if masuk:
+        k, d = w.req('GET', f"warga/pesan/{masuk['id']}")
+        langkah('G13 buka pesan -> ditandai dibaca', k == 200 and d['data']['dibaca'] and q(f"select status from pesan_mandiri where uuid='{masuk['id']}'") == '1', k)
+    k, _ = w.req('GET', 'warga/pesan/00000000-0000-4000-8000-000000000000')
+    langkah('G14 pesan tidak dikenal -> 404', k == 404, k)
+    q(f"delete from pesan_mandiri where penduduk_id={id_pend} and (subjek like '%uji {U}%' or subjek like '%posyandu {U}%')")
+
+    # Laporan kehadiran perangkat
+    pamong = q("select pamong_id from tweb_desa_pamong where pamong_status=1 and kehadiran=1 limit 1")
+    tampil = q("select value from setting_aplikasi where `key`='tampilkan_kehadiran'") == '1'
+    if pamong and tampil:
+        sudah_ada = q(f"select count(*) from kehadiran_perangkat_desa where pamong_id={pamong} and tanggal=curdate()") != '0'
+        if not sudah_ada:
+            q(f"insert into kehadiran_perangkat_desa (config_id,tanggal,pamong_id,jam_masuk,status_kehadiran) values (1,curdate(),{pamong},'08:00:00','hadir')")
+        hadir = q(f"select status_kehadiran from kehadiran_perangkat_desa where pamong_id={pamong} and tanggal=curdate() order by id desc limit 1") == 'hadir'
+        q(f"delete from kehadiran_pengaduan where id_pamong={pamong} and id_penduduk={id_pend} and date(waktu)=curdate()")
+        k, d = w.req('GET', 'warga/kehadiran-perangkat')
+        it = next((i for i in d.get('data', {}).get('item', []) if i['id'] == int(pamong)), {})
+        langkah('G15 daftar kehadiran perangkat hari ini', k == 200 and it.get('bisa_dilaporkan') == hadir, (k, it.get('status_kehadiran')))
+        if hadir:
+            k, _ = w.req('POST', f'warga/kehadiran-perangkat/{pamong}/lapor', {'keterangan': f'Tidak ada di kantor (uji {U})'})
+            k2, _ = w.req('POST', f'warga/kehadiran-perangkat/{pamong}/lapor', {})
+            k3, d = w.req('GET', 'warga/kehadiran-perangkat')
+            it = next((i for i in d.get('data', {}).get('item', []) if i['id'] == int(pamong)), {})
+            langkah('G16 lapor perangkat sekali sehari', k == 201 and k2 == 409 and it.get('sudah_dilaporkan'), (k, k2))
+            q(f"delete from kehadiran_pengaduan where id_pamong={pamong} and id_penduduk={id_pend} and keterangan like '%uji {U}%'")
+        if not sudah_ada:
+            q(f"delete from kehadiran_perangkat_desa where pamong_id={pamong} and tanggal=curdate() and jam_masuk='08:00:00'")
+    k, _ = w.req('POST', 'warga/kehadiran-perangkat/999999/lapor', {})
+    langkah('G17 lapor perangkat tidak dikenal ditolak', k in (403, 404), k)
+
+    # Lapak milik warga
+    pelapak_lama = q(f"select id from pelapak where id_pend={id_pend}")
+    if not pelapak_lama:
+        k, d = w.req('GET', 'warga/lapak')
+        langkah('G18 warga belum terdaftar pelapak', k == 200 and d['data']['terdaftar'] is False, k)
+        k, _ = w.req('GET', 'warga/lapak/produk')
+        langkah('G19 kelola produk sebelum daftar -> 403', k == 403, k)
+        k, d = w.req('POST', 'warga/lapak', {'telepon': '081234567890', 'lat': -8.6, 'lng': 115.2})
+        langkah('G20 daftar pelapak -> menunggu verifikasi', k == 201 and d['data']['status'] == 'menunggu_verifikasi', k)
+        k, _ = w.req('POST', 'warga/lapak/produk', {'nama': 'x', 'id_produk_kategori': 1, 'harga': 1, 'satuan': 'pcs'})
+        langkah('G21 tambah produk sebelum diverifikasi -> 403', k == 403, k)
+        q(f"update pelapak set status=1 where id_pend={id_pend}")
+    status_lama = q(f"select status from pelapak where id_pend={id_pend}")
+    q(f"update pelapak set status=1 where id_pend={id_pend}")
+    kat = q("select id from produk_kategori where status=1 limit 1")
+    if kat:
+        q(f"delete from produk where id_pelapak=(select id from pelapak where id_pend={id_pend}) and date(created_at)=curdate() and nama like 'Uji%'")
+        k, d = w.req('POST', 'warga/lapak/produk', {'nama': f'Uji Canang {U}', 'id_produk_kategori': kat, 'harga': '15000', 'satuan': 'paket',
+                                                   'tipe_potongan': '2', 'potongan': '2000', 'deskripsi': 'Canang lengkap'},
+                     files={'foto[]': ('a.png', png, 'image/png')})
+        prod = d.get('data', {})
+        sisa = int(q("select value from setting_aplikasi where `key`='jumlah_pengajuan_produk'") or 0)
+        if k == 429 and sisa:
+            langkah('G22 batas produk harian sudah penuh (lewati)', True)
+        else:
+            langkah('G22 warga tambah produk + foto (menunggu verifikasi)', k == 201 and prod.get('harga_akhir') == 13000 and prod.get('status') == 'menunggu_verifikasi' and len(prod.get('foto', [])) == 1, (k, prod))
+            if k == 201:
+                q(f"update produk set status=1 where id={prod['id']}")
+                k, d = w.req('POST', f"warga/lapak/produk/{prod['id']}", {'nama': f'Uji Canang Besar {U}', 'id_produk_kategori': kat, 'harga': '20000', 'satuan': 'paket', 'foto_lama': []})
+                ubah = d.get('data', {})
+                langkah('G23 ubah produk: kosongkan foto, kembali menunggu verifikasi', k == 200 and ubah.get('foto') == [] and ubah.get('status') == 'menunggu_verifikasi' and ubah.get('harga_akhir') == 20000, (k, ubah))
+                k, d = w.req('POST', f"warga/lapak/produk/{prod['id']}", {'nama': 'x', 'id_produk_kategori': kat, 'harga': '100', 'satuan': 'pcs', 'tipe_potongan': '1', 'potongan': '150'})
+                langkah('G24 potongan persen > 100 ditolak', k == 422, k)
+                q(f"delete from produk where id={prod['id']}")
+        lain = q(f"select id from produk where id_pelapak<>(select id from pelapak where id_pend={id_pend}) limit 1")
+        if lain:
+            k, _ = w.req('GET', f'warga/lapak/produk/{lain}')
+            langkah('G25 produk pelapak lain -> 404', k == 404, k)
+    if pelapak_lama:
+        q(f"update pelapak set status={status_lama} where id_pend={id_pend}")
+    else:
+        q(f"delete from pelapak where id_pend={id_pend}")
+
+    q(f"delete from program_peserta where program_id in (select id from program where slug like 'uji-%-{U}')")
+    q(f"delete from program where slug like 'uji-%-{U}'")
+    w.req('POST', 'auth/keluar')
+    langkah('G26 data uji tahap 3 dibersihkan, token dicabut')
 
 
 def tahap2():

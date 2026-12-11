@@ -149,6 +149,36 @@ abstract class ApiController extends Controller
         ];
     }
 
+    /**
+     * Simpan gambar unggahan ke folder publik desa sebagai webp (seperti unggahan web inti), kembalikan nama berkas.
+     * Bila GD tidak ada, berkas asli disimpan apa adanya.
+     */
+    protected function simpanGambar(\Illuminate\Http\UploadedFile $berkas, string $lokasi, string $nama): string
+    {
+        $folder = FCPATH . $lokasi;
+        if (! is_dir($folder)) {
+            mkdir($folder, 0755, true);
+        }
+
+        $dasar    = (namafile($nama) ?: 'gambar') . '_' . \Illuminate\Support\Str::lower(\Illuminate\Support\Str::random(6));
+        $ekstensi = strtolower($berkas->getClientOriginalExtension() ?: (string) $berkas->extension()) ?: 'jpg';
+        $asli     = $dasar . '.' . $ekstensi;
+        $berkas->move($folder, $asli);
+
+        if ($ekstensi === 'webp' || ! extension_loaded('gd')) {
+            return $asli;
+        }
+
+        try {
+            \Spatie\Image\Image::useImageDriver('gd')->loadFile($folder . $asli)->format('webp')->save($folder . $dasar . '.webp');
+            @unlink($folder . $asli);
+
+            return $dasar . '.webp';
+        } catch (\Throwable) {
+            return $asli;
+        }
+    }
+
     protected function tanggal(mixed $nilai): ?string
     {
         return $nilai ? \Carbon\Carbon::parse($nilai)->format('Y-m-d') : null;
