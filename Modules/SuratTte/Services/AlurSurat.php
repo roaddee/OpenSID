@@ -15,6 +15,7 @@ namespace Modules\SuratTte\Services;
 
 use App\Models\FormatSurat;
 use App\Models\LogNotifikasiMandiri;
+use App\Models\LogSurat;
 use App\Models\PendudukMandiri;
 use App\Models\PermohonanSurat;
 use App\Models\PesanMandiri;
@@ -246,17 +247,27 @@ class AlurSurat
      */
     public function dusunPenentu(PermohonanSurat $permohonan, SuratTteFormat $setelan): array
     {
+        return $this->dusunDari($setelan, (array) $permohonan->isian_form, $permohonan->id_pemohon);
+    }
+
+    /**
+     * Dusun penentu dari data isian (form admin atau permohonan) dan penduduk subjek.
+     *
+     * @param array<string, mixed> $isian
+     *
+     * @return array{0: int|null, 1: string|null}
+     */
+    public function dusunDari(SuratTteFormat $setelan, array $isian, ?int $idPend): array
+    {
         $nama = null;
 
         if ($setelan->isian_dusun) {
-            $kunci = $this->kunciIsian($permohonan->id_surat, $setelan->isian_dusun);
-            $nilai = $kunci !== null ? ($permohonan->isian_form[$kunci] ?? null) : null;
-            $nama  = is_scalar($nilai) && trim((string) $nilai) !== '' ? trim((string) $nilai) : null;
+            $nama = IsianFormat::nilai($isian, $setelan->isian_dusun, $this->namaIsian($setelan->format_surat_id, $setelan->isian_dusun));
         }
 
-        if ($nama === null) {
+        if ($nama === null && $idPend) {
             // Tanpa global scope wilayah: pemohon bisa saja di luar dusun pengguna yang sedang login.
-            $idCluster = DB::table('tweb_penduduk')->where('id', $permohonan->id_pemohon)->value('id_cluster');
+            $idCluster = DB::table('tweb_penduduk')->where('id', $idPend)->value('id_cluster');
             $nama      = $idCluster ? Wilayah::withoutGlobalScopes()->where('id', $idCluster)->value('dusun') : null;
         }
 
@@ -270,19 +281,161 @@ class AlurSurat
     }
 
     /**
-     * Kunci isian_form (mis. "dusun_lokasi_usaha") dari kode isian (mis. "[form_dusun_lokasi_usaha]").
+     * Nama isian (mis. "Dusun Lokasi Usaha") dari kode isian (mis. "[form_dusun_lokasi_usaha]").
      */
-    public function kunciIsian(?int $formatSuratId, string $kode): ?string
+    public function namaIsian(?int $formatSuratId, string $kode): ?string
     {
         $format = $formatSuratId ? FormatSurat::withoutGlobalScopes()->find($formatSuratId) : null;
 
         foreach ((array) ($format?->kode_isian ?? []) as $isian) {
-            if (($isian->kode ?? null) === $kode && ! empty($isian->nama)) {
-                return underscore($isian->nama, true, true);
+            if (strtolower((string) ($isian->kode ?? '')) === strtolower($kode) && ! empty($isian->nama)) {
+                return $isian->nama;
             }
         }
 
         return null;
+    }
+
+    /**
+     * Alasan surat jalur e-Surat belum boleh dicetak final, atau null bila boleh.
+     *
+     * @param array<string, mixed> $cetak data surat di sesi (log_surat): memuat 'input', 'id' (konsep), 'id_format_surat'
+     */
+    public function periksaCetak(array $cetak): ?string
+    {
+        $input = (array) ($cetak['input'] ?? []);
+        $nomor = trim(strip_tags((string) ($input['nomor'] ?? '')));
+
+        if ($nomor === '') {
+            return 'Nomor dari e-Surat kabupaten belum diisi. Tekan Kembali ke form surat, isi nomornya, lalu Lanjut dan Cetak PDF lagi.';
+        }
+        if (mb_strlen($nomor) > 100) {
+            return 'Nomor e-Surat terlalu panjang (maksimal 100 karakter).';
+        }
+
+        $permohonanId = (int) ($input['satima_permohonan_id'] ?? 0) ?: null;
+        $surat        = $permohonanId ? SuratTte::where('permohonan_id', $permohonanId)->first() : null;
+
+        if ($surat instanceof SuratTte && ! in_array($surat->tahap, [Tahap::ANTREAN_ADMIN], true)) {
+            return $surat->tahap === Tahap::SIAP_TTE || $surat->tahap === Tahap::DIKIRIM_TTE
+                ? 'Permohonan ini sudah dicetak. Batalkan cetak dulu di menu Daftar Surat TTE bila ingin mencetak ulang.'
+                : 'Permohonan ini tidak bisa dicetak (tahap: ' . $surat->tahap->label() . ').';
+        }
+
+        $dipakai = SuratTte::where('nomor', $nomor)
+            ->whereNotIn('tahap', [Tahap::DIBATALKAN->value])
+            ->when($surat instanceof SuratTte, static fn ($query) => $query->where('id', '!=', $surat->id))
+            ->exists();
+        if ($dipakai) {
+            return "Nomor e-Surat {$nomor} sudah dipakai surat lain. Periksa kembali nomor dari e-Surat kabupaten.";
+        }
+
+        if (IsianFormat::nilai($input, IsianFormat::KODE_NOMOR_PENGANTAR, 'Nomor Pengantar') === null) {
+            return 'Nomor surat pengantar kepala dusun wajib diisi.';
+        }
+
+        try {
+            $this->tanggal((string) IsianFormat::nilai($input, IsianFormat::KODE_TANGGAL_PENGANTAR, 'Tanggal Pengantar'));
+        } catch (AlurSuratException $e) {
+            return $e->getMessage();
+        }
+
+        return null;
+    }
+
+    /**
+     * Surat jalur e-Surat selesai dicetak dengan nomor e-Surat: tahap SIAP_TTE. Jalur online memakai baris
+     * permohonan yang sudah ada; jalur offline (admin langsung dari Cetak Surat) membuat baris baru.
+     *
+     * @param array<string, mixed> $cetak
+     */
+    public function dicetak(LogSurat $logSurat, array $cetak, ?int $userId = null): SuratTte
+    {
+        $input          = (array) ($cetak['input'] ?? []);
+        $nomor          = trim(strip_tags((string) ($input['nomor'] ?? '')));
+        $permohonanId   = (int) ($input['satima_permohonan_id'] ?? 0) ?: null;
+        $nomorPengantar = mb_substr(trim(strip_tags((string) IsianFormat::nilai($input, IsianFormat::KODE_NOMOR_PENGANTAR, 'Nomor Pengantar'))), 0, 100);
+        $tanggal        = $this->tanggal((string) IsianFormat::nilai($input, IsianFormat::KODE_TANGGAL_PENGANTAR, 'Tanggal Pengantar'));
+        $pemohon        = json_decode((string) ($logSurat->pemohon ?? ''), true);
+        $idPemohon      = is_array($pemohon) && ! empty($pemohon['id_pend']) ? (int) $pemohon['id_pend'] : null;
+
+        return DB::transaction(function () use ($logSurat, $input, $nomor, $permohonanId, $nomorPengantar, $tanggal, $idPemohon, $userId): SuratTte {
+            $surat = $permohonanId ? SuratTte::where('permohonan_id', $permohonanId)->lockForUpdate()->first() : null;
+            $dari  = $surat?->tahap;
+
+            if (! $surat instanceof SuratTte) {
+                $setelan             = $this->setelanFormat((int) $logSurat->id_format_surat);
+                [$wilayahId, $dusun] = $setelan instanceof SuratTteFormat ? $this->dusunDari($setelan, $input, $logSurat->id_pend ? (int) $logSurat->id_pend : null) : [null, null];
+
+                $surat = new SuratTte([
+                    'jalur'           => $permohonanId ? SuratTte::ONLINE : SuratTte::OFFLINE,
+                    'permohonan_id'   => $permohonanId,
+                    'format_surat_id' => $logSurat->id_format_surat,
+                    'wilayah_id'      => $wilayahId,
+                    'dusun'           => $dusun,
+                    'pengantar_diisi' => SuratTte::PENGANTAR_ADMIN,
+                ]);
+            } elseif ($surat->nomor_pengantar !== $nomorPengantar || $surat->tanggal_pengantar?->toDateString() !== $tanggal->toDateString()) {
+                $this->catat($surat, 'koreksi_pengantar', null, null, 'Pengantar ' . ($surat->nomor_pengantar ?? '-') . ' → ' . $nomorPengantar . ' tanggal ' . $tanggal->format('d-m-Y'), $userId);
+            }
+
+            $surat->fill([
+                'log_surat_id'      => $logSurat->id,
+                'id_pend'           => $logSurat->id_pend ?: $surat->id_pend,
+                'id_pend_pemohon'   => $idPemohon ?? $surat->id_pend_pemohon,
+                'nomor'             => $nomor,
+                'nomor_pengantar'   => $nomorPengantar,
+                'tanggal_pengantar' => $tanggal->toDateString(),
+                'tahap'             => Tahap::SIAP_TTE,
+            ]);
+            $surat->save();
+
+            $this->catat($surat, 'cetak', $dari, Tahap::SIAP_TTE, 'Nomor e-Surat ' . $nomor, $userId);
+
+            return $surat;
+        });
+    }
+
+    /**
+     * Batal cetak (mis. ada salah isi): arsip log_surat dihapus lunak. Jalur online kembali ke antrean admin
+     * (permohonan Sedang Diperiksa) supaya bisa dicetak ulang; jalur offline dibatalkan (buat surat baru).
+     */
+    public function batalCetak(SuratTte $surat, User $user, string $alasan): void
+    {
+        if (! in_array($surat->tahap, [Tahap::SIAP_TTE, Tahap::DIKIRIM_TTE], true)) {
+            throw new AlurSuratException('Hanya surat yang sudah dicetak dan belum ber-TTE yang bisa dibatalkan cetaknya.');
+        }
+
+        $alasan = trim(strip_tags($alasan));
+        if ($alasan === '') {
+            throw new AlurSuratException('Alasan batal cetak wajib diisi.');
+        }
+
+        DB::transaction(function () use ($surat, $user, $alasan): void {
+            $dari = $surat->tahap;
+            $ke   = $surat->jalur === SuratTte::ONLINE ? Tahap::ANTREAN_ADMIN : Tahap::DIBATALKAN;
+
+            if ($surat->log_surat_id) {
+                // Sama dengan hapus arsip bawaan (Keluar::delete) untuk surat yang sudah dicetak.
+                LogSurat::where('id', $surat->log_surat_id)->update(['deleted_at' => date('Y-m-d')]);
+            }
+
+            $catatan = 'Nomor e-Surat ' . ($surat->nomor ?? '-') . '. Alasan: ' . $alasan;
+
+            $surat->log_surat_id = null;
+            $surat->nomor        = null;
+            $this->pindah($surat, $ke);
+
+            if ($ke === Tahap::ANTREAN_ADMIN) {
+                $permohonan = $surat->permohonan()->first();
+                if ($permohonan instanceof PermohonanSurat) {
+                    $permohonan->status = PermohonanSurat::SEDANG_DIPERIKSA;
+                    $permohonan->saveQuietly();
+                }
+            }
+
+            $this->catat($surat, 'batal_cetak', $dari, $ke, $catatan, $user->id);
+        });
     }
 
     public function catat(SuratTte $surat, string $aksi, ?Tahap $dari, ?Tahap $ke, ?string $catatan = null, ?int $userId = null, ?int $pendudukId = null): void

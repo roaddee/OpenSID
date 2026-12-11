@@ -13,10 +13,14 @@
 
 namespace Modules\SuratTte\Services;
 
+use Admin_Controller;
+use App\Models\LogSurat;
 use App\Satima\SuratTte\TitikSurat;
 use Illuminate\Contracts\Database\Query\Builder;
-use Modules\SuratTte\Enums\Tahap;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Str;
+use Modules\SuratTte\Enums\Tahap;
+use Modules\SuratTte\Models\SuratTte;
 use Modules\SuratTte\Models\SuratTteFormat;
 use Throwable;
 
@@ -34,6 +38,11 @@ class TitikSuratModul extends TitikSurat
      * @var array<int, bool>
      */
     private array $jalur = [];
+
+    /**
+     * @var array<int, string|null> nomor e-Surat per log_surat.id (C7 dipanggil berulang di daftar arsip)
+     */
+    private array $nomor = [];
 
     /**
      * Apakah modul boleh mengganti titik bawaan: setelan aktif dan tabel modul sudah dimigrasi.
@@ -72,5 +81,104 @@ class TitikSuratModul extends TitikSurat
                 ->whereColumn('satima_surat_tte.permohonan_id', 'permohonan_surat.id')
                 ->where('satima_surat_tte.tahap', Tahap::MENUNGGU_KADUS->value);
         });
+    }
+
+    /**
+     * C1/C2/C3: kode [format_nomor_surat] menjadi nomor e-Surat apa adanya; placeholder bila nomor belum diisi.
+     */
+    public function siapkanCetak(array $logSurat, ?int $permohonanId = null): array
+    {
+        $surat    = $logSurat['surat'] ?? null;
+        $formatId = (int) ($surat['id'] ?? ($logSurat['id_format_surat'] ?? 0));
+        if (! $this->jalurTte($formatId)) {
+            return $logSurat;
+        }
+
+        if (is_object($surat)) {
+            // Salinan di memori saja (tidak disimpan): format nomor = nomor e-Surat utuh, tanpa format register desa.
+            $surat                      = clone $surat;
+            $surat->format_nomor_global = 0;
+            $surat->format_nomor        = '[nomor_surat]';
+            $logSurat['surat']          = $surat;
+        }
+
+        $input = (array) ($logSurat['input'] ?? []);
+        if ($permohonanId) {
+            $input['satima_permohonan_id'] = $permohonanId;
+        }
+        $input['nomor']    = trim(strip_tags((string) ($input['nomor'] ?? '')));
+        $logSurat['input'] = $input;
+
+        $setelan              = SuratTteFormat::aktif()->where('format_surat_id', $formatId)->first();
+        $logSurat['no_surat'] = $input['nomor'] !== '' ? $input['nomor'] : ($setelan?->placeholder() ?? (string) setting('satima_surat_tte_placeholder'));
+
+        return $logSurat;
+    }
+
+    /**
+     * C2: nomor e-Surat dan pengantar wajib sebelum cetak final.
+     */
+    public function tolakCetak(array $cetak): ?string
+    {
+        return app(AlurSurat::class)->periksaCetak($cetak);
+    }
+
+    /**
+     * C2: no_surat register desa tetap kosong (keputusan 1A); nama berkas arsip diberi penanda unik supaya dua
+     * surat untuk warga yang sama di hari yang sama tidak saling timpa.
+     */
+    public function sebelumSimpan(array $logSurat, array $cetak): array
+    {
+        if (! $this->jalurTte(isset($cetak['id_format_surat']) ? (int) $cetak['id_format_surat'] : null)) {
+            return $logSurat;
+        }
+
+        $logSurat['no_surat']   = '';
+        $logSurat['nama_surat'] = preg_replace('/\\.pdf$/i', '', (string) $logSurat['nama_surat']) . '_tte-' . Str::lower(Str::random(8)) . '.pdf';
+
+        return $logSurat;
+    }
+
+    /**
+     * C2: lewati verifikasi sekdes/kades (keputusan 3A) dan catat tahap SIAP_TTE.
+     */
+    public function dicetak(LogSurat $logSurat, array $cetak): void
+    {
+        $logSurat->verifikasi_operator = LogSurat::TERIMA;
+        $logSurat->verifikasi_sekdes   = 1;
+        $logSurat->verifikasi_kades    = 1;
+
+        $surat = app(AlurSurat::class)->dicetak($logSurat, $cetak, ci_auth()?->id);
+
+        $this->nomor[$logSurat->id] = $surat->nomor;
+    }
+
+    /**
+     * C4: kolom nomor e-Surat di form admin (bukan di Layanan Mandiri).
+     */
+    public function viewNomorSurat(mixed $surat): ?string
+    {
+        $formatId = (int) ($surat['id'] ?? 0);
+        if (! $this->jalurTte($formatId) || ! (get_instance() instanceof Admin_Controller)) {
+            return null;
+        }
+
+        return 'surattte::backend.cetak.nomor_surat';
+    }
+
+    /**
+     * C7: nomor e-Surat untuk daftar arsip, halaman verifikasi, dan notifikasi.
+     */
+    public function nomorSurat(LogSurat $surat): ?string
+    {
+        if (! $surat->id || ! $this->jalurTte((int) $surat->id_format_surat)) {
+            return null;
+        }
+
+        if (! array_key_exists($surat->id, $this->nomor)) {
+            $this->nomor[$surat->id] = SuratTte::where('log_surat_id', $surat->id)->value('nomor');
+        }
+
+        return $this->nomor[$surat->id];
     }
 }

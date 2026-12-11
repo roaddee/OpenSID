@@ -1,3 +1,7 @@
+{{-- Satima: C4 — format surat jalur e-Surat kabupaten memakai kolom nomor dari modul Surat TTE --}}
+@if ($satimaViewNomor = \App\Satima\SuratTte\TitikSurat::pakai()->viewNomorSurat($surat ?? null))
+    @include($satimaViewNomor)
+@else
 <div class="form-group">
     <input type="hidden" name="id_surat" value="{{ $surat['id'] }}">
     <label class="col-sm-3 control-label">Nomor Surat</label>
@@ -35,3 +39,4 @@
         });
     </script>
 @endpush
+@endif

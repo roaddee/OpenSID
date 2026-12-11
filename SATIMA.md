@@ -41,7 +41,7 @@ Deprecated/Warning; uji fungsional decrypt, 429, QR, lampiran; `.htaccess` 25/25
 | `Migrasi_2026120981`: menu Layanan Pelanggan & Pendaftaran Kerjasama disembunyikan (`hidden = 2`) | modul Pelanggan (langganan OpenDesa) dibuang → menu 404 |
 | PHP 8.5: kunci array `null`, `Pdo\Mysql::ATTR_SSL_CA`, hapus 31 `imagedestroy`/`curl_close`/`finfo_close`/`xml_parser_free` | deprecated 8.5; dengan `display_errors` menyala, 2709 asli langsung "headers already sent" |
 
-`VERSI_DATABASE` = `2026120981` (migrasi Satima berakhiran **81**; kini `2026121181`, lihat Modul Surat TTE). Migrasi otomatis 2709 hanya jalan bila nilai ini
+`VERSI_DATABASE` = `2026120981` (migrasi Satima berakhiran **81**; kini `2026121182`, lihat Modul Surat TTE). Migrasi otomatis 2709 hanya jalan bila nilai ini
 belum tercatat, jadi setiap migrasi Satima baru wajib menaikkannya. Saat merge rilis OpenSID, ambil nilai terbesar.
 
 ### Catatan pemasangan
@@ -112,6 +112,36 @@ Kelod dengan usaha di Kaja masuk antrean kadus Kaja; kadus Kaja tidak bisa membu
 setujui → Antrean Admin + register; tolak → permohonan Belum Lengkap + pesan warga; ajukan ulang → putaran 2; batal →
 Dibatalkan; dusun tanpa kadus → peringatan + admin setujui atas nama; antrean admin & `periksa` menyembunyikan yang
 menunggu kadus.
+
+### M3 — cetak dengan nomor e-Surat (11 Des 2026)
+
+Surat format jalur e-Surat dicetak langsung dengan nomor dari e-Surat kabupaten (menggantikan langkah salin ke Word),
+lalu masuk tahap **Siap TTE**. Register nomor desa tidak dipakai dan tidak bergeser.
+
+| Perubahan | Keterangan |
+|---|---|
+| **C1** `Surat::pratinjau()` | `TitikSurat::siapkanCetak()`: kode `[format_nomor_surat]` = nomor e-Surat apa adanya (format nomor desa diganti `[nomor_surat]` di salinan memori, tidak disimpan); nomor kosong → placeholder setelan untuk pratinjau; id permohonan dibawa di `input.satima_permohonan_id` supaya tetap ada setelah simpan konsep |
+| **C2** `Surat::pdf()` (4 titik) | jalur e-Surat: lewati cek duplikat/auto-geser; `tolakCetak()` menolak cetak final (HTTP 409 + pesan, tampil di SweetAlert bawaan) bila nomor e-Surat kosong/dipakai surat lain, permohonan sudah dicetak, atau nomor/tanggal pengantar kosong; `sebelumSimpan()` mengosongkan `no_surat` (keputusan 1A) dan memberi nama arsip akhiran `_tte-xxxxxxxx` (dua surat warga yang sama di hari yang sama tidak saling timpa); `dicetak()` set verifikasi operator/sekdes/kades = 1 (keputusan 3A) dan mencatat tahap SIAP_TTE |
+| **C3** `Surat::cetak($id)` (konsep) | tanpa `ambilNomorBerikutnya`; nomor e-Surat dari input konsep |
+| **C4** `admin/surat/nomor_surat.blade.php` | `viewNomorSurat()` → kolom teks "Nomor dari e-Surat kabupaten" (boleh kosong untuk pratinjau) dari modul; hanya di halaman admin, form Layanan Mandiri tetap bawaan |
+| **C7** `LogSurat::getFormatPenomoranSuratAttribute()` dan kolom `no_surat` datatables `Keluar` | nomor e-Surat untuk surat jalur ini (arsip, verifikasi, notifikasi) |
+| Isian pengantar | setiap format jalur e-Surat diberi isian *Nomor Pengantar* `[form_nomor_pengantar]` dan *Tanggal Pengantar* `[form_tanggal_pengantar]` (wajib) saat setelan disimpan/migrasi. Jalur online terisi dari keputusan kadus; jalur offline diketik admin. Koreksi admin tercatat (`koreksi_pengantar`). Isian ini disembunyikan dari form Layanan Mandiri (view composer modul) |
+| Menu **Daftar Surat TTE** (`surat_tte`) | unduh PDF bernomor untuk diunggah ke e-Surat, **batal cetak** (arsip dihapus lunak; online → Antrean Admin + permohonan Sedang Diperiksa, offline → Dibatalkan), dan **Buka periksa** untuk permohonan yang sudah dipratinjau (status bawaan Menunggu Tandatangan) tetapi belum dicetak |
+| `Migrasi_2026121182`, `VERSI_DATABASE` = `2026121182` | memicu migrasi modul (menu baru + isian pengantar). Akhiran 82 = migrasi Satima kedua di tanggal yang sama |
+
+Catatan:
+- Tulis kode isian pengantar di template dengan huruf besar, mis. `[FORM_NOMOR_PENGANTAR]`, supaya nomor tidak diubah
+  ke huruf kecil (aturan huruf kode isian bawaan). `[format_nomor_surat]` selalu huruf besar (bawaan).
+- Pendaftaran service provider: composer view didaftarkan lewat `callAfterResolving('view')`, bukan facade `View`
+  saat boot — facade yang dipanggil terlalu awal membuat `View::share` inti (token CSRF) tidak sampai ke view.
+- Bila setelan `tte` bawaan aktif, daftar *masuk* kades bawaan menyaring `tte = 0`, sehingga surat jalur ini bisa
+  muncul di sana; dibereskan bersama C6 (M4).
+
+Diuji di PHP 8.5.13 (+gd) + MariaDB 10.11 (`CI_ENV=development`): online tanpa nomor (placeholder di pratinjau, cetak
+ditolak), online dengan nomor (PDF, `no_surat` kosong, verifikasi 1, SIAP_TTE, nomor tampil di arsip Keluar), nomor
+ganda ditolak, offline tanpa/dengan pengantar (dusun dari domisili), dua surat warga yang sama di hari yang sama
+(berkas berbeda), cetak dari konsep, batal cetak + cetak ulang nomor sama, unduh PDF, form Layanan Mandiri tanpa isian
+pengantar, format lain tetap nomor register bawaan, modul nonaktif → kolom nomor bawaan.
 
 ### Favicon bawaan (10 Des 2026)
 

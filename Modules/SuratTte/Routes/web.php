@@ -12,6 +12,15 @@
 
 
 // BACKEND
+// Surat TTE Kabupaten > Daftar Surat TTE
+Route::group('surat_tte', ['namespace' => 'SuratTte/BackEnd'], static function (): void {
+    Route::get('/', 'SuratTteController@index')->name('surat_tte.index');
+    Route::post('/datatables', 'SuratTteController@datatables')->name('surat_tte.datatables');
+    Route::get('/unduh/{id}', 'SuratTteController@unduh')->name('surat_tte.unduh');
+    Route::post('/batal/{id}', 'SuratTteController@batal')->name('surat_tte.batal');
+    Route::get('/buka/{id}', 'SuratTteController@buka')->name('surat_tte.buka');
+});
+
 // Surat TTE Kabupaten > Format Surat TTE
 Route::group('surat_tte_format', ['namespace' => 'SuratTte/BackEnd'], static function (): void {
     Route::get('/', 'SuratTteFormatController@index')->name('surat_tte_format.index');

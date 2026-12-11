@@ -304,6 +304,8 @@ class Keluar extends Admin_Controller
                     return $aksi;
                 })
                 ->addColumn('kode_surat', static fn ($row) => $row->formatSuratArsip->kode_surat ?? '')
+                // Satima: C7 — kolom nomor di arsip memakai nomor e-Surat untuk surat jalur TTE (no_surat register kosong)
+                ->editColumn('no_surat', static fn ($row) => \App\Satima\SuratTte\TitikSurat::pakai()->nomorSurat($row) ?? $row->no_surat)
                 ->editColumn('id_format_surat', static fn ($row) => $row->formatSuratArsip->nama ?? '')
                 ->editColumn('id_user', static fn ($row) => $row->user->nama ?? '')
                 ->editColumn('keterangan', static fn ($row) => $row->ket ?? '-')

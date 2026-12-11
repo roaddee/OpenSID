@@ -15,8 +15,11 @@ namespace Modules\SuratTte\Providers;
 
 use App\Models\PermohonanSurat;
 use App\Satima\SuratTte\TitikSurat;
+use Illuminate\Support\Collection;
 use Illuminate\Support\ServiceProvider;
+use Illuminate\View\View as ViewInstance;
 use Modules\SuratTte\Listeners\PermohonanSuratObserver;
+use Modules\SuratTte\Services\IsianFormat;
 use Modules\SuratTte\Services\TitikSuratModul;
 
 class SuratTteServiceProvider extends ServiceProvider
@@ -41,5 +44,24 @@ class SuratTteServiceProvider extends ServiceProvider
         // Permohonan warga masuk tahap kadus, pengajuan ulang setelah ditolak, dan pembatalan.
         // Observer memeriksa sendiri apakah alur aktif dan format ini lewat e-Surat.
         PermohonanSurat::observe(PermohonanSuratObserver::class);
+
+        // Nomor/Tanggal Pengantar diisi kepala dusun (atau admin), bukan warga: sembunyikan dari form Layanan Mandiri.
+        // Lewat callAfterResolving, bukan facade View: memanggil facade saat boot menyimpan instance view terlalu
+        // awal sehingga View::share inti (mis. token CSRF) tidak sampai ke view.
+        $this->callAfterResolving('view', static function ($factory): void {
+            $factory->composer('layanan_mandiri.surat.form_kode_isian', static function (ViewInstance $view): void {
+                $surat = $view->getData()['surat'] ?? null;
+                if (! is_array($surat) || ! TitikSurat::pakai()->jalurTte((int) ($surat['id'] ?? 0))) {
+                    return;
+                }
+
+                $kodeWarga = array_map('strtolower', IsianFormat::KODE_TANPA_WARGA);
+                $saring    = static fn ($isian): bool => in_array(strtolower((string) (data_get($isian, 'kode') ?? '')), $kodeWarga, true);
+                $isian     = $surat['kode_isian'] ?? [];
+
+                $surat['kode_isian'] = $isian instanceof Collection ? $isian->reject($saring)->values() : array_values(array_filter((array) $isian, static fn ($item): bool => ! $saring($item)));
+                $view->with('surat', $surat);
+            });
+        });
     }
 }

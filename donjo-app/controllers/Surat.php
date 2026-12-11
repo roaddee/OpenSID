@@ -289,6 +289,8 @@ class Surat extends Admin_Controller
 
             $log_surat['surat']     = $surat;
             $log_surat['input']     = $this->request;
+            // Satima: C1 — surat jalur e-Surat: nomor e-Surat apa adanya + id permohonan dibawa ke cetak
+            $log_surat = \App\Satima\SuratTte\TitikSurat::pakai()->siapkanCetak($log_surat, $id ? (int) $id : null);
             $setting_header         = $surat->header == StatusEnum::TIDAK ? '' : setting('header_surat');
             $setting_footer         = $surat->footer == StatusEnum::YA ? (setting('tte') == StatusEnum::YA ? setting('footer_surat_tte') : setting('footer_surat')) : '';
             $log_surat['isi_surat'] = preg_replace('/\\\\/', '', $setting_header) . '<!-- pagebreak -->' . ($surat->template_desa ?: $surat->template) . '<!-- pagebreak -->' . preg_replace('/\\\\/', '', $setting_footer);
@@ -403,8 +405,11 @@ class Surat extends Admin_Controller
         // Cetak Konsep
         $cetak = $this->session->log_surat;
 
+        // Satima: C2 — surat jalur e-Surat tidak memakai register desa: tanpa cek duplikat/auto-geser nomor
+        $satimaTte = \App\Satima\SuratTte\TitikSurat::pakai()->jalurTte(isset($cetak['id_format_surat']) ? (int) $cetak['id_format_surat'] : null);
+
         // Cek duplikasi nomor surat sebelum cetak
-        if ($ubah == null) {
+        if ($ubah == null && ! $satimaTte) {
             if (LogSurat::isDuplikat('log_surat', $cetak['input']['nomor'], $cetak['surat']['url_surat'])) {
                 $old_number = $cetak['input']['nomor'];
                 $next_number = LogSurat::ambilNomorBerikutnya($cetak['surat']['url_surat']);
@@ -445,6 +450,14 @@ class Surat extends Admin_Controller
 
         if (! $cetak) {
             redirect_with('error', 'Tidak ada surat yang akan dicetak.');
+        }
+
+        // Satima: C2 — nomor e-Surat dan pengantar wajib sebelum cetak final
+        if ($satimaTte && ! $preview && ($satimaPesan = \App\Satima\SuratTte\TitikSurat::pakai()->tolakCetak($cetak))) {
+            return $this->output
+                ->set_status_header(409)
+                ->set_content_type('application/json')
+                ->set_output(json_encode(['status' => 'error', 'message' => $satimaPesan, 'saved_as_konsep' => false], JSON_THROW_ON_ERROR));
         }
 
         $id_pamong = $this->ttd($cetak['input']['pilih_atas_nama'], $cetak['input']['pamong_id']);
@@ -494,6 +507,8 @@ class Surat extends Admin_Controller
         $log_surat['input']          = $cetak['input'];
         $log_surat['isi_surat']      = $this->request['isi_surat'];
         $log_surat['isi_surat_temp'] = $this->request['isi_surat'];
+        // Satima: C2 — nomor e-Surat (atau placeholder saat tinjau PDF) untuk kode [format_nomor_surat]
+        $log_surat = \App\Satima\SuratTte\TitikSurat::pakai()->siapkanCetak($log_surat);
 
         // convert in PDF
         try {
@@ -505,6 +520,9 @@ class Surat extends Admin_Controller
 
             $log_surat['nama_surat'] = $nama_surat;
             $log_surat['input']      = json_encode($log_surat['input']);
+            // Satima: C2 — jalur e-Surat: no_surat register desa kosong, nama berkas arsip unik
+            $log_surat  = \App\Satima\SuratTte\TitikSurat::pakai()->sebelumSimpan($log_surat, $cetak);
+            $nama_surat = $log_surat['nama_surat'];
 
             unset($log_surat['surat']);
 
@@ -553,6 +571,11 @@ class Surat extends Admin_Controller
 
                 // Jika verifikasi sekdes atau verifikasi kades di non-aktifkan
                 $logSurat->verifikasi_operator = (setting('verifikasi_sekdes') || setting('verifikasi_kades')) ? LogSurat::PERIKSA : LogSurat::TERIMA;
+
+                // Satima: C2 — jalur e-Surat: lewati verifikasi sekdes/kades, catat ke modul (tahap SIAP_TTE)
+                if ($satimaTte) {
+                    \App\Satima\SuratTte\TitikSurat::pakai()->dicetak($logSurat, $cetak);
+                }
 
                 $logSurat->save();
                 $this->notifikasiMobile($cetak, $logSurat->id);
@@ -672,7 +695,9 @@ class Surat extends Admin_Controller
                 $atas_nama .= 'u.b ' . ucwords($pamong->pamong_jabatan . ' ' . identitas()->nama_desa);
             }
 
-            $log_surat['no_surat'] = LogSurat::ambilNomorBerikutnya($surat->url_surat) ?? LogSurat::lastNomerSurat($surat->url_surat)['no_surat_berikutnya'];
+            // Satima: C3 — jalur e-Surat tidak mengambil nomor register desa
+            $satimaTte             = \App\Satima\SuratTte\TitikSurat::pakai()->jalurTte((int) $surat->id_format_surat);
+            $log_surat['no_surat'] = $satimaTte ? '' : (LogSurat::ambilNomorBerikutnya($surat->url_surat) ?? LogSurat::lastNomerSurat($surat->url_surat)['no_surat_berikutnya']);
             $log_surat['surat']    = $surat->formatSurat;
             $input                 = json_decode($surat->input, true) ?? [];
             $log_surat['input']    = [
@@ -686,6 +711,8 @@ class Surat extends Admin_Controller
                 'pamong_id'       => $pamong->pamang_id,
             ];
             $log_surat['input'] = array_merge($log_surat['input'], $input);
+            // Satima: C3 — nomor e-Surat dari konsep
+            $log_surat = \App\Satima\SuratTte\TitikSurat::pakai()->siapkanCetak($log_surat);
 
             if ($surat->verifikasi_operator != '-1') {
                 $log_surat['isi_surat'] = preg_replace('/\\\\/', '', setting('header_surat')) . '<!-- pagebreak -->' . ($surat->isi_surat) . '<!-- pagebreak -->' . preg_replace('/\\\\/', '', setting('footer_surat'));
