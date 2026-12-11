@@ -41,7 +41,7 @@ Deprecated/Warning; uji fungsional decrypt, 429, QR, lampiran; `.htaccess` 25/25
 | `Migrasi_2026120981`: menu Layanan Pelanggan & Pendaftaran Kerjasama disembunyikan (`hidden = 2`) | modul Pelanggan (langganan OpenDesa) dibuang → menu 404 |
 | PHP 8.5: kunci array `null`, `Pdo\Mysql::ATTR_SSL_CA`, hapus 31 `imagedestroy`/`curl_close`/`finfo_close`/`xml_parser_free` | deprecated 8.5; dengan `display_errors` menyala, 2709 asli langsung "headers already sent" |
 
-`VERSI_DATABASE` = `2026120981` (migrasi Satima berakhiran **81**; kini `2026121182`, lihat Modul Surat TTE). Migrasi otomatis 2709 hanya jalan bila nilai ini
+`VERSI_DATABASE` = `2026120981` (migrasi Satima berakhiran **81**; kini `2026121183`, lihat Modul Surat TTE). Migrasi otomatis 2709 hanya jalan bila nilai ini
 belum tercatat, jadi setiap migrasi Satima baru wajib menaikkannya. Saat merge rilis OpenSID, ambil nilai terbesar.
 
 ### Catatan pemasangan
@@ -142,6 +142,14 @@ ditolak), online dengan nomor (PDF, `no_surat` kosong, verifikasi 1, SIAP_TTE, n
 ganda ditolak, offline tanpa/dengan pengantar (dusun dari domisili), dua surat warga yang sama di hari yang sama
 (berkas berbeda), cetak dari konsep, batal cetak + cetak ulang nomor sama, unduh PDF, form Layanan Mandiri tanpa isian
 pengantar, format lain tetap nomor register bawaan, modul nonaktif → kolom nomor bawaan.
+
+### Perbaikan skema log_notifikasi_mandiri (11 Des 2026)
+
+`Migrasi_2026121183` (`VERSI_DATABASE` = `2026121183`): database lama hasil pembaruan berantai (Kekeran) menyimpan
+`log_notifikasi_mandiri.token`/`device` sebagai `NOT NULL` tanpa nilai bawaan, berbeda dengan skema 2709. Inti menyimpan
+notifikasi warga tanpa token (`MY_Controller::kirim_notifikasi_penduduk`, dipanggil saat admin membuka Periksa
+permohonan), sehingga MySQL mode ketat menolak (galat 1364) dan admin terlempar ke halaman awal. Migrasi mengubah kedua
+kolom menjadi boleh NULL bila belum. Diuji: kolom dibuat NOT NULL → insert gagal 1364; setelah migrasi → berhasil.
 
 ### Favicon bawaan (10 Des 2026)
 
