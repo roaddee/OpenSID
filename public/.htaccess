@@ -35,6 +35,12 @@ RewriteRule .* - [F,L]
 # Untuk instalasi di root domain: biarkan tetap mati.
 # RewriteBase /opensid/
 
+# Satima: teruskan header Authorization ke PHP. Apache dengan PHP-CGI/FastCGI (mis. Laragon,
+# sebagian shared hosting) membuang header ini, sehingga token Bearer API /api/satima/v1 tidak
+# sampai ke Sanctum dan setiap permintaan setelah login dijawab 401 "Unauthenticated".
+RewriteCond %{HTTP:Authorization} .
+RewriteRule .* - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]
+
 # Satima: hanya index.php yang boleh dieksekusi. public/desa adalah symlink ke folder
 # unggahan desa; skrip yang lolos terunggah (atau public/assets/fonts/*.php) tidak boleh
 # dijalankan langsung dari web.
@@ -59,6 +65,10 @@ RewriteRule .* - [S=1]
 # berawalan /public/ sehingga redirect membocorkan /public/ ke URL. /.well-known/ dikecualikan (ACME).
 RewriteCond %{THE_REQUEST} !\s/+\.well-known/ [NC]
 RewriteCond %{SERVER_PORT} !^443$
+# Satima: alamat lokal/LAN (localhost, IP privat, *.test Laragon) tidak dipaksa HTTPS karena tak
+# punya sertifikat; dipakai untuk uji aplikasi Android dari HP/tablet di jaringan yang sama.
+RewriteCond %{HTTP_HOST} !^(localhost|127\.|10\.|192\.168\.|172\.(1[6-9]|2[0-9]|3[01])\.) [NC]
+RewriteCond %{HTTP_HOST} !\.test(:[0-9]+)?$ [NC]
 RewriteCond %{HTTP:X-Forwarded-Proto} !https
 # hanya path (tanpa query); query string asli ditambahkan otomatis oleh mod_rewrite. Menangkap '?'
 # lewat backreference ditolak Apache 2.4.60+ (CVE-2024-38474, "UnsafeAllow3F").
