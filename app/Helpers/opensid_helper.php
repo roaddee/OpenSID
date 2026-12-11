@@ -30,7 +30,7 @@ define('VERSION', '2709.0.0');
 // Satima: dinaikkan ke migrasi Satima terakhir (akhiran 81) agar migrasi Satima ikut dijalankan
 // di situs yang sudah terpasang (migrasi otomatis hanya jalan bila nilai ini belum tercatat).
 // Versi resmi 2709: '2026091371'. Saat merge rilis berikutnya, ambil nilai yang lebih besar.
-define('VERSI_DATABASE', '2026121181');
+define('VERSI_DATABASE', '2026121182');
 
 // Kode laporan statistik
 define('JUMLAH', 666);

@@ -470,6 +470,11 @@ class LogSurat extends BaseModel
 
     public function getFormatPenomoranSuratAttribute(): string|array
     {
+        // Satima: C7 — surat jalur e-Surat kabupaten memakai nomor dari e-Surat
+        if (($satimaNomor = \App\Satima\SuratTte\TitikSurat::pakai()->nomorSurat($this)) !== null) {
+            return $satimaNomor;
+        }
+
         $thn                = $this->tahun ?? date('Y');
         $bln                = $this->bulan ?? date('m');
         $format_nomor_surat = format_penomoran_surat($this->formatSurat->format_nomor_global, setting('format_nomor_surat'), $this->formatSurat->format_nomor);

@@ -25,6 +25,7 @@ class ModulSeeder extends Seeder
     use Migrator;
 
     public const SLUG_INDUK     = 'surat-tte';
+    public const SLUG_DAFTAR    = 'surat-tte-daftar';
     public const SLUG_KADUS     = 'surat-tte-kadus';
     public const SLUG_PENGANTAR = 'surat-tte-pengantar';
     public const SLUG_FORMAT    = 'surat-tte-format';
@@ -45,6 +46,15 @@ class ModulSeeder extends Seeder
         ]);
 
         $this->createModuls([
+            [
+                'modul'       => 'Daftar Surat TTE',
+                'slug'        => self::SLUG_DAFTAR,
+                'url'         => 'surat_tte',
+                'ikon'        => 'fa-file-pdf-o',
+                'urut'        => 3,
+                'level'       => 2,
+                'parent_slug' => self::SLUG_INDUK,
+            ],
             [
                 'modul'       => 'Antrean Kepala Dusun',
                 'slug'        => self::SLUG_KADUS,

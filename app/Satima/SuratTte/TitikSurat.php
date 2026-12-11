@@ -53,10 +53,60 @@ class TitikSurat
     }
 
     /**
-     * C2: dipanggil setelah surat jalur TTE dicetak dan log_surat tersimpan.
+     * C1 (pratinjau), C2 (pdf), C3 (cetak dari konsep): siapkan data surat jalur TTE sebelum kode isian diganti.
+     * Untuk jalur TTE: kode [format_nomor_surat] menjadi nomor e-Surat apa adanya (atau placeholder bila nomor
+     * belum diisi), dan id permohonan dibawa di input supaya tetap ada setelah disimpan sebagai konsep.
+     *
+     * @param array<string, mixed> $logSurat data log_surat yang sedang disusun (memuat 'surat' dan 'input')
+     *
+     * @return array<string, mixed>
      */
-    public function dicetak(LogSurat $logSurat, ?int $permohonanId = null): void
+    public function siapkanCetak(array $logSurat, ?int $permohonanId = null): array
     {
+        return $logSurat;
+    }
+
+    /**
+     * C2: alasan surat jalur TTE belum boleh dicetak (mis. nomor e-Surat atau pengantar kosong); null = boleh.
+     *
+     * @param array<string, mixed> $cetak data surat di sesi (log_surat)
+     */
+    public function tolakCetak(array $cetak): ?string
+    {
+        return null;
+    }
+
+    /**
+     * C2: sesaat sebelum log_surat disimpan. Jalur TTE: no_surat register desa dikosongkan dan nama berkas arsip
+     * dibuat unik.
+     *
+     * @param array<string, mixed> $logSurat
+     * @param array<string, mixed> $cetak
+     *
+     * @return array<string, mixed>
+     */
+    public function sebelumSimpan(array $logSurat, array $cetak): array
+    {
+        return $logSurat;
+    }
+
+    /**
+     * C2: setelah surat jalur TTE dicetak (log_surat sudah ada, belum disimpan final).
+     *
+     * @param array<string, mixed> $cetak
+     */
+    public function dicetak(LogSurat $logSurat, array $cetak): void
+    {
+    }
+
+    /**
+     * C4: view pengganti kolom nomor surat di form admin, atau null untuk kolom bawaan.
+     *
+     * @param mixed $surat format surat (model atau array) yang sedang diisi
+     */
+    public function viewNomorSurat(mixed $surat): ?string
+    {
+        return null;
     }
 
     /**

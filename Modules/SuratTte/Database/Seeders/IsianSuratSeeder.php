@@ -10,57 +10,36 @@
  * @link      https://github.com/OpenSID/OpenSID
  */
 
-
 namespace Modules\SuratTte\Database\Seeders;
 
 use App\Models\FormatSurat;
 use Illuminate\Database\Seeder;
+use Modules\SuratTte\Models\SuratTteFormat;
+use Modules\SuratTte\Services\IsianFormat;
 
 /**
- * Isian "Dusun Lokasi Usaha" (Pilihan Referensi: dusun) pada surat keterangan usaha bawaan, supaya
- * permohonannya bisa diputus kepala dusun lokasi usaha (keputusan 6A). Hanya ditambahkan bila belum ada;
- * seeder berjalan pada setiap migrasi, jadi isian kembali bila pembaruan inti menimpa format surat sistem.
+ * Isian yang dipasang modul ke format surat:
+ * - "Dusun Lokasi Usaha" pada surat keterangan usaha bawaan (keputusan 6A);
+ * - "Nomor Pengantar" dan "Tanggal Pengantar" pada setiap format yang lewat e-Surat kabupaten.
+ * Seeder berjalan pada setiap migrasi, jadi isian kembali bila pembaruan inti menimpa format surat sistem.
  */
 class IsianSuratSeeder extends Seeder
 {
     public const URL_SURAT_USAHA  = 'sistem-surat-keterangan-usaha';
-    public const KODE_DUSUN_USAHA = '[form_dusun_lokasi_usaha]';
+    public const KODE_DUSUN_USAHA = IsianFormat::KODE_DUSUN_USAHA;
 
     public function run(): void
     {
-        $format = FormatSurat::withoutGlobalScopes()
+        $sku = FormatSurat::withoutGlobalScopes()
             ->where('config_id', identitas('id'))
             ->where('url_surat', self::URL_SURAT_USAHA)
-            ->first();
+            ->value('id');
 
-        if (! $format) {
-            return;
+        if ($sku) {
+            IsianFormat::pastikan((int) $sku, [IsianFormat::isianDusunUsaha()]);
         }
 
-        $kodeIsian = json_decode((string) $format->getRawOriginal('kode_isian'), true);
-        $kodeIsian = is_array($kodeIsian) ? $kodeIsian : [];
-
-        foreach ($kodeIsian as $isian) {
-            if (($isian['kode'] ?? null) === self::KODE_DUSUN_USAHA) {
-                return;
-            }
-        }
-
-        $kodeIsian[] = [
-            'tipe'         => 'select-otomatis',
-            'kode'         => self::KODE_DUSUN_USAHA,
-            'nama'         => 'Dusun Lokasi Usaha',
-            'deskripsi'    => 'Pilih Dusun Lokasi Usaha',
-            'atribut'      => '',
-            'required'     => '1',
-            'pilihan'      => null,
-            'refrensi'     => 'tweb_wil_clusterdesa',
-            'kolom'        => '',
-            'label'        => '',
-            'kaitkan_kode' => '',
-        ];
-
-        FormatSurat::withoutGlobalScopes()->where('id', $format->id)->update(['kode_isian' => json_encode($kodeIsian)]);
-        cache()->flush();
+        SuratTteFormat::aktif()->pluck('format_surat_id')
+            ->each(static fn ($id) => IsianFormat::pastikan((int) $id, IsianFormat::isianPengantar()));
     }
 }

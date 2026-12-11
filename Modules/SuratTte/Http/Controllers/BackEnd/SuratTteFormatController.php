@@ -15,6 +15,7 @@ use App\Models\FormatSurat;
 use Illuminate\Support\Facades\View;
 use Modules\SuratTte\Database\Seeders\SettingSeeder;
 use Modules\SuratTte\Models\SuratTteFormat;
+use Modules\SuratTte\Services\IsianFormat;
 
 defined('BASEPATH') || exit('No direct script access allowed');
 
@@ -132,7 +133,12 @@ class SuratTteFormatController extends Admin_Controller
         ];
 
         if (SuratTteFormat::updateOrCreate(['format_surat_id' => $format->id], $data)) {
-            redirect_with('success', 'Berhasil menyimpan setelan ' . $format->nama);
+            $pesan = 'Berhasil menyimpan setelan ' . $format->nama;
+            if ($data['aktif'] && IsianFormat::pastikan($format->id, IsianFormat::isianPengantar()) > 0) {
+                $pesan .= '. Isian Nomor Pengantar dan Tanggal Pengantar ditambahkan ke form surat; letakkan kode [form_nomor_pengantar] dan [form_tanggal_pengantar] di template surat.';
+            }
+
+            redirect_with('success', $pesan);
         }
 
         redirect_with('error', 'Gagal menyimpan setelan ' . $format->nama);
