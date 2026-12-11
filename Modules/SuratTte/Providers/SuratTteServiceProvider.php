@@ -44,6 +44,11 @@ class SuratTteServiceProvider extends ServiceProvider
 
         $this->daftarkanApi();
 
+        // M7: pemeriksaan kesiapan sebelum pilot (php artisan satima:periksa-surat-tte)
+        if ($this->app->runningInConsole()) {
+            $this->commands([\Modules\SuratTte\Console\PeriksaKesiapan::class]);
+        }
+
         // Permohonan warga masuk tahap kadus, pengajuan ulang setelah ditolak, dan pembatalan.
         // Observer memeriksa sendiri apakah alur aktif dan format ini lewat e-Surat.
         PermohonanSurat::observe(PermohonanSuratObserver::class);

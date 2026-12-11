@@ -143,6 +143,60 @@ ganda ditolak, offline tanpa/dengan pengantar (dusun dari domisili), dua surat w
 (berkas berbeda), cetak dari konsep, batal cetak + cetak ulang nomor sama, unduh PDF, form Layanan Mandiri tanpa isian
 pengantar, format lain tetap nomor register bawaan, modul nonaktif → kolom nomor bawaan.
 
+### M7 — pilot Kekeran: uji ujung-ke-ujung tiap peran (11 Des 2026)
+
+Satu siklus lengkap per peran (warga, 2 kadus, admin, kades), web + API, termasuk surat keterangan usaha lintas
+dusun. Tidak ada perubahan berkas inti dan tidak ada migrasi baru (`VERSI_DATABASE` tetap `2026121187`).
+
+| Tambahan | Keterangan |
+|---|---|
+| `php artisan satima:periksa-surat-tte` (`Console/PeriksaKesiapan`) | pemeriksaan kesiapan sebelum pilot, hanya membaca. GALAT (kode keluar 1): migrasi belum jalan, tabel modul tidak ada, alur nonaktif, tidak ada format aktif, isian dusun penentu tidak ada di format, tidak ada akun pengelola Daftar Surat TTE, `desa/arsip/` tidak bisa ditulis. PERINGATAN: dusun tanpa akun kadus (diputus admin atas nama kadus), akun Batasi Wilayah tanpa wilayah / tanpa hak Ubah Antrean Kepala Dusun / tanpa menu Arsip, templat tanpa `[format_nomor_surat]` atau isian pengantar, SKU tanpa isian dusun lokasi usaha, TTE bawaan (BSrE) aktif, `upload_max_filesize` lebih kecil dari batas unggah modul. INFO: akun kades, kadus pemegang beberapa dusun |
+| `Tests/uji_ujung_ke_ujung.py` | alat pengembang (Python 3, tanpa pustaka tambahan) yang menjalankan siklus di bawah lewat HTTP (web dengan cookie + CSRF, API dengan token) dan memeriksa setiap respons untuk Deprecated/Warning/galat PHP. Hanya untuk situs uji |
+
+Siklus yang diuji (59 langkah, semuanya lulus, PHP 8.5.13 + MariaDB 10.11, `CI_ENV=development`):
+- **A. SKU lintas dusun**: warga dusun KELOD mengajukan lewat API dengan lokasi usaha KAJA → masuk antrean kadus KAJA
+  (kadus KELOD tidak melihatnya, URL langsung 404) → kadus KAJA setujui di web + nomor pengantar → posisi warga
+  "Diperiksa Admin" → admin periksa di Permohonan Surat bawaan, cetak dengan nomor e-Surat (`no_surat` register
+  kosong) → kades (grup buatan "Perbekel": Daftar Surat TTE Ubah + Arsip Baca) lewat API: unduh PDF asli, tandai
+  dikirim, unggah PDF ber-TTE (tautan verifikasi terbaca) → `log_surat.tte = 1` → arsip tampil & bisa diunduh oleh
+  kadus KAJA (penentu), kadus KELOD (domisili), kades, admin; cari nomor pengantar → warga mengunduh di Layanan
+  Mandiri → Sudah Diambil.
+- **B. Ditolak lalu diperbaiki**: warga mengajukan surat domisili lewat web Layanan Mandiri → admin belum melihatnya
+  (URL periksa 404) → kadus KELOD tolak di web → warga melihat "Lengkapi Surat" → perbaiki lewat API → kadus KELOD
+  setujui lewat API → admin cetak, tandai, unggah lewat web → kadus KAJA tidak melihatnya di arsip (URL 404) → warga
+  mengunduh lewat API.
+- **C. Offline**: admin membuat surat langsung dengan nomor pengantar kertas → masuk register pengantar kadus KAJA →
+  batal cetak lewat API.
+- **D.** token warga di API kadus dan token kadus di API admin → 403; semua token uji dicabut.
+
+Pemeriksaan Deprecated/galat:
+- `myErrorHandler` inti (`donjo-app/helpers/opensid_helper.php`) menelan **semua** warning/deprecated PHP di halaman
+  web (tidak tampil, tidak tercatat), dan kanal `deprecations` Laravel bawaannya `null`. Jadi "tanpa Deprecated" tidak
+  bisa dilihat dari layar atau log biasa. Untuk M7, handler itu sementara (tidak di-commit) dibuat mencatat ke berkas
+  selama siklus: **0 temuan dari kode Satima** (Modules/SuratTte, app/Satima, baris `// Satima:`, view modul). Ribuan
+  temuan lain berasal dari inti 2709 (mis. `TinyMCE.php:411` `case_sentence`, `BaseEnum.php:80`, `Keuangan.php`,
+  `FormatSurat.php:471`, komponen `buttons/btn`, TCPDI) dan sudah ada tanpa modul ini.
+- `storage/logs`: satu-satunya galat baru adalah `Must minimaly specify a single recipient or topic.` dari kiriman
+  FCM inti (`kirim_notifikasi_admin`, listener `PermohonanSuratSubmitted`) ketika belum ada token aplikasi Android
+  admin. Bawaan inti, tidak mengganggu alur.
+
+Batasan yang tetap (sudah tercatat): bila TTE bawaan (BSrE) aktif, surat jalur ini yang belum diunggah bisa tampil di
+Permohonan Surat milik Kepala Desa; di Kekeran TTE lewat e-Surat kabupaten sehingga setelan `tte` bawaan sebaiknya
+mati (dilaporkan oleh `satima:periksa-surat-tte`). Unggah dokumen syarat belum ada di API.
+
+#### Menjalankan pilot di salinan Kekeran (Laragon)
+
+1. Salin database + folder `desa/` Kekeran ke situs uji, lalu samarkan dengan fitur Acak (menu Database > Acak, atau
+   `php artisan opensid:db-acak`). Jangan pakai situs produksi.
+2. `git pull`, buka halaman admin sekali (migrasi), lalu di Laragon Terminal:
+   `php artisan satima:periksa-surat-tte`. Bereskan semua GALAT; PERINGATAN dusun tanpa kadus boleh dibiarkan bila
+   memang admin yang memutus.
+3. Siapkan akun: 2 kadus (grup Kasun, Batasi Wilayah ke dusun masing-masing), admin, kades (akun terhubung ke pamong
+   Kepala Desa, grup dengan Daftar Surat TTE Ubah + Arsip Surat TTE Baca), 1 warga ber-PIN Layanan Mandiri.
+4. Jalankan siklus A, B, C di atas lewat layar (daftar uji di balasan thread M7). Satu surat sungguhan didaftarkan
+   ke e-Surat bila memungkinkan, PDF ber-TTE aslinya diunggah.
+5. Bila ada layar galat / "terlempar ke halaman awal", kirim `storage/logs/opensid-<tanggal>.log`.
+
 ### M6 — API per peran untuk aplikasi Android (11 Des 2026)
 
 API REST `/api/satima/v1` (rute Laravel, dimuat dari `SuratTteServiceProvider`, middleware `api` +
