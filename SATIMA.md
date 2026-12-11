@@ -41,7 +41,7 @@ Deprecated/Warning; uji fungsional decrypt, 429, QR, lampiran; `.htaccess` 25/25
 | `Migrasi_2026120981`: menu Layanan Pelanggan & Pendaftaran Kerjasama disembunyikan (`hidden = 2`) | modul Pelanggan (langganan OpenDesa) dibuang → menu 404 |
 | PHP 8.5: kunci array `null`, `Pdo\Mysql::ATTR_SSL_CA`, hapus 31 `imagedestroy`/`curl_close`/`finfo_close`/`xml_parser_free` | deprecated 8.5; dengan `display_errors` menyala, 2709 asli langsung "headers already sent" |
 
-`VERSI_DATABASE` = `2026120981` (migrasi Satima berakhiran **81**; kini `2026121185`, lihat Modul Surat TTE). Migrasi otomatis 2709 hanya jalan bila nilai ini
+`VERSI_DATABASE` = `2026120981` (migrasi Satima berakhiran **81**; kini `2026121186`, lihat Modul Surat TTE). Migrasi otomatis 2709 hanya jalan bila nilai ini
 belum tercatat, jadi setiap migrasi Satima baru wajib menaikkannya. Saat merge rilis OpenSID, ambil nilai terbesar.
 
 ### Catatan pemasangan
@@ -142,6 +142,37 @@ ditolak), online dengan nomor (PDF, `no_surat` kosong, verifikasi 1, SIAP_TTE, n
 ganda ditolak, offline tanpa/dengan pengantar (dusun dari domisili), dua surat warga yang sama di hari yang sama
 (berkas berbeda), cetak dari konsep, batal cetak + cetak ulang nomor sama, unduh PDF, form Layanan Mandiri tanpa isian
 pengantar, format lain tetap nomor register bawaan, modul nonaktif → kolom nomor bawaan.
+
+### M6 — API per peran untuk aplikasi Android (11 Des 2026)
+
+API REST `/api/satima/v1` (rute Laravel, dimuat dari `SuratTteServiceProvider`, middleware `api` +
+`ApiSuratTteAktif`). Dokumentasi lengkap: `Modules/SuratTte/Docs/openapi.yaml`. Tidak ada perubahan berkas inti.
+
+| Bagian | Keterangan |
+|---|---|
+| Masuk | `POST auth/warga` (NIK + PIN Layanan Mandiri; PIN wajib-ganti → 403) dan `POST auth/staf` (akun OpenSID aktif; akun 2FA → 403; cek masa aktif akun inti). Token Sanctum per perangkat, 180 hari, kemampuan `warga` / `staf`. 5 gagal per menit per IP + akun → 429 |
+| Model token | `ApiWarga extends PendudukMandiri`, `ApiStaf extends User` (+ `HasApiTokens`) supaya model inti tidak diubah. Tabel `personal_access_tokens` (skema Sanctum, dibuat bila belum ada) dan `satima_api_perangkat` (token FCM) |
+| Hak akses staf | dihitung ulang tiap permintaan dari grup pengguna (bukan dari token): `kadus` = menu Antrean Kepala Dusun, `admin` = Daftar Surat TTE (aksi perlu Ubah), `arsip` = Arsip Surat TTE, register = Register Pengantar Kadus. Dusun dari akses wilayah akun (`AksesKadus`) |
+| Warga | format + isian form, ajukan (syarat dicatat bukti fisik), daftar/rincian dengan posisi surat (`Tahap::posisiWarga`), perbaiki setelah ditolak kadus (ajukan ulang), batal sebelum cetak, daftar & unduh surat ber-TTE (subjek atau pemohon; unduhan pertama → Sudah Diambil) |
+| Kadus | antrean dusun, rincian (isian, syarat, putaran), setujui (nomor + tanggal pengantar) / tolak (alasan), register pengantar |
+| Admin/kades | daftar per tahap/jalur, rincian + riwayat, unduh PDF (bernomor / `versi=asli` / ber-TTE), tandai dikirim, unggah PDF ber-TTE (multipart, peringatan dikembalikan), batal cetak. Cetak surat tetap di web (WebView) |
+| Arsip | ber-TTE, kadus = dusun penentu + dusun domisili warga, cari nomor pengantar, unduh |
+| Menu **Perangkat API** (`surat_tte_api`) | daftar token (pemilik, perangkat, terakhir dipakai, berlaku, tanda FCM) dan cabut token |
+| `Migrasi_2026121186`, `VERSI_DATABASE` = `2026121186` | memicu migrasi modul (tabel token + menu) |
+
+Catatan teknis:
+- Rute Laravel tidak membuat controller CodeIgniter, jadi helper inti (`ci_route`, `underscore`, …) belum dimuat;
+  `ApiSuratTteAktif` membuat `CI_Controller` sekali (seperti perintah konsol inti). Kode modul yang dipakai API
+  memakai `IsianFormat::kunci()` (bukan `underscore()`) dan `request()->ip()`.
+- Nama metode publik controller API tidak boleh sama dengan metode `protected` di `ApiController` (fatal error
+  diam-diam, HTTP 500 tanpa log).
+
+Diuji di PHP 8.5.13 + MariaDB 10.11 (`CI_ENV=development`): masuk warga/staf, NIK/PIN salah, 429 setelah 5 gagal,
+`auth/saya` per peran, token warga ditolak di endpoint staf dan sebaliknya, kadus tanpa menu → 403, kadus dusun lain
+→ 404 (rincian, setujui, tolak, unduh arsip), alur ajukan → kadus setujui → antrean admin, ajukan → tolak → perbaiki
+→ ajukan ulang → batal, isian wajib/pilihan divalidasi, unggah bukan PDF ditolak, unggah sah, tandai dikirim dua kali
+ditolak, batal cetak tanpa/dengan alasan, unduh warga milik sendiri vs orang lain, arsip domisili + cari pengantar,
+keluar mencabut token, cabut dari halaman Perangkat API, alur nonaktif → 503, halaman web kadus & Layanan Mandiri tetap.
 
 ### M4 — terima PDF ber-TTE, unduh warga, arsip kadus (11 Des 2026)
 

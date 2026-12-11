@@ -92,7 +92,7 @@ class IsianFormat
     {
         $kunci = [str_replace(['[form_', ']'], '', strtolower($kode))];
         if ($nama) {
-            $kunci[] = underscore($nama, true, true);
+            $kunci[] = self::kunci($nama);
         }
 
         foreach ($kunci as $item) {
@@ -123,5 +123,14 @@ class IsianFormat
             'label'        => '',
             'kaitkan_kode' => '',
         ];
+    }
+
+    /**
+     * Kunci isian di isian_form permohonan (sama dengan underscore($nama, true, true) inti), tanpa helper
+     * CodeIgniter supaya bisa dipakai juga dari API Laravel.
+     */
+    public static function kunci(string $nama): string
+    {
+        return str_replace(' ', '_', mb_strtolower(trim($nama)));
     }
 }

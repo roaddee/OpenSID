@@ -603,7 +603,7 @@ class AlurSurat
             'oleh_user_id'     => $userId,
             'oleh_penduduk_id' => $pendudukId,
             'catatan'          => $catatan,
-            'ip'               => function_exists('get_instance') && get_instance() ? get_instance()->input->ip_address() : null,
+            'ip'               => request()?->ip(),
         ]);
     }
 

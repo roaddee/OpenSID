@@ -16,6 +16,7 @@ namespace Modules\SuratTte\Providers;
 use App\Models\PermohonanSurat;
 use App\Satima\SuratTte\TitikSurat;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Route;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\View\View as ViewInstance;
 use Modules\SuratTte\Listeners\PermohonanSuratObserver;
@@ -41,6 +42,8 @@ class SuratTteServiceProvider extends ServiceProvider
 
         $this->loadViewsFrom(FCPATH . 'Modules' . DIRECTORY_SEPARATOR . $this->moduleName . DIRECTORY_SEPARATOR . 'Views', $this->moduleNameLower);
 
+        $this->daftarkanApi();
+
         // Permohonan warga masuk tahap kadus, pengajuan ulang setelah ditolak, dan pembatalan.
         // Observer memeriksa sendiri apakah alur aktif dan format ini lewat e-Surat.
         PermohonanSurat::observe(PermohonanSuratObserver::class);
@@ -63,5 +66,19 @@ class SuratTteServiceProvider extends ServiceProvider
                 $view->with('surat', $surat);
             });
         });
+    }
+
+    /**
+     * M6: rute API /api/satima/v1 (Laravel). Bila alur nonaktif atau tabel token belum dimigrasi, API menjawab 503.
+     */
+    private function daftarkanApi(): void
+    {
+        if ($this->app->routesAreCached()) {
+            return;
+        }
+
+        Route::prefix('api/satima/v1')
+            ->middleware(['api', \Modules\SuratTte\Http\Middleware\ApiSuratTteAktif::class])
+            ->group(__DIR__ . '/../Routes/api.php');
     }
 }

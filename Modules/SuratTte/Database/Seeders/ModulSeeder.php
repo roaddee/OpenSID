@@ -30,6 +30,7 @@ class ModulSeeder extends Seeder
     public const SLUG_PENGANTAR = 'surat-tte-pengantar';
     public const SLUG_FORMAT    = 'surat-tte-format';
     public const SLUG_ARSIP     = 'surat-tte-arsip';
+    public const SLUG_API       = 'surat-tte-api';
 
     public function run(): void
     {
@@ -80,6 +81,15 @@ class ModulSeeder extends Seeder
                 'url'         => 'surat_tte_arsip',
                 'ikon'        => 'fa-archive',
                 'urut'        => 4,
+                'level'       => 2,
+                'parent_slug' => self::SLUG_INDUK,
+            ],
+            [
+                'modul'       => 'Perangkat API',
+                'slug'        => self::SLUG_API,
+                'url'         => 'surat_tte_api',
+                'ikon'        => 'fa-mobile',
+                'urut'        => 8,
                 'level'       => 2,
                 'parent_slug' => self::SLUG_INDUK,
             ],

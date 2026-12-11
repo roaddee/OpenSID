@@ -1,0 +1,115 @@
+<?php
+
+/*
+ * Edisi Satima — OpenSID umum (PT. Satima Putra Informa).
+ * Modul Surat TTE: alur surat ber-TTE lewat e-Surat kabupaten (pilot Desa Kekeran).
+ *
+ * Berkas ini bagian dari OpenSID dan dirilis berdasarkan lisensi GPL V3.
+ *
+ * @license   http://www.gnu.org/licenses/gpl.html GPL V3
+ * @link      https://github.com/OpenSID/OpenSID
+ */
+
+namespace Modules\SuratTte\Http\Controllers\Api;
+
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Routing\Controller;
+use Modules\SuratTte\Database\Seeders\ModulSeeder;
+use Modules\SuratTte\Models\ApiStaf;
+use Modules\SuratTte\Models\ApiWarga;
+use Modules\SuratTte\Services\AksesKadus;
+use Symfony\Component\HttpKernel\Exception\HttpException;
+
+defined('BASEPATH') || exit('No direct script access allowed');
+
+/**
+ * Dasar controller API Surat TTE (/api/satima/v1). Jawaban selalu JSON: {"data": ...} atau {"message": ...}.
+ */
+abstract class ApiController extends Controller
+{
+    public const MASA_TOKEN_HARI = 180;
+
+    protected function ok(mixed $data, int $status = 200): JsonResponse
+    {
+        return response()->json(['data' => $data], $status);
+    }
+
+    protected function pesan(string $pesan, int $status = 200, array $tambahan = []): JsonResponse
+    {
+        return response()->json(['message' => $pesan] + $tambahan, $status);
+    }
+
+    protected function gagal(string $pesan, int $status = 422): never
+    {
+        throw new HttpException($status, $pesan);
+    }
+
+    protected function akunWarga(Request $request): ApiWarga
+    {
+        $user = $request->user();
+        if (! $user instanceof ApiWarga || ! $user->tokenCan('warga') || (int) $user->aktif !== 1) {
+            $this->gagal('Hanya untuk akun warga (Layanan Mandiri).', 403);
+        }
+
+        return $user;
+    }
+
+    protected function akunStaf(Request $request): ApiStaf
+    {
+        $user = $request->user();
+        if (! $user instanceof ApiStaf || ! $user->tokenCan('staf') || (int) $user->active !== 1) {
+            $this->gagal('Hanya untuk akun perangkat desa.', 403);
+        }
+
+        return $user;
+    }
+
+    /**
+     * Akses staf dihitung ulang setiap permintaan dari hak akses grup (bukan dari token), jadi perubahan hak akses
+     * langsung berlaku tanpa menerbitkan token baru.
+     */
+    protected function stafBoleh(Request $request, string $slug, string $akses = 'b'): ApiStaf
+    {
+        $user = $this->akunStaf($request);
+        if (! can('b', $slug, user: $user) || ($akses !== 'b' && ! can($akses, $slug, user: $user))) {
+            $this->gagal('Akun Anda tidak punya hak akses untuk ini.', 403);
+        }
+
+        return $user;
+    }
+
+    /**
+     * @return list<string>
+     */
+    protected function peranStaf(ApiStaf $user): array
+    {
+        $peran = [];
+        if (can('b', ModulSeeder::SLUG_KADUS, user: $user)) {
+            $peran[] = 'kadus';
+        }
+        if (can('b', ModulSeeder::SLUG_DAFTAR, user: $user)) {
+            $peran[] = 'admin';
+        }
+        if (can('b', ModulSeeder::SLUG_ARSIP, user: $user)) {
+            $peran[] = 'arsip';
+        }
+
+        return $peran;
+    }
+
+    protected function akses(): AksesKadus
+    {
+        return new AksesKadus();
+    }
+
+    protected function tanggal(mixed $nilai): ?string
+    {
+        return $nilai ? \Carbon\Carbon::parse($nilai)->format('Y-m-d') : null;
+    }
+
+    protected function waktu(mixed $nilai): ?string
+    {
+        return $nilai ? \Carbon\Carbon::parse($nilai)->toIso8601String() : null;
+    }
+}
