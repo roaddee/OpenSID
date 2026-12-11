@@ -12,8 +12,10 @@ info:
       `admin` (menu Daftar Surat TTE; aksi perlu akses Ubah), `arsip` (menu Arsip Surat TTE). Register pengantar
       memakai menu Register Pengantar Kadus. Data kadus dibatasi dusun di akses wilayah akunnya.
     - 5 kali gagal masuk per menit (per IP + akun) → 429 dengan `retry_after`.
-    - Alur Surat TTE nonaktif → rute surat (`/warga/format`, `/warga/permohonan*`, `/warga/surat*`, `/kadus/*`,
-      `/admin/*`, `/arsip*`) menjawab 503; rute lain (info, profil, dokumen) tetap jalan. `GET /info` memberi tahu
+    - Alur Surat TTE nonaktif → rute surat TTE (`/warga/surat*`, `/kadus/*`, `/admin/*`, `/arsip*`) menjawab 503;
+      rute lain tetap jalan, dan semua format surat diajukan lewat jalur biasa.
+    - 1.1 (perubahan dari 1.0): `/warga/permohonan*` melayani semua format Layanan Mandiri; `{id}` dan `id` pada
+      jawaban kini = id permohonan (permohonan_surat.id), id alur e-Surat ada di `surat_tte_id`. `GET /info` memberi tahu
       fitur yang aktif. Cetak surat (isi surat, nomor e-Surat) tetap di halaman web (WebView).
     - Akun Layanan Mandiri yang wajib ganti PIN menerima token terbatas (1 hari, `wajib_ganti_pin: true`) yang hanya
       boleh `POST /warga/pin`, `GET /auth/saya`, `POST /auth/keluar`; endpoint warga lain menjawab 403 dengan
@@ -60,11 +62,15 @@ components:
     PermohonanWarga:
       type: object
       properties:
-        id: { type: integer }
-        permohonan_id: { type: integer }
+        id: { type: integer, description: "id permohonan (permohonan_surat.id), dipakai di /warga/permohonan/{id}" }
+        jalur: { type: string, enum: [tte, biasa] }
+        surat_tte_id: { type: integer, nullable: true, description: id alur e-Surat (jalur tte) }
         surat: { type: string }
         format_surat_id: { type: integer }
-        tahap: { $ref: '#/components/schemas/Tahap' }
+        status: { type: integer, description: "status permohonan bawaan: 0 belum lengkap, 1 diperiksa, 2 menunggu TTD, 3 siap diambil, 4 sudah diambil, 5 dibatalkan" }
+        status_label: { type: string }
+        bisa_dibatalkan: { type: boolean }
+        tahap: { allOf: [ { $ref: '#/components/schemas/Tahap' } ], nullable: true, description: hanya jalur tte }
         posisi: { $ref: '#/components/schemas/Posisi' }
         dusun: { type: string, nullable: true }
         nomor: { type: string, nullable: true, description: Nomor e-Surat }
@@ -263,13 +269,13 @@ paths:
   /warga/format:
     get:
       tags: [Warga]
-      summary: Format surat jalur e-Surat yang bisa diajukan, dengan isian form dan syarat
+      summary: Semua format surat Layanan Mandiri (jalur tte atau biasa), dengan isian form dan syarat
       description: "Setiap isian: kunci (nama field di `isian`), label, tipe, deskripsi, wajib, pilihan (untuk select). `syarat`: [{id, nama}] jenis dokumen syarat; pilih dokumen warga dengan `GET /warga/dokumen?syarat={id}`."
       responses: { "200": { description: OK } }
   /warga/permohonan:
     get:
       tags: [Warga]
-      summary: Permohonan milik warga beserta posisi surat
+      summary: Semua permohonan milik warga (jalur tte & biasa) beserta posisi surat
       responses:
         "200":
           description: OK
@@ -281,17 +287,17 @@ paths:
                   data: { type: array, items: { $ref: '#/components/schemas/PermohonanWarga' } }
     post:
       tags: [Warga]
-      summary: Ajukan permohonan baru
+      summary: Ajukan permohonan baru (format jalur tte masuk alur kadus/e-Surat; format lain masuk antrean Permohonan Surat admin bawaan)
       description: "`syarat` = {id_syarat: id_dokumen}. Dokumen harus milik warga dan berjenis syarat yang sama. Syarat yang tidak diisi (atau -1) dicatat \"bawa bukti fisik ke Kantor Desa\"."
       requestBody:
         content:
           application/json:
             schema:
               type: object
-              required: [format_surat_id, isian, no_hp_aktif]
+              required: [format_surat_id, no_hp_aktif]
               properties:
                 format_surat_id: { type: integer }
-                isian: { type: object, additionalProperties: { type: string }, example: { nama_usaha: Warung Kopi, keperluan: Kredit bank, dusun_lokasi_usaha: KAJA } }
+                isian: { type: object, additionalProperties: { type: string }, description: boleh kosong bila format tanpa isian wajib, example: { nama_usaha: Warung Kopi, keperluan: Kredit bank, dusun_lokasi_usaha: KAJA } }
                 keterangan: { type: string }
                 no_hp_aktif: { type: string }
                 syarat: { type: object, additionalProperties: { type: integer }, example: { "2": 15, "3": -1 } }
@@ -299,20 +305,19 @@ paths:
         "201": { description: "data: PermohonanWarga" }
         "422": { description: Isian belum lengkap / bukan pilihan yang tersedia / dokumen syarat tidak valid }
   /warga/permohonan/{id}:
-    parameters: [ { $ref: '#/components/parameters/id' } ]
+    parameters: [ { name: id, in: path, required: true, schema: { type: integer }, description: id permohonan } ]
     get:
       tags: [Warga]
       summary: Rincian permohonan (isian, syarat [{id, nama, dokumen_id, dokumen, bukti_fisik}], keterangan, riwayat)
       responses: { "200": { description: OK }, "404": { description: Bukan milik warga } }
     put:
       tags: [Warga]
-      summary: Perbaiki permohonan yang ditolak kepala dusun, lalu ajukan ulang
+      summary: Perbaiki permohonan yang perlu dilengkapi (ditolak kadus / Belum Lengkap dari admin), lalu ajukan ulang
       requestBody:
         content:
           application/json:
             schema:
               type: object
-              required: [isian]
               properties:
                 isian: { type: object, additionalProperties: { type: string } }
                 keterangan: { type: string }
@@ -320,10 +325,10 @@ paths:
                 syarat: { type: object, additionalProperties: { type: integer }, description: Bila dikirim menggantikan pilihan syarat lama }
       responses: { "200": { description: OK }, "422": { description: Tidak dalam status perlu dilengkapi } }
   /warga/permohonan/{id}/batal:
-    parameters: [ { $ref: '#/components/parameters/id' } ]
+    parameters: [ { name: id, in: path, required: true, schema: { type: integer }, description: id permohonan } ]
     post:
       tags: [Warga]
-      summary: Batalkan permohonan yang belum dicetak
+      summary: Batalkan permohonan yang belum diproses (status 0/1; jalur tte belum dicetak)
       responses: { "200": { description: OK }, "422": { description: Sudah dicetak } }
   /warga/surat:
     get:

@@ -50,17 +50,19 @@ Route::middleware('auth:sanctum')->group(static function (): void {
     Route::post('warga/dokumen/{id}', [DokumenWargaController::class, 'ubah'])->whereNumber('id');
     Route::delete('warga/dokumen/{id}', [DokumenWargaController::class, 'hapus'])->whereNumber('id');
     Route::get('warga/dokumen/{id}/unduh', [DokumenWargaController::class, 'unduh'])->whereNumber('id');
-});
 
-// Alur surat TTE: hanya bila alur Surat TTE aktif.
-Route::middleware(['auth:sanctum', ApiSuratTteAktif::class . ':surat'])->group(static function (): void {
-    // Warga
+    // Warga: permohonan surat semua format Layanan Mandiri (jalur e-Surat & biasa). {id} = permohonan_surat.id
     Route::get('warga/format', [WargaController::class, 'format']);
     Route::get('warga/permohonan', [WargaController::class, 'daftarPermohonan']);
     Route::post('warga/permohonan', [WargaController::class, 'ajukan']);
     Route::get('warga/permohonan/{id}', [WargaController::class, 'permohonan'])->whereNumber('id');
     Route::put('warga/permohonan/{id}', [WargaController::class, 'perbaiki'])->whereNumber('id');
     Route::post('warga/permohonan/{id}/batal', [WargaController::class, 'batal'])->whereNumber('id');
+});
+
+// Alur surat TTE: hanya bila alur Surat TTE aktif.
+Route::middleware(['auth:sanctum', ApiSuratTteAktif::class . ':surat'])->group(static function (): void {
+    // Warga: arsip surat ber-TTE
     Route::get('warga/surat', [WargaController::class, 'daftarSurat']);
     Route::get('warga/surat/{id}/unduh', [WargaController::class, 'unduh'])->whereNumber('id');
 

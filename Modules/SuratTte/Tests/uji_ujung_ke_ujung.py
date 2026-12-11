@@ -346,7 +346,7 @@ def main():
     k, d = w.req('POST', 'warga/permohonan', {'format_surat_id': 1, 'no_hp_aktif': '081234567890', 'keterangan': 'uji M7 SKU',
                                              'isian': {'nama_usaha': f'WARUNG UJI {U}', 'keperluan': 'Pengajuan kredit usaha', 'dusun_lokasi_usaha': 'KAJA'}})
     langkah('A1 warga KELOD ajukan SKU (lokasi usaha KAJA) lewat API', k == 201, k if k != 201 else '')
-    st = tte_baris(id=d['data']['id'])
+    st = tte_baris(id=d['data']['surat_tte_id'])
     pid = q(f"select permohonan_id from satima_surat_tte where id={st[0]}")
     langkah('A2 tahap menunggu_kadus, dusun penentu KAJA', st[1] == 'menunggu_kadus' and st[2] == 'KAJA', st)
 
@@ -364,7 +364,7 @@ def main():
     st = tte_baris(permohonan_id=pid)
     langkah('A7 kadus KAJA setujui + nomor pengantar (web)', st[1] == 'antrean_admin' and st[3] == np_a, st)
 
-    k, d = w.req('GET', f'warga/permohonan/{st[0]}')
+    k, d = w.req('GET', f'warga/permohonan/{pid}')
     langkah('A8 warga lihat posisi: diperiksa admin', k == 200 and 'admin' in json.dumps(d, ensure_ascii=False).lower(), d.get('data', {}).get('posisi'))
 
     j = adm.dt('permohonan_surat_admin/datatables')
@@ -427,7 +427,7 @@ def main():
     langkah('B4 kadus KELOD tolak (web)', st[1] == 'ditolak_kadus' and q(f'select status from permohonan_surat where id={pid_b}') == '0', st)
     k, i, _ = m.post('layanan-mandiri/permohonan-surat', {'draw': 1, 'start': 0, 'length': 50}, ajax=True)
     langkah('B5 warga melihat status Lengkapi Surat', 'Lengkapi' in i.decode())
-    k, d = w.req('PUT', f'warga/permohonan/{st[0]}', {'isian': {'keperluan': f'Syarat beasiswa {U} (sudah dilengkapi)'}})
+    k, d = w.req('PUT', f'warga/permohonan/{pid_b}', {'isian': {'keperluan': f'Syarat beasiswa {U} (sudah dilengkapi)'}})
     st = tte_baris(permohonan_id=pid_b)
     langkah('B6 warga perbaiki & ajukan ulang (API)', k == 200 and st[1] == 'menunggu_kadus', (k, d, st))
     kl = Api().login_staf('kadus_kelod', PW)
@@ -511,8 +511,9 @@ def tahap1():
     k, d = w.req('POST', 'warga/permohonan', {'format_surat_id': 17, 'no_hp_aktif': '081234567890', 'isian': {'keperluan': f'Syarat dokumen {U}'}, 'syarat': {'3': 999999}})
     langkah('E9 syarat dengan dokumen bukan milik warga ditolak', k == 422, k)
     k, d = w.req('POST', 'warga/permohonan', {'format_surat_id': 17, 'no_hp_aktif': '081234567890', 'isian': {'keperluan': f'Syarat dokumen {U}'}, 'syarat': {'3': dok}})
-    sid = d.get('data', {}).get('id')
-    k2, d2 = w.req('GET', f'warga/permohonan/{sid}')
+    pid_e = d.get('data', {}).get('id')
+    sid = d.get('data', {}).get('surat_tte_id')
+    k2, d2 = w.req('GET', f'warga/permohonan/{pid_e}')
     sy = {s['id']: s for s in d2.get('data', {}).get('syarat', [])}
     langkah('E10 ajukan surat dengan dokumen syarat (KK bukti fisik, KTP dokumen)', k == 201 and sy.get(3, {}).get('dokumen_id') == dok and sy.get(2, {}).get('bukti_fisik'), (k, sy))
 
@@ -530,11 +531,33 @@ def tahap1():
     langkah('E14 web kadus: tautan dokumen syarat tampil', k == 200 and f'surat_tte_kadus/syarat/{sid}/{dok}'.encode() in i, k)
     k, i, _ = web.get(f'surat_tte_kadus/syarat/{sid}/{dok}')
     langkah('E15 web kadus: buka dokumen syarat', k == 200 and i[:5] == b'%PDF-', k)
-    k, d = w.req('POST', f'warga/permohonan/{sid}/batal')
+    k, d = w.req('POST', f'warga/permohonan/{pid_e}/batal')
     langkah('E16 warga batalkan permohonan uji', k == 200, k)
     k, d = w.req('DELETE', f'warga/dokumen/{dok}')
     k2, i = w.req('GET', f'warga/dokumen/{dok}/unduh', raw=True)
     langkah('E17 warga hapus dokumen', k == 200 and k2 == 404, (k, k2))
+
+    # Persuratan semua format: format biasa (bukan jalur e-Surat) lewat alur permohonan bawaan
+    k, d = w.req('GET', 'warga/format')
+    biasa = next((f for f in d.get('data', []) if f['jalur'] == 'biasa'), None)
+    tte = {f['id'] for f in d.get('data', []) if f['jalur'] == 'tte'}
+    langkah('E18 daftar format memuat semua format mandiri (jalur tte & biasa)', k == 200 and biasa is not None and {1, 17} <= tte, (len(d.get('data', [])), tte))
+    isian = {i['kunci']: 'Uji biasa' for i in biasa['isian'] if i['wajib'] and not i['pilihan']}
+    isian.update({i['kunci']: i['pilihan'][0] for i in biasa['isian'] if i['wajib'] and i['pilihan']})
+    k, d = w.req('POST', 'warga/permohonan', {'format_surat_id': biasa['id'], 'no_hp_aktif': '081234567890', 'isian': isian})
+    pb = d.get('data', {})
+    langkah('E19 ajukan surat jalur biasa', k == 201 and pb.get('jalur') == 'biasa' and pb.get('surat_tte_id') is None and pb.get('posisi', {}).get('langkah') == 2, (k, d))
+    adm = Web('admin').login('admin', PW)
+    j = adm.dt('permohonan_surat_admin/datatables')
+    langkah('E20 admin melihat permohonan biasa di antrean bawaan', any(str(r.get('id')) == str(pb.get('id')) for r in j['data']))
+    k, d = w.req('GET', 'warga/permohonan')
+    jalur = {p['id']: p['jalur'] for p in d.get('data', [])}
+    langkah('E21 daftar permohonan warga memuat jalur tte & biasa', jalur.get(pb.get('id')) == 'biasa' and 'tte' in jalur.values(), k)
+    q(f"update permohonan_surat set status=0, keterangan='Lengkapi alamat' where id={pb.get('id')}")
+    k, d = w.req('PUT', f"warga/permohonan/{pb.get('id')}", {'isian': isian})
+    langkah('E22 warga perbaiki permohonan biasa yang Belum Lengkap', k == 200 and d['data']['status'] == 1, (k, d))
+    k, d = w.req('POST', f"warga/permohonan/{pb.get('id')}/batal")
+    langkah('E23 warga batalkan permohonan biasa', k == 200 and d['data']['status'] == 5, k)
 
     # Ganti PIN: akun wajib ganti PIN (opsional, butuh SATIMA_NIK_GANTI_PIN dengan PIN = SATIMA_PIN)
     nik_gp = os.environ.get('SATIMA_NIK_GANTI_PIN')
@@ -542,23 +565,23 @@ def tahap1():
         q(f"update tweb_penduduk_mandiri m join tweb_penduduk p on p.id=m.id_pend set m.ganti_pin=1 where p.nik='{nik_gp}'")
         k, d = Api().req('POST', 'auth/warga', {'nik': nik_gp, 'pin': PIN, 'perangkat': 'uji-m7'})
         g = Api(d.get('data', {}).get('token'))
-        langkah('E18 akun wajib ganti PIN: masuk dengan token terbatas', k == 201 and d['data'].get('wajib_ganti_pin') is True, (k, d))
+        langkah('E24 akun wajib ganti PIN: masuk dengan token terbatas', k == 201 and d['data'].get('wajib_ganti_pin') is True, (k, d))
         k, d = g.req('GET', 'warga/profil')
-        langkah('E19 token terbatas tidak bisa membuka profil', k == 403 and d.get('wajib_ganti_pin') is True, k)
+        langkah('E25 token terbatas tidak bisa membuka profil', k == 403 and d.get('wajib_ganti_pin') is True, k)
         k, d = g.req('POST', 'warga/pin', {'pin_lama': PIN, 'pin_baru': '975310', 'pin_baru_konfirmasi': '975310'})
         g2 = Api(d.get('data', {}).get('token'))
         k2, _ = g.req('GET', 'auth/saya')
         k3, _ = g2.req('GET', 'warga/profil')
-        langkah('E20 ganti PIN -> token penuh baru, token lama dicabut', k == 201 and k2 == 401 and k3 == 200, (k, k2, k3))
+        langkah('E26 ganti PIN -> token penuh baru, token lama dicabut', k == 201 and k2 == 401 and k3 == 200, (k, k2, k3))
         k, d = g2.req('POST', 'warga/pin', {'pin_lama': '975310', 'pin_baru': PIN, 'pin_baru_konfirmasi': PIN})
-        langkah('E21 kembalikan PIN uji', k == 201, k)
+        langkah('E27 kembalikan PIN uji', k == 201, k)
         Api(d.get('data', {}).get('token')).req('POST', 'auth/keluar')
         q(f"update tweb_penduduk_mandiri m join tweb_penduduk p on p.id=m.id_pend set m.ganti_pin=1 where p.nik='{nik_gp}'")
 
     for a in (w, kl, kj):
         a.req('POST', 'auth/keluar')
     q("update tweb_surat_format set syarat_surat=NULL where id=17")
-    langkah('E22 token uji tahap 1 dicabut, syarat format 17 dikembalikan')
+    langkah('E28 token uji tahap 1 dicabut, syarat format 17 dikembalikan')
 
 
 if __name__ == '__main__':

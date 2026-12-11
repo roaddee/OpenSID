@@ -159,12 +159,13 @@ yang diubah. Kontrak API naik ke 1.1 (`Docs/openapi.yaml`).
 | `warga/syarat`, `warga/dokumen` (CRUD + unduh) | tabel `dokumen` inti (sama dengan menu Layanan Mandiri > Dokumen): JPG/PNG/PDF maks 5 MB, kepala keluarga bisa membagikan ke anggota KK (`id_parent`), dokumen dari admin hanya bisa dilihat |
 | `POST/PUT warga/permohonan` + `syarat` | `{id_syarat: id_dokumen}`; dokumen harus milik pemohon & jenisnya cocok; yang kosong tetap "bawa bukti fisik" (-1) seperti M6. `warga/format` memuat daftar syarat, rincian permohonan memuat dokumen terpilih |
 | kadus melihat syarat | `RincianPermohonan::dokumenSyarat` (hanya dokumen yang dipilih sebagai syarat permohonan itu dan milik pemohon): web `surat_tte_kadus/syarat/{id}/{dokumen}` (tautan di halaman detail) dan API `kadus/antrean/{id}/syarat/{dokumen}` |
-| `ApiSuratTteAktif` | 503 "surat nonaktif" kini hanya untuk rute surat (`ApiSuratTteAktif:surat`); info, profil, dokumen tetap jalan walau alur Surat TTE dimatikan |
+| persuratan semua format (keputusan pengguna 11 Des) | `warga/format` = semua format Layanan Mandiri (`kunci(0)->siapCetak()->mandiri()`, sama dengan menu Buat Surat) dengan `jalur` tte/biasa. Format biasa diajukan sebagai permohonan status 1 bawaan → antrean Permohonan Surat admin. Daftar/rincian/perbaiki/batal melayani keduanya. **Perubahan kontrak**: `{id}` di `warga/permohonan/{id}` dan `id` jawaban kini = `permohonan_surat.id`; id alur e-Surat di `surat_tte_id`. Unduh surat non-TTE tidak lewat API (diambil di kantor) |
+| `ApiSuratTteAktif` | 503 "surat nonaktif" kini hanya untuk rute surat TTE (`ApiSuratTteAktif:surat`: arsip warga, kadus, admin, arsip); info, profil, dokumen, dan permohonan (semua jalur biasa) tetap jalan walau alur Surat TTE dimatikan |
 
 Diuji di PHP 8.5.9 + MariaDB 10.11 (`CI_ENV=development`, `APP_ENV=local`): `Tests/uji_ujung_ke_ujung.py` bagian E
-(25 langkah baru: info, profil, KK/biodata, penilaian, unggah/unduh/hapus dokumen, berkas .txt ditolak, ajukan dengan
+(31 langkah baru: info, profil, KK/biodata, penilaian, unggah/unduh/hapus dokumen, berkas .txt ditolak, ajukan dengan
 dokumen syarat, dokumen orang lain ditolak, kadus KELOD lihat & unduh syarat web+API, kadus KAJA 404, wajib ganti PIN
-dengan token terbatas) — 84/84 langkah lulus tanpa Deprecated/Warning, termasuk 59 langkah M7 lama. Juga diuji manual:
+dengan token terbatas, surat jalur biasa: ajukan, masuk antrean admin bawaan, perbaiki, batal) — 90/90 langkah lulus tanpa Deprecated/Warning, termasuk 59 langkah M7 lama. Juga diuji manual:
 berbagi dokumen ke anggota KK, ganti berkas menghapus berkas lama, berhenti berbagi, salinan kepala keluarga tidak bisa
 diubah anggota, rute surat 503 saat alur mati sementara profil tetap 200.
 

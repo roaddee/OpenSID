@@ -29,80 +29,90 @@ use Modules\SuratTte\Models\SuratTte;
 use Modules\SuratTte\Models\SuratTteFormat;
 use Modules\SuratTte\Services\AlurSurat;
 use Modules\SuratTte\Services\IsianFormat;
+use Modules\SuratTte\Services\TitikSuratModul;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
 use Throwable;
 
 defined('BASEPATH') || exit('No direct script access allowed');
 
 /**
- * API warga: ajukan, pantau, perbaiki, batalkan permohonan surat jalur e-Surat, dan unduh surat ber-TTE.
+ * API warga: ajukan, pantau, perbaiki, batalkan permohonan surat (semua format Layanan Mandiri; jalur e-Surat lewat
+ * kadus + TTE kabupaten, jalur biasa lewat permohonan bawaan), dan unduh surat ber-TTE.
  * Hanya data milik warga yang login (pemohon atau subjek surat).
  */
 class WargaController extends ApiController
 {
     /**
-     * Format surat jalur e-Surat yang bisa diajukan, beserta isian form.
+     * Semua format surat Layanan Mandiri (sama dengan menu Buat Surat di web), beserta isian form dan syarat.
+     * `jalur` = tte (alur kadus + e-Surat kabupaten) atau biasa (alur permohonan bawaan OpenSID).
      */
     public function format(Request $request): JsonResponse
     {
         $this->akunWarga($request);
 
-        $formatIds = SuratTteFormat::aktif()->pluck('format_surat_id');
-        $daftar    = FormatSurat::whereIn('id', $formatIds)->where('mandiri', 1)->orderBy('nama')->get(['id', 'nama', 'url_surat', 'kode_isian', 'syarat_surat']);
+        $tte    = $this->idFormatTte();
+        $daftar = FormatSurat::kunci(0)->siapCetak()->mandiri()->orderBy('nama')->get(['id', 'nama', 'url_surat', 'kode_isian', 'syarat_surat']);
 
         return $this->ok($daftar->map(fn (FormatSurat $format): array => [
             'id'        => $format->id,
             'nama'      => $format->nama,
             'url_surat' => $format->url_surat,
+            'jalur'     => in_array((int) $format->id, $tte, true) ? 'tte' : 'biasa',
             'isian'     => $this->isianWarga($format),
             'syarat'    => $this->daftarSyarat($format),
         ])->values());
     }
 
+    /**
+     * Semua permohonan surat warga (jalur e-Surat maupun biasa), terbaru dulu.
+     */
     public function daftarPermohonan(Request $request): JsonResponse
     {
         $warga = $this->akunWarga($request);
 
-        $daftar = SuratTte::where('jalur', SuratTte::ONLINE)
-            ->whereIn('permohonan_id', PermohonanSurat::where('id_pemohon', $warga->id_pend)->select('id'))
+        $daftar = PermohonanSurat::withoutGlobalScopes()->without(['penduduk', 'surat'])
+            ->where('config_id', identitas('id'))
+            ->where('id_pemohon', $warga->id_pend)
             ->orderByDesc('id')
             ->get();
+        $tte = SuratTte::where('jalur', SuratTte::ONLINE)->whereIn('permohonan_id', $daftar->pluck('id'))->get()->keyBy('permohonan_id');
 
-        return $this->ok($daftar->map(fn (SuratTte $surat): array => $this->ringkasPermohonan($surat))->values());
+        return $this->ok($daftar->map(fn (PermohonanSurat $p): array => $this->ringkasPermohonan($p, $tte->get($p->id)))->values());
     }
 
     public function permohonan(Request $request, int $id): JsonResponse
     {
-        [$surat, $permohonan] = $this->permohonanMilik($request, $id);
+        [$permohonan, $surat] = $this->permohonanMilik($request, $id);
 
-        return $this->ok($this->ringkasPermohonan($surat, $permohonan) + [
+        return $this->ok($this->ringkasPermohonan($permohonan, $surat) + [
             'isian'      => $this->isianTersimpan($permohonan),
             'syarat'     => $this->syaratTersimpan($permohonan),
             'keterangan' => $permohonan->keterangan,
-            'riwayat'    => $surat->jejak()->get()->map(fn ($log): array => [
+            'riwayat'    => $surat ? $surat->jejak()->get()->map(fn ($log): array => [
                 'aksi'  => $log->aksi,
                 'ke'    => $log->ke,
                 'waktu' => $this->waktu($log->created_at),
-            ])->values(),
+            ])->values() : [],
         ]);
     }
 
     /**
-     * Ajukan permohonan baru (status bawaan 1; modul langsung memasukkannya ke tahap kadus/admin).
+     * Ajukan permohonan baru (status bawaan 1). Format jalur e-Surat langsung masuk tahap kadus/admin lewat observer
+     * modul; format lain masuk antrean Permohonan Surat admin bawaan, sama dengan Layanan Mandiri web.
      */
     public function ajukan(Request $request): JsonResponse
     {
         $warga = $this->akunWarga($request);
         $data  = $request->validate([
             'format_surat_id' => ['required', 'integer'],
-            'isian'           => ['required', 'array'],
+            'isian'           => ['nullable', 'array'],
             'keterangan'      => ['nullable', 'string', 'max:500'],
             'no_hp_aktif'     => ['required', 'string', 'max:20'],
             'syarat'          => ['nullable', 'array'],
         ]);
 
-        $format = $this->formatTte((int) $data['format_surat_id']);
-        $isian  = $this->isianValid($format, (array) $data['isian']);
+        $format = $this->formatMandiri((int) $data['format_surat_id']);
+        $isian  = $this->isianValid($format, (array) ($data['isian'] ?? []));
 
         $permohonan = PermohonanSurat::create([
             'config_id'   => identitas('id'),
@@ -128,32 +138,36 @@ class WargaController extends ApiController
         }
 
         $surat = SuratTte::where('permohonan_id', $permohonan->id)->first();
-        if (! $surat instanceof SuratTte) {
+        if ($this->jalurTte($format->id) && ! $surat instanceof SuratTte) {
             $this->gagal('Permohonan tersimpan, tetapi belum masuk alur e-Surat. Hubungi admin desa.', 500);
         }
 
-        return $this->ok($this->ringkasPermohonan($surat, $permohonan), 201);
+        return $this->ok($this->ringkasPermohonan($permohonan, $surat), 201);
     }
 
     /**
-     * Perbaiki permohonan yang ditolak kepala dusun lalu ajukan ulang.
+     * Perbaiki permohonan yang perlu dilengkapi (ditolak kepala dusun, atau ditandai Belum Lengkap oleh admin), lalu
+     * ajukan ulang.
      */
     public function perbaiki(Request $request, int $id): JsonResponse
     {
-        [$surat, $permohonan] = $this->permohonanMilik($request, $id);
+        [$permohonan, $surat] = $this->permohonanMilik($request, $id);
         if ((int) $permohonan->status !== PermohonanSurat::BELUM_LENGKAP) {
             $this->gagal('Hanya permohonan yang perlu dilengkapi yang bisa diperbaiki.');
         }
 
         $data = $request->validate([
-            'isian'       => ['required', 'array'],
+            'isian'       => ['nullable', 'array'],
             'keterangan'  => ['nullable', 'string', 'max:500'],
             'no_hp_aktif' => ['nullable', 'string', 'max:20'],
             'syarat'      => ['nullable', 'array'],
         ]);
 
-        $format = $this->formatTte((int) $permohonan->id_surat);
-        $isian  = $this->isianValid($format, (array) $data['isian']);
+        $format = FormatSurat::find($permohonan->id_surat);
+        if (! $format instanceof FormatSurat) {
+            $this->gagal('Format surat permohonan ini tidak ada lagi. Hubungi admin desa.', 404);
+        }
+        $isian = $this->isianValid($format, (array) ($data['isian'] ?? []));
 
         $permohonan->update([
             'isian_form'  => array_merge((array) $permohonan->isian_form, $isian),
@@ -166,20 +180,26 @@ class WargaController extends ApiController
             'updated_at'  => date('Y-m-d H:i:s'),
         ]);
 
-        return $this->ok($this->ringkasPermohonan($surat->fresh(), $permohonan->fresh()));
+        return $this->ok($this->ringkasPermohonan($permohonan->fresh(), $surat?->fresh()));
     }
 
+    /**
+     * Batalkan permohonan yang belum diproses (aturan sama dengan Layanan Mandiri: status Belum Lengkap atau Sedang
+     * Diperiksa; jalur e-Surat juga belum dicetak).
+     */
     public function batal(Request $request, int $id): JsonResponse
     {
-        [$surat, $permohonan] = $this->permohonanMilik($request, $id);
-        if (! in_array((int) $permohonan->status, [PermohonanSurat::BELUM_LENGKAP, PermohonanSurat::SEDANG_DIPERIKSA], true) || ! in_array($surat->tahap, [Tahap::MENUNGGU_KADUS, Tahap::DITOLAK_KADUS, Tahap::ANTREAN_ADMIN], true)) {
-            $this->gagal('Permohonan yang sudah dicetak tidak bisa dibatalkan dari aplikasi. Hubungi admin desa.');
+        [$permohonan, $surat] = $this->permohonanMilik($request, $id);
+        $bolehStatus = in_array((int) $permohonan->status, [PermohonanSurat::BELUM_LENGKAP, PermohonanSurat::SEDANG_DIPERIKSA], true);
+        $bolehTahap  = ! $surat || in_array($surat->tahap, [Tahap::MENUNGGU_KADUS, Tahap::DITOLAK_KADUS, Tahap::ANTREAN_ADMIN], true);
+        if (! $bolehStatus || ! $bolehTahap) {
+            $this->gagal('Permohonan yang sudah diproses tidak bisa dibatalkan dari aplikasi. Hubungi admin desa.');
         }
 
         $permohonan->status = PermohonanSurat::DIBATALKAN;
         $permohonan->save();
 
-        return $this->ok($this->ringkasPermohonan($surat->fresh(), $permohonan));
+        return $this->ok($this->ringkasPermohonan($permohonan, $surat?->fresh()));
     }
 
     /**
@@ -227,48 +247,91 @@ class WargaController extends ApiController
     }
 
     /**
-     * @return array{0: SuratTte, 1: PermohonanSurat}
+     * Permohonan milik warga (id = permohonan_surat.id) dan baris alur e-Surat-nya bila ada.
+     *
+     * @return array{0: PermohonanSurat, 1: SuratTte|null}
      */
     private function permohonanMilik(Request $request, int $id): array
     {
         $warga      = $this->akunWarga($request);
-        $surat      = SuratTte::where('jalur', SuratTte::ONLINE)->find($id);
-        $permohonan = $surat ? PermohonanSurat::withoutGlobalScopes()->without(['penduduk', 'surat'])->find($surat->permohonan_id) : null;
+        $permohonan = PermohonanSurat::withoutGlobalScopes()->without(['penduduk', 'surat'])->find($id);
 
         if (! $permohonan instanceof PermohonanSurat || (int) $permohonan->id_pemohon !== (int) $warga->id_pend) {
             $this->gagal('Permohonan tidak ditemukan.', 404);
         }
 
-        return [$surat, $permohonan];
+        return [$permohonan, SuratTte::where('jalur', SuratTte::ONLINE)->where('permohonan_id', $permohonan->id)->first()];
     }
 
     /**
      * @return array<string, mixed>
      */
-    private function ringkasPermohonan(SuratTte $surat, ?PermohonanSurat $permohonan = null): array
+    private function ringkasPermohonan(PermohonanSurat $permohonan, ?SuratTte $surat = null): array
     {
-        $permohonan ??= PermohonanSurat::withoutGlobalScopes()->without(['penduduk', 'surat'])->find($surat->permohonan_id);
-        $posisi = $surat->tahap->posisiWarga($surat->dusun, $permohonan?->alasan);
+        $status = (int) $permohonan->status;
 
         return [
-            'id'             => $surat->id,
-            'permohonan_id'  => $surat->permohonan_id,
-            'surat'          => $this->namaFormat($surat->format_surat_id),
-            'format_surat_id' => $surat->format_surat_id,
-            'tahap'          => $surat->tahap->value,
-            'posisi'         => $posisi,
-            'dusun'          => $surat->dusun,
-            'nomor'          => $surat->nomor,
-            'tanggal_tte'    => $this->tanggal($surat->tanggal_tte),
-            'bisa_diperbaiki' => (int) $permohonan?->status === PermohonanSurat::BELUM_LENGKAP,
-            'bisa_diunduh'   => $surat->tahap->berTte(),
-            'diajukan'       => $this->waktu($permohonan?->created_at),
+            'id'              => (int) $permohonan->id,
+            'jalur'           => $surat ? 'tte' : 'biasa',
+            'surat_tte_id'    => $surat?->id,
+            'surat'           => $this->namaFormat((int) $permohonan->id_surat),
+            'format_surat_id' => (int) $permohonan->id_surat,
+            'status'          => $status,
+            'status_label'    => PermohonanSurat::STATUS_PERMOHONAN[$status] ?? null,
+            'tahap'           => $surat?->tahap->value,
+            'posisi'          => $surat ? $surat->tahap->posisiWarga($surat->dusun, $permohonan->alasan) : $this->posisiBiasa($permohonan),
+            'dusun'           => $surat?->dusun,
+            'nomor'           => $surat?->nomor,
+            'tanggal_tte'     => $this->tanggal($surat?->tanggal_tte),
+            'bisa_diperbaiki' => $status === PermohonanSurat::BELUM_LENGKAP,
+            'bisa_dibatalkan' => in_array($status, [PermohonanSurat::BELUM_LENGKAP, PermohonanSurat::SEDANG_DIPERIKSA], true)
+                && (! $surat || in_array($surat->tahap, [Tahap::MENUNGGU_KADUS, Tahap::DITOLAK_KADUS, Tahap::ANTREAN_ADMIN], true)),
+            'bisa_diunduh'    => (bool) $surat?->tahap->berTte(),
+            'diajukan'        => $this->waktu($permohonan->created_at),
         ];
     }
 
-    private function formatTte(int $id): FormatSurat
+    /**
+     * Posisi surat jalur biasa, memakai status permohonan bawaan (langkah sama dengan jalur e-Surat: 2 admin, 3 tanda
+     * tangan, 4 selesai, 0 dibatalkan/perlu dilengkapi).
+     *
+     * @return array{label: string, langkah: int, keterangan: string}
+     */
+    private function posisiBiasa(PermohonanSurat $permohonan): array
     {
-        $format = SuratTteFormat::aktif()->where('format_surat_id', $id)->exists() ? FormatSurat::where('mandiri', 1)->find($id) : null;
+        return match ((int) $permohonan->status) {
+            PermohonanSurat::BELUM_LENGKAP         => ['label' => 'Perlu Dilengkapi', 'langkah' => 0, 'keterangan' => trim('Admin desa meminta permohonan dilengkapi. ' . (string) $permohonan->keterangan)],
+            PermohonanSurat::SEDANG_DIPERIKSA      => ['label' => 'Diperiksa Admin', 'langkah' => 2, 'keterangan' => 'Permohonan sedang diperiksa admin desa.'],
+            PermohonanSurat::MENUNGGU_TANDA_TANGAN => ['label' => 'Menunggu Tanda Tangan', 'langkah' => 3, 'keterangan' => 'Surat sudah dibuat dan menunggu tanda tangan.'],
+            PermohonanSurat::SIAP_DIAMBIL          => ['label' => 'Siap Diambil', 'langkah' => 4, 'keterangan' => 'Surat siap diambil di kantor desa.'],
+            PermohonanSurat::SUDAH_DIAMBIL         => ['label' => 'Sudah Diambil', 'langkah' => 4, 'keterangan' => 'Surat sudah diambil.'],
+            default                                => ['label' => 'Dibatalkan', 'langkah' => 0, 'keterangan' => 'Permohonan dibatalkan.'],
+        };
+    }
+
+    /**
+     * @return list<int>
+     */
+    private function idFormatTte(): array
+    {
+        if (! TitikSuratModul::bolehAktif()) {
+            return [];
+        }
+
+        return SuratTteFormat::aktif()->pluck('format_surat_id')->map(static fn ($id): int => (int) $id)->all();
+    }
+
+    private function jalurTte(int $formatId): bool
+    {
+        return in_array($formatId, $this->idFormatTte(), true);
+    }
+
+    /**
+     * Format yang boleh diajukan warga: sama dengan daftar Buat Surat di Layanan Mandiri.
+     */
+    private function formatMandiri(int $id): FormatSurat
+    {
+        $format = FormatSurat::kunci(0)->siapCetak()->mandiri()->find($id);
         if (! $format instanceof FormatSurat) {
             $this->gagal('Format surat ini tidak bisa diajukan lewat aplikasi.', 404);
         }
