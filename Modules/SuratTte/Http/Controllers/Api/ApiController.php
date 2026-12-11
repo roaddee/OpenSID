@@ -130,6 +130,25 @@ abstract class ApiController extends Controller
         return new AksesKadus();
     }
 
+    /**
+     * Halaman hasil: {item, halaman, per_halaman, total}. Parameter query: halaman (bawaan 1), per_halaman (1–100,
+     * bawaan 20). Urutan diatur pemanggil.
+     *
+     * @return array<string, mixed>
+     */
+    protected function paginasi(Request $request, mixed $query, callable $peta): array
+    {
+        $per   = min(100, max(1, (int) $request->query('per_halaman', 20)));
+        $hasil = $query->paginate($per, ['*'], 'halaman', max(1, (int) $request->query('halaman', 1)));
+
+        return [
+            'item'        => collect($hasil->items())->map($peta)->values()->all(),
+            'halaman'     => $hasil->currentPage(),
+            'per_halaman' => $hasil->perPage(),
+            'total'       => $hasil->total(),
+        ];
+    }
+
     protected function tanggal(mixed $nilai): ?string
     {
         return $nilai ? \Carbon\Carbon::parse($nilai)->format('Y-m-d') : null;

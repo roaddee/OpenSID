@@ -20,6 +20,7 @@ use Illuminate\Support\Facades\Route;
 use Modules\SuratTte\Http\Controllers\Api\AuthController;
 use Modules\SuratTte\Http\Controllers\Api\DokumenWargaController;
 use Modules\SuratTte\Http\Controllers\Api\InfoController;
+use Modules\SuratTte\Http\Controllers\Api\InformasiController;
 use Modules\SuratTte\Http\Controllers\Api\ProfilWargaController;
 use Modules\SuratTte\Http\Controllers\Api\StafController;
 use Modules\SuratTte\Http\Controllers\Api\WargaController;
@@ -27,6 +28,20 @@ use Modules\SuratTte\Http\Middleware\ApiSuratTteAktif;
 
 // Tanpa login
 Route::get('info', [InfoController::class, 'info'])->name('satima.api.info');
+// Informasi desa (Tahap 2, tanpa login): data yang sama dengan situs web desa
+Route::get('artikel', [InformasiController::class, 'artikel']);
+Route::get('artikel/kategori', [InformasiController::class, 'kategori']);
+Route::get('artikel/{id}', [InformasiController::class, 'artikelDetail'])->whereNumber('id');
+Route::get('agenda', [InformasiController::class, 'agendaDaftar']);
+Route::get('galeri', [InformasiController::class, 'galeri']);
+Route::get('galeri/{id}', [InformasiController::class, 'galeriDetail'])->whereNumber('id');
+Route::get('perangkat', [InformasiController::class, 'perangkat']);
+Route::get('pembangunan', [InformasiController::class, 'pembangunan']);
+Route::get('pembangunan/{id}', [InformasiController::class, 'pembangunanDetail'])->whereNumber('id');
+Route::get('lapak/kategori', [InformasiController::class, 'lapakKategori']);
+Route::get('lapak/produk', [InformasiController::class, 'lapakProduk']);
+Route::get('lapak/produk/{id}', [InformasiController::class, 'lapakProdukDetail'])->whereNumber('id');
+
 Route::post('auth/warga', [AuthController::class, 'warga'])->name('satima.api.auth.warga');
 Route::post('auth/staf', [AuthController::class, 'staf'])->name('satima.api.auth.staf');
 

@@ -143,6 +143,24 @@ ganda ditolak, offline tanpa/dengan pengantar (dusun dari domisili), dua surat w
 (berkas berbeda), cetak dari konsep, batal cetak + cetak ulang nomor sama, unduh PDF, form Layanan Mandiri tanpa isian
 pengantar, format lain tetap nomor register bawaan, modul nonaktif → kolom nomor bawaan.
 
+### Perluasan API Android — Tahap 2: informasi desa (11 Des 2026)
+
+Tanpa migrasi, tanpa berkas inti diubah. API 1.2. Semua endpoint tanpa login (data yang sama dengan situs web desa),
+`Http/Controllers/Api/InformasiController.php`.
+
+| Endpoint | Sumber |
+|---|---|
+| `artikel`, `artikel/{id}`, `artikel/kategori` | `Artikel::active()` tipe dinamis (filter kategori, cari, headline); rincian juga agenda/statis; isi HTML dengan `src`/`href` relatif dijadikan absolut; gambar `AmbilFotoArtikel` |
+| `agenda?waktu=mendatang\|lalu` | artikel tipe agenda + tabel `agenda` (tgl, lokasi, koordinator) |
+| `galeri`, `galeri/{id}` | `Galery::active()->child()` (album + sampul + jumlah, foto per album), `AmbilGaleri` |
+| `perangkat` | `Pamong::aktif()->urut()` lewat `PemerintahTransformer` inti (jabatan, foto bertanda tangan, status kehadiran hari ini) |
+| `pembangunan`, `pembangunan/{id}` | `Pembangunan::active()` lewat `PembangunanTransformer` inti (foto & dokumentasi progres) |
+| `lapak/kategori`, `lapak/produk`, `lapak/produk/{id}` | tabel modul Lapak; syarat aktif sama dengan halaman Lapak Layanan Mandiri (produk, pelapak, kategori status 1); harga akhir dihitung dari potongan. Query sendiri (bukan `listProduk`, yang galat bila media sosial WhatsApp desa belum diisi) |
+
+Middleware API kini memuat setelan lebih dulu supaya semua waktu di jawaban memakai zona waktu desa (sebelumnya
+sebagian bisa tertulis UTC). Diuji: `uji_ujung_ke_ujung.py` bagian F (19 langkah) — total 109/109 lulus tanpa
+Deprecated/Warning.
+
 ### Perluasan API Android — Tahap 1: akun, profil, dokumen warga (11 Des 2026)
 
 Rancangan 4 tahap (+ passkey opsional): https://claude.ai/artifact/EVAvSNjBJbxZU1DKj2NhwB. Tahap 1 memakai model dan

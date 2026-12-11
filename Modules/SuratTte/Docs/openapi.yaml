@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: API Satima OpenSID untuk aplikasi Android (Surat TTE, profil & dokumen warga)
-  version: "1.1.0"
+  version: "1.2.0"
   description: |
     API untuk aplikasi Android: warga, kepala dusun, admin/kades. Semua jawaban JSON:
     sukses `{"data": ...}`, gagal `{"message": "...", "errors": {...}}`.
@@ -14,6 +14,9 @@ info:
     - 5 kali gagal masuk per menit (per IP + akun) → 429 dengan `retry_after`.
     - Alur Surat TTE nonaktif → rute surat TTE (`/warga/surat*`, `/kadus/*`, `/admin/*`, `/arsip*`) menjawab 503;
       rute lain tetap jalan, dan semua format surat diajukan lewat jalur biasa.
+    - Waktu (`...T09:00:00+07:00`) memakai zona waktu desa (setelan timezone). Daftar berhalaman: `halaman`,
+      `per_halaman` (maks 100) → `{item, halaman, per_halaman, total}`.
+    - 1.2: informasi desa tanpa login (artikel, agenda, galeri, perangkat, pembangunan, lapak).
     - 1.1 (perubahan dari 1.0): `/warga/permohonan*` melayani semua format Layanan Mandiri; `{id}` dan `id` pada
       jawaban kini = id permohonan (permohonan_surat.id), id alur e-Surat ada di `surat_tte_id`. `GET /info` memberi tahu
       fitur yang aktif. Cetak surat (isi surat, nomor e-Surat) tetap di halaman web (WebView).
@@ -110,6 +113,102 @@ paths:
       summary: Identitas desa, versi server/API, fitur aktif, pilihan penilaian (tanpa login)
       description: "data: desa{nama, kode, kecamatan, kabupaten, provinsi, alamat_kantor, email, telepon, website, kepala_desa, logo, kantor, lat, lng, sebutan_desa, sebutan_dusun}, server{versi_opensid, versi_api}, fitur{surat_tte}, pilihan_penilaian[{id, nama}]"
       responses: { "200": { description: OK } }
+  /artikel:
+    get:
+      tags: [Informasi Desa]
+      security: []
+      summary: Artikel/berita aktif, terbaru dulu
+      parameters:
+        - { name: kategori, in: query, schema: { type: integer } }
+        - { name: cari, in: query, schema: { type: string } }
+        - { name: headline, in: query, schema: { type: integer, enum: [1] } }
+        - { $ref: '#/components/parameters/halaman' }
+        - { $ref: '#/components/parameters/per_halaman' }
+      responses: { "200": { description: "data: {item[{id, judul, slug, ringkasan, gambar, kecil, kategori, kategori_id, penulis, dibaca, headline, terbit, url}], halaman, per_halaman, total}" } }
+  /artikel/kategori:
+    get:
+      tags: [Informasi Desa]
+      security: []
+      summary: Kategori artikel aktif (id, nama, slug, induk)
+      responses: { "200": { description: OK } }
+  /artikel/{id}:
+    parameters: [ { name: id, in: path, required: true, schema: { type: integer } } ]
+    get:
+      tags: [Informasi Desa]
+      security: []
+      summary: Rincian artikel/agenda/halaman statis (isi HTML dengan URL gambar absolut, gambar_lain, agenda)
+      responses: { "200": { description: OK }, "404": { description: Tidak ada / tidak aktif } }
+  /agenda:
+    get:
+      tags: [Informasi Desa]
+      security: []
+      summary: Agenda desa; waktu=mendatang (bawaan, urut terdekat) atau lalu
+      parameters:
+        - { name: waktu, in: query, schema: { type: string, enum: [mendatang, lalu] } }
+        - { $ref: '#/components/parameters/halaman' }
+        - { $ref: '#/components/parameters/per_halaman' }
+      responses: { "200": { description: "data: halaman artikel + agenda{waktu, lokasi, koordinator}" } }
+  /galeri:
+    get:
+      tags: [Informasi Desa]
+      security: []
+      summary: Album galeri aktif (id, nama, sampul, jumlah, diunggah)
+      responses: { "200": { description: OK } }
+  /galeri/{id}:
+    parameters: [ { name: id, in: path, required: true, schema: { type: integer } } ]
+    get:
+      tags: [Informasi Desa]
+      security: []
+      summary: Foto dalam album (album, item[{id, nama, gambar, kecil, diunggah}])
+      responses: { "200": { description: OK }, "404": { description: Album tidak ada } }
+  /perangkat:
+    get:
+      tags: [Informasi Desa]
+      security: []
+      summary: Perangkat desa aktif (nama, jabatan, tupoksi, foto, media_sosial, status_kehadiran hari ini, kehadiran, hari_libur)
+      responses: { "200": { description: OK } }
+  /pembangunan:
+    get:
+      tags: [Informasi Desa]
+      security: []
+      summary: Kegiatan pembangunan aktif
+      parameters:
+        - { name: tahun, in: query, schema: { type: integer } }
+        - { name: cari, in: query, schema: { type: string } }
+        - { $ref: '#/components/parameters/halaman' }
+        - { $ref: '#/components/parameters/per_halaman' }
+      responses: { "200": { description: "data: halaman {id, judul, slug, lokasi, tahun_anggaran, anggaran, sumber_dana, pelaksana, progres, foto}" } }
+  /pembangunan/{id}:
+    parameters: [ { name: id, in: path, required: true, schema: { type: integer } } ]
+    get:
+      tags: [Informasi Desa]
+      security: []
+      summary: Rincian pembangunan (keterangan, volume, waktu, manfaat, sumber_biaya, lat/lng, dokumentasi progres)
+      responses: { "200": { description: OK }, "404": { description: Tidak ada } }
+  /lapak/kategori:
+    get:
+      tags: [Informasi Desa]
+      security: []
+      summary: Kategori produk lapak aktif
+      responses: { "200": { description: OK } }
+  /lapak/produk:
+    get:
+      tags: [Informasi Desa]
+      security: []
+      summary: Produk lapak aktif (pelapak & kategori aktif)
+      parameters:
+        - { name: kategori, in: query, schema: { type: integer } }
+        - { name: cari, in: query, schema: { type: string } }
+        - { $ref: '#/components/parameters/halaman' }
+        - { $ref: '#/components/parameters/per_halaman' }
+      responses: { "200": { description: "data: halaman {id, nama, kategori, harga, harga_akhir, potongan, satuan, deskripsi, foto[], pelapak, telepon, lat, lng}" } }
+  /lapak/produk/{id}:
+    parameters: [ { name: id, in: path, required: true, schema: { type: integer } } ]
+    get:
+      tags: [Informasi Desa]
+      security: []
+      summary: Rincian produk
+      responses: { "200": { description: OK }, "404": { description: Tidak ada / tidak aktif } }
   /auth/warga:
     post:
       tags: [Masuk]
