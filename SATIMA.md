@@ -41,7 +41,7 @@ Deprecated/Warning; uji fungsional decrypt, 429, QR, lampiran; `.htaccess` 25/25
 | `Migrasi_2026120981`: menu Layanan Pelanggan & Pendaftaran Kerjasama disembunyikan (`hidden = 2`) | modul Pelanggan (langganan OpenDesa) dibuang → menu 404 |
 | PHP 8.5: kunci array `null`, `Pdo\Mysql::ATTR_SSL_CA`, hapus 31 `imagedestroy`/`curl_close`/`finfo_close`/`xml_parser_free` | deprecated 8.5; dengan `display_errors` menyala, 2709 asli langsung "headers already sent" |
 
-`VERSI_DATABASE` = `2026120981` (migrasi Satima berakhiran **81**; kini `2026121186`, lihat Modul Surat TTE). Migrasi otomatis 2709 hanya jalan bila nilai ini
+`VERSI_DATABASE` = `2026120981` (migrasi Satima berakhiran **81**; kini `2026121187`, lihat Modul Surat TTE). Migrasi otomatis 2709 hanya jalan bila nilai ini
 belum tercatat, jadi setiap migrasi Satima baru wajib menaikkannya. Saat merge rilis OpenSID, ambil nilai terbesar.
 
 ### Catatan pemasangan
@@ -159,6 +159,7 @@ API REST `/api/satima/v1` (rute Laravel, dimuat dari `SuratTteServiceProvider`, 
 | Arsip | ber-TTE, kadus = dusun penentu + dusun domisili warga, cari nomor pengantar, unduh |
 | Menu **Perangkat API** (`surat_tte_api`) | daftar token (pemilik, perangkat, terakhir dipakai, berlaku, tanda FCM) dan cabut token |
 | `Migrasi_2026121186`, `VERSI_DATABASE` = `2026121186` | memicu migrasi modul (tabel token + menu) |
+| `GrupAdminSeeder`, `Migrasi_2026121187` | menu baru hanya otomatis masuk grup bawaan Administrator/Operator (`UpsertModul`). Grup lain yang punya akses Ubah ke Daftar Surat TTE (grup admin buatan desa) kini juga diberi menu Arsip Surat TTE dan Perangkat API dengan tingkat akses yang sama, lalu cache akses grup dibersihkan |
 
 Catatan teknis:
 - Rute Laravel tidak membuat controller CodeIgniter, jadi helper inti (`ci_route`, `underscore`, …) belum dimuat;
