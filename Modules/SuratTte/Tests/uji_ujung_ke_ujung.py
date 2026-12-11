@@ -1,0 +1,482 @@
+#!/usr/bin/env python3
+"""
+Edisi Satima — modul Surat TTE. Uji ujung-ke-ujung M7 (web + API, semua peran).
+
+Alat pengembang, bukan bagian aplikasi. Menjalankan satu siklus lengkap per peran di situs UJI
+(jangan di situs produksi: skrip membuat permohonan, surat, dan berkas arsip sungguhan):
+
+  A. SKU lintas dusun: warga dusun KELOD mengajukan lewat API dengan lokasi usaha di KAJA -> kadus KAJA
+     menyetujui (web) -> admin mencetak dengan nomor e-Surat (web) -> kades menandai & mengunggah PDF
+     ber-TTE (API) -> arsip tampil bagi kadus KAJA (penentu), kadus KELOD (domisili), kades, admin ->
+     warga mengunduh (web mandiri).
+  B. Surat domisili lewat web mandiri -> kadus KELOD menolak (web) -> warga memperbaiki (API) -> kadus
+     KELOD menyetujui (API) -> admin cetak, tandai, unggah (web) -> kadus KAJA tidak melihatnya.
+  C. Jalur offline: admin membuat surat langsung dengan nomor pengantar kertas -> register kadus -> batal.
+  D. Pemeriksaan lintas peran (403).
+
+Akun yang dipakai (sandi semua SATIMA_SANDI): admin, kadus_kaja (dusun KAJA), kadus_kelod (dusun KELOD),
+kades (pamong Kepala Desa, akses Daftar + Arsip Surat TTE), dan warga SATIMA_NIK_WARGA (dusun KELOD,
+akun Layanan Mandiri dengan PIN SATIMA_PIN). Format surat keterangan usaha (id 1, isian dusun lokasi usaha)
+dan keterangan domisili (id 17) diaktifkan di menu Format Surat TTE.
+
+Lingkungan:
+  SATIMA_URL   alamat situs (bawaan http://127.0.0.1:8000)
+  SATIMA_SQL   perintah klien MySQL untuk membaca hasil (bawaan: docker exec db mariadb -uroot -proot opensid)
+
+Keluaran: daftar langkah OK/GALAT dan semua respons yang memuat Deprecated/Warning/galat PHP.
+"""
+import json, os, re, shlex, subprocess, sys, time, datetime, http.cookiejar, urllib.request, urllib.parse, uuid
+from html.parser import HTMLParser
+
+BASE = os.environ.get('SATIMA_URL', 'http://127.0.0.1:8000').rstrip('/')
+MASALAH = re.compile(r'(Deprecated|A PHP Error was encountered|Fatal error|Uncaught|Warning:|Notice:|Whoops|Undefined (array key|variable|property)|ErrorException|SQLSTATE)')
+temuan = []
+
+
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *a, **k):
+        return None
+
+
+def periksa(label, body):
+    if isinstance(body, bytes):
+        try:
+            body = body.decode('utf-8', 'replace')
+        except Exception:
+            return
+    for m in MASALAH.finditer(body):
+        s = body[max(0, m.start() - 150): m.end() + 250]
+        temuan.append((label, re.sub(r'\s+', ' ', re.sub('<[^>]+>', ' ', s))))
+        break
+
+
+class Form(HTMLParser):
+    def __init__(self, form_id=None, action_has=None):
+        super().__init__()
+        self.form_id, self.action_has = form_id, action_has
+        self.inside = False
+        self.action = None
+        self.fields = []
+        self.sel = None
+        self.sel_val = None
+        self.sel_first = None
+        self.ta = None
+        self.ta_buf = ''
+
+    def handle_starttag(self, tag, attrs):
+        a = dict(attrs)
+        if tag == 'form':
+            ok = (self.form_id and a.get('id') == self.form_id) or (self.action_has and self.action_has in (a.get('action') or ''))
+            if ok and self.action is None:
+                self.inside, self.action = True, a.get('action')
+            return
+        if not self.inside:
+            return
+        if tag == 'input' and a.get('name'):
+            t = (a.get('type') or 'text').lower()
+            if t in ('checkbox', 'radio') and 'checked' not in a:
+                return
+            if t in ('submit', 'button', 'file'):
+                return
+            self.fields.append((a['name'], a.get('value') or ''))
+        elif tag == 'select' and a.get('name'):
+            self.sel, self.sel_val, self.sel_first = a['name'], None, None
+        elif tag == 'option' and self.sel:
+            v = a.get('value', '')
+            if self.sel_first is None and v != '':
+                self.sel_first = v
+            if 'selected' in a:
+                self.sel_val = v
+        elif tag == 'textarea' and a.get('name'):
+            self.ta, self.ta_buf = a['name'], ''
+
+    def handle_endtag(self, tag):
+        if tag == 'form' and self.inside:
+            self.inside = False
+        elif tag == 'select' and self.sel:
+            self.fields.append((self.sel, self.sel_val if self.sel_val is not None else (self.sel_first or '')))
+            self.sel = None
+        elif tag == 'textarea' and self.ta:
+            self.fields.append((self.ta, self.ta_buf))
+            self.ta = None
+
+    def handle_data(self, d):
+        if self.ta:
+            self.ta_buf += d
+
+    def handle_entityref(self, name):
+        if self.ta:
+            import html
+            self.ta_buf += html.unescape('&' + name + ';')
+
+    def handle_charref(self, name):
+        if self.ta:
+            import html
+            self.ta_buf += html.unescape('&#' + name + ';')
+
+
+def form(html, form_id=None, action_has=None):
+    f = Form(form_id, action_has)
+    f.convert_charrefs = True
+    f.feed(html)
+    return f.action, f.fields
+
+
+def multipart(fields, files):
+    b = uuid.uuid4().hex
+    out = b''
+    for k, v in fields:
+        out += f'--{b}\r\nContent-Disposition: form-data; name="{k}"\r\n\r\n'.encode() + str(v).encode() + b'\r\n'
+    for k, (fn, data, ct) in files.items():
+        out += f'--{b}\r\nContent-Disposition: form-data; name="{k}"; filename="{fn}"\r\nContent-Type: {ct}\r\n\r\n'.encode() + data + b'\r\n'
+    out += f'--{b}--\r\n'.encode()
+    return out, 'multipart/form-data; boundary=' + b
+
+
+class Web:
+    def __init__(self, nama):
+        self.nama = nama
+        self.jar = http.cookiejar.CookieJar()
+        self.op = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(self.jar), NoRedirect)
+
+    def csrf(self):
+        for c in self.jar:
+            if c.name == 'sidcsrf':
+                return c.value
+        return ''
+
+    def req(self, method, path, data=None, files=None, ajax=False):
+        url = path if path.startswith('http') else BASE + '/index.php/' + path.lstrip('/')
+        headers = {}
+        body = None
+        if ajax:
+            headers['X-Requested-With'] = 'XMLHttpRequest'
+        if method == 'POST':
+            fields = list(data.items()) if isinstance(data, dict) else list(data or [])
+            if not any(k == 'sidcsrf' for k, _ in fields):
+                fields.append(('sidcsrf', self.csrf()))
+            if files:
+                body, ct = multipart(fields, files)
+            else:
+                body, ct = urllib.parse.urlencode(fields).encode(), 'application/x-www-form-urlencoded'
+            headers['Content-Type'] = ct
+        r = urllib.request.Request(url, data=body, method=method, headers=headers)
+        try:
+            resp = self.op.open(r, timeout=120)
+            kode, isi, lok = resp.status, resp.read(), None
+        except urllib.error.HTTPError as e:
+            kode, isi, lok = e.code, e.read(), e.headers.get('Location')
+        periksa(f'{self.nama} {method} {path}', isi)
+        return kode, isi, lok
+
+    def get(self, path, **k):
+        return self.req('GET', path, **k)
+
+    def post(self, path, data=None, **k):
+        return self.req('POST', path, data, **k)
+
+    def ikuti(self, kode, isi, lok):
+        """Ikuti satu redirect (untuk membaca pesan flash)."""
+        while lok:
+            kode, isi, lok = self.get(lok)
+        return kode, isi
+
+    def pesan(self, html):
+        if isinstance(html, bytes):
+            html = html.decode('utf-8', 'replace')
+        m = re.findall(r'class="alert[^"]*"[\s\S]{0,600}?</div>', html)
+        return [re.sub(r'\s+', ' ', re.sub('<[^>]+>', ' ', x)).strip()[:300] for x in m[:2]]
+
+    def login(self, user, pw):
+        self.get('siteman')
+        k, i, lok = self.post('siteman/auth', {'username': user, 'password': pw})
+        assert lok and 'siteman' not in lok, f'login {user} gagal: {k} {lok}'
+        self.get(lok)
+        return self
+
+    def login_mandiri(self, nik, pin):
+        self.get('layanan-mandiri/masuk')
+        k, i, lok = self.post('layanan-mandiri/cek', {'nik': nik, 'password': pin})
+        assert lok and 'masuk' not in lok, f'login mandiri gagal: {k} {lok} {i[:300]}'
+        self.get(lok)
+        return self
+
+    def dt(self, path, **extra):
+        d = {'draw': 1, 'start': 0, 'length': 100}
+        d.update(extra)
+        k, i, _ = self.post(path, d, ajax=True)
+        assert k == 200, f'{path} -> {k} {i[:300]}'
+        return json.loads(i)
+
+
+class Api:
+    def __init__(self, token=None):
+        self.token = token
+
+    def req(self, method, path, data=None, files=None, raw=False):
+        url = BASE + '/api/satima/v1/' + path.lstrip('/')
+        headers = {'Accept': 'application/json'}
+        if self.token:
+            headers['Authorization'] = 'Bearer ' + self.token
+        body = None
+        if files:
+            body, ct = multipart(list((data or {}).items()), files)
+            headers['Content-Type'] = ct
+        elif data is not None:
+            body = json.dumps(data).encode()
+            headers['Content-Type'] = 'application/json'
+        r = urllib.request.Request(url, data=body, method=method, headers=headers)
+        try:
+            resp = urllib.request.urlopen(r, timeout=120)
+            kode, isi = resp.status, resp.read()
+        except urllib.error.HTTPError as e:
+            kode, isi = e.code, e.read()
+        periksa(f'API {method} {path}', isi if not isi.startswith(b'%PDF') else b'')
+        if raw:
+            return kode, isi
+        try:
+            return kode, json.loads(isi)
+        except Exception:
+            return kode, {'_mentah': isi[:300].decode('utf-8', 'replace')}
+
+    def login_warga(self, nik, pin):
+        k, d = self.req('POST', 'auth/warga', {'nik': nik, 'pin': pin, 'perangkat': 'uji-m7'})
+        assert k in (200, 201), (k, d)
+        self.token = d['data']['token']
+        return self
+
+    def login_staf(self, user, pw):
+        k, d = self.req('POST', 'auth/staf', {'username': user, 'password': pw, 'perangkat': 'uji-m7'})
+        assert k in (200, 201), (k, d)
+        self.token = d['data']['token']
+        return self
+
+
+langkah_no = [0]
+
+
+def langkah(teks, ok=True, info=''):
+    langkah_no[0] += 1
+    print(f"{'OK ' if ok else 'GAGAL'} {langkah_no[0]:02d}. {teks}" + (f'  [{info}]' if info else ''))
+    if not ok:
+        temuan.append(('langkah', teks + ' ' + str(info)))
+
+
+
+PW = os.environ.get('SATIMA_SANDI', 'Rahasia123!')
+PIN = os.environ.get('SATIMA_PIN', '123456')
+NIK_WARGA = os.environ.get('SATIMA_NIK_WARGA', '5103020000000002')  # warga dusun B (domisili)
+SQL = shlex.split(os.environ.get('SATIMA_SQL', 'docker exec db mariadb -uroot -proot opensid'))
+HARI = datetime.date.today()
+TGL = HARI.strftime('%d-%m-%Y')
+U = str(int(time.time()))[-5:]
+
+
+def q(sql):
+    return subprocess.run(SQL + ['-N', '-e', sql], capture_output=True, text=True).stdout.strip()
+
+
+def tte_baris(**w):
+    kond = ' and '.join(f"{k}='{v}'" for k, v in w.items())
+    return q(f"select id,tahap,dusun,nomor_pengantar,log_surat_id,ifnull(nomor,'') from satima_surat_tte where {kond} order by id desc limit 1").split('\t')
+
+
+def pdf_tte(asli, nomor):
+    tambahan = (b'\n% tanda tangan uji\n1000 0 obj << /Type /Sig /Filter /Adobe.PPKLite /SubFilter /ETSI.CAdES.detached '
+                b'/ByteRange [0 100 200 300] >> endobj\n1001 0 obj << /S /URI /URI (https://tte.badungkab.go.id/verifikasi/' + U.encode() + b') >> endobj\n%%EOF\n')
+    return asli + tambahan
+
+
+def admin_cetak(adm, permohonan_id, url_surat, nomor, pengantar=None):
+    """Admin: periksa permohonan -> pratinjau -> cetak PDF dengan nomor e-Surat."""
+    if permohonan_id:
+        k, i, _ = adm.get(f'permohonan_surat_admin/periksa/{permohonan_id}')
+        assert k == 200, ('periksa', k)
+        aksi, f = form(i.decode(), form_id='validasi')
+    else:
+        k, i, _ = adm.post(f'surat/form/{url_surat}', {'nik': pengantar['id_pend']})
+        aksi, f = form(i.decode(), form_id='validasi')
+    buang = ('nomor', 'search') + (('nomor_pengantar', 'tanggal_pengantar') if pengantar else ())
+    f = [(a, b) for a, b in f if a not in buang]
+    f.append(('nomor', nomor))
+    if pengantar:
+        if not permohonan_id:
+            f = [(a, b) for a, b in f if a != 'nik'] + [('nik', pengantar['id_pend'])]
+        f += [('nomor_pengantar', pengantar['nomor']), ('tanggal_pengantar', pengantar['tanggal'])]
+        for kunci, nilai in pengantar.get('isian', {}).items():
+            f = [(a, b) for a, b in f if a != kunci] + [(kunci, nilai)]
+    f = [(a, b if not (a == 'pamong_id' and not b) else '1') for a, b in f]
+    k, i, lok = adm.post(aksi, f)
+    if lok:
+        k, i = adm.ikuti(k, i, lok)
+    h = i.decode()
+    assert k == 200, ('pratinjau', k, adm.pesan(h))
+    aksi2, f2 = form(h, form_id='validasi')
+    aksi2 = BASE + '/index.php/surat/pdf'
+    if not any(a == 'isi_surat' for a, _ in f2):
+        open('/tmp/m7/pratinjau.html', 'w').write(h)
+        raise AssertionError('form pdf tidak ada: ' + str(adm.pesan(h)))
+    k, i, lok = adm.post(aksi2, f2, ajax=True)
+    return k, i, lok
+
+
+def main():
+    # ---------- Persiapan sesi ----------
+    adm = Web('admin').login('admin', PW)
+    kaja = Web('kadus_kaja').login('kadus_kaja', PW)
+    kelod = Web('kadus_kelod').login('kadus_kelod', PW)
+    kades = Web('kades').login('kades', PW)
+    langkah('Login web admin, 2 kadus, kades')
+
+    # Halaman tiap peran tampil tanpa galat
+    for s, halaman in [(adm, ['surat_tte', 'surat_tte_arsip', 'surat_tte_api', 'surat_tte_format', 'surat_tte_pengantar', 'permohonan_surat_admin', 'keluar']),
+                       (kaja, ['surat_tte_kadus', 'surat_tte_pengantar', 'surat_tte_arsip']),
+                       (kelod, ['surat_tte_kadus', 'surat_tte_arsip']),
+                       (kades, ['surat_tte', 'surat_tte_arsip', 'keluar'])]:
+        for h in halaman:
+            k, i, lok = s.get(h)
+            langkah(f'{s.nama} buka {h}', k == 200, k if k != 200 else '')
+
+    # ---------- A. SKU lintas dusun: warga KELOD (API), lokasi usaha KAJA ----------
+    w = Api().login_warga(NIK_WARGA, PIN)
+    k, d = w.req('POST', 'warga/permohonan', {'format_surat_id': 1, 'no_hp_aktif': '081234567890', 'keterangan': 'uji M7 SKU',
+                                             'isian': {'nama_usaha': f'WARUNG UJI {U}', 'keperluan': 'Pengajuan kredit usaha', 'dusun_lokasi_usaha': 'KAJA'}})
+    langkah('A1 warga KELOD ajukan SKU (lokasi usaha KAJA) lewat API', k == 201, k if k != 201 else '')
+    st = tte_baris(id=d['data']['id'])
+    pid = q(f"select permohonan_id from satima_surat_tte where id={st[0]}")
+    langkah('A2 tahap menunggu_kadus, dusun penentu KAJA', st[1] == 'menunggu_kadus' and st[2] == 'KAJA', st)
+
+    j = kelod.dt('surat_tte_kadus/datatables')
+    langkah('A3 kadus KELOD tidak melihat SKU di antreannya', all(str(r.get('id')) != st[0] for r in j['data']) and f'WARUNG UJI {U}' not in json.dumps(j))
+    k, i, _ = kelod.get(f'surat_tte_kadus/detail/{st[0]}')
+    langkah('A4 kadus KELOD buka detail lewat URL -> ditolak', k in (302, 403, 404), k)
+    j = kaja.dt('surat_tte_kadus/datatables')
+    langkah('A5 kadus KAJA melihat SKU di antrean', st[0] in json.dumps(j) or str(pid) in json.dumps(j))
+    k, i, _ = kaja.get(f'surat_tte_kadus/detail/{st[0]}')
+    langkah('A6 kadus KAJA buka detail', k == 200 and f'WARUNG UJI {U}' in i.decode(), k)
+    np_a = f'145/KJ/XII/{U}'
+    k, i, lok = kaja.post(f'surat_tte_kadus/setujui/{st[0]}', {'nomor_pengantar': np_a, 'tanggal_pengantar': TGL})
+    k, i = kaja.ikuti(k, i, lok)
+    st = tte_baris(permohonan_id=pid)
+    langkah('A7 kadus KAJA setujui + nomor pengantar (web)', st[1] == 'antrean_admin' and st[3] == np_a, st)
+
+    k, d = w.req('GET', f'warga/permohonan/{st[0]}')
+    langkah('A8 warga lihat posisi: diperiksa admin', k == 200 and 'admin' in json.dumps(d, ensure_ascii=False).lower(), d.get('data', {}).get('posisi'))
+
+    j = adm.dt('permohonan_surat_admin/datatables')
+    langkah('A9 admin lihat permohonan di antrean bawaan', any(str(r.get('id')) == str(pid) for r in j['data']))
+    nomor_a = f'400.12.3.2/{U}/DESA_KEKERAN'
+    k, i, lok = admin_cetak(adm, pid, 'sistem-surat-keterangan-usaha', nomor_a)
+    st = tte_baris(permohonan_id=pid)
+    langkah('A10 admin cetak PDF dengan nomor e-Surat', st[1] == 'siap_tte' and st[5] == nomor_a, (k, st, i[:200]))
+    lsid = st[4]
+    berkas = q(f'select nama_surat from log_surat where id={lsid}')
+    langkah('A11 log_surat: no_surat register kosong, berkas PDF ada', q(f'select no_surat from log_surat where id={lsid}') in ('', 'NULL') and berkas.endswith('.pdf'), berkas)
+
+    # Kades (Perbekel) lewat API: daftar, unduh asli, tandai, unggah TTE
+    kd = Api().login_staf('kades', PW)
+    k, d = kd.req('GET', 'auth/saya')
+    langkah('A12 kades login API, peran admin+arsip', k == 200 and 'admin' in d['data'].get('peran', []), d.get('data', {}).get('peran'))
+    k, asli = kd.req('GET', f'admin/surat/{st[0]}/unduh', raw=True)
+    langkah('A13 kades unduh PDF asli', k == 200 and asli[:5] == b'%PDF-', k)
+    k, d = kd.req('POST', f'admin/surat/{st[0]}/tandai-dikirim')
+    langkah('A14 kades tandai dikirim ke e-Surat', k == 200, (k, d))
+    k, d = kd.req('POST', f'admin/surat/{st[0]}/unggah-tte', {'tanggal_tte': HARI.isoformat()}, files={'berkas': ('sku_bertte.pdf', pdf_tte(asli, nomor_a), 'application/pdf')})
+    st = tte_baris(permohonan_id=pid)
+    langkah('A15 kades unggah PDF ber-TTE', k == 200 and st[1] == 'ber_tte', (k, d, st))
+    langkah('A16 log_surat.tte=1 dan nama_surat -> _bertte', q(f'select concat(tte,"|",nama_surat) from log_surat where id={lsid}').startswith('1|') and '_bertte' in q(f'select nama_surat from log_surat where id={lsid}'))
+
+    # Arsip: KAJA (penentu) & KELOD (domisili) melihat; unduh
+    for s, nama in [(kaja, 'KAJA penentu'), (kelod, 'KELOD domisili'), (kades, 'kades'), (adm, 'admin')]:
+        j = s.dt('surat_tte_arsip/datatables', cari=np_a) if False else s.dt('surat_tte_arsip/datatables')
+        ada = nomor_a in json.dumps(j)
+        k, i, _ = s.get(f'surat_tte_arsip/unduh/{st[0]}')
+        langkah(f'A17 arsip {nama}: tampil & unduh', ada and k == 200 and i[:5] == b'%PDF-', (ada, k))
+    j = kaja.dt('surat_tte_arsip/datatables', **{'search[value]': np_a})
+    langkah('A18 arsip dicari dengan nomor pengantar', nomor_a in json.dumps(j))
+
+    k, d = w.req('GET', 'warga/surat')
+    langkah('A19 warga lihat surat ber-TTE di API', k == 200 and nomor_a in json.dumps(d), k)
+    m = Web('warga-web').login_mandiri(NIK_WARGA, PIN)
+    k, i, _ = m.get('layanan-mandiri/permohonan-surat')
+    langkah('A20 layanan mandiri: halaman permohonan tampil', k == 200)
+    k, i, _ = m.get(f'layanan-mandiri/surat/cetak/{lsid}')
+    langkah('A21 warga unduh PDF ber-TTE (web mandiri)', k == 200 and i[:5] == b'%PDF-' and b'/ByteRange' in i, k)
+    st = tte_baris(permohonan_id=pid)
+    langkah('A22 tahap diambil, permohonan Sudah Diambil', st[1] == 'diambil' and q(f'select status from permohonan_surat where id={pid}') == '4', st)
+
+    # ---------- B. Surat domisili lewat web mandiri, kadus KELOD tolak lalu setujui ----------
+    m.get('layanan-mandiri/surat/buat')
+    k, i, _ = m.post('layanan-mandiri/surat/form', {'id_permohonan': '', 'id_surat': '17', 'keterangan': 'uji M7 domisili', 'no_hp_aktif': '081234567890'})
+    aksi, f = form(i.decode(), form_id='validasi')
+    f = [(a, b) for a, b in f if a != 'keperluan'] + [('keperluan', f'Syarat beasiswa {U}')]
+    k, i, lok = m.post(aksi, f)
+    pid_b = q("select max(id) from permohonan_surat where id_pemohon=202")
+    st = tte_baris(permohonan_id=pid_b)
+    langkah('B1 warga KELOD ajukan surat domisili lewat web mandiri', st[1] == 'menunggu_kadus' and st[2] == 'KELOD', (k, lok, st))
+    j = adm.dt('permohonan_surat_admin/datatables')
+    langkah('B2 admin belum melihat permohonan (masih di kadus)', all(str(r.get('id')) != pid_b for r in j['data']))
+    k, i, _ = adm.get(f'permohonan_surat_admin/periksa/{pid_b}')
+    langkah('B3 admin buka periksa lewat URL -> tidak bisa', k != 200 or 'validasi' not in i.decode(), k)
+    k, i, lok = kelod.post(f'surat_tte_kadus/tolak/{st[0]}', {'alasan': 'Lampirkan keterangan tinggal dari kelian banjar'})
+    st = tte_baris(permohonan_id=pid_b)
+    langkah('B4 kadus KELOD tolak (web)', st[1] == 'ditolak_kadus' and q(f'select status from permohonan_surat where id={pid_b}') == '0', st)
+    k, i, _ = m.post('layanan-mandiri/permohonan-surat', {'draw': 1, 'start': 0, 'length': 50}, ajax=True)
+    langkah('B5 warga melihat status Lengkapi Surat', 'Lengkapi' in i.decode())
+    k, d = w.req('PUT', f'warga/permohonan/{st[0]}', {'isian': {'keperluan': f'Syarat beasiswa {U} (sudah dilengkapi)'}})
+    st = tte_baris(permohonan_id=pid_b)
+    langkah('B6 warga perbaiki & ajukan ulang (API)', k == 200 and st[1] == 'menunggu_kadus', (k, d, st))
+    kl = Api().login_staf('kadus_kelod', PW)
+    k, d = kl.req('POST', f'kadus/antrean/{st[0]}/setujui', {'nomor_pengantar': f'77/KL/XII/{U}', 'tanggal_pengantar': HARI.isoformat()})
+    st = tte_baris(permohonan_id=pid_b)
+    langkah('B7 kadus KELOD setujui lewat API', k == 200 and st[1] == 'antrean_admin', (k, d, st))
+    nomor_b = f'400.12.3.2/{int(U) + 1}/DESA_KEKERAN'
+    k, i, lok = admin_cetak(adm, pid_b, 'sistem-surat-keterangan-domisili', nomor_b)
+    st = tte_baris(permohonan_id=pid_b)
+    langkah('B8 admin cetak dengan nomor e-Surat', st[1] == 'siap_tte', (k, st))
+    k, i, lok = adm.post(f'surat_tte/tandai/{st[0]}', {})
+    k, asli, _ = adm.get(f'surat_tte/unduh/{st[0]}')
+    k2, i, lok = adm.post(f'surat_tte/unggah/{st[0]}', {'tanggal_tte': HARI.isoformat()}, files={'berkas': ('dom_bertte.pdf', pdf_tte(asli, nomor_b), 'application/pdf')})
+    k2, i = adm.ikuti(k2, i, lok)
+    st = tte_baris(permohonan_id=pid_b)
+    langkah('B9 admin tandai + unggah TTE lewat web', st[1] == 'ber_tte', (st, adm.pesan(i)))
+    j = kaja.dt('surat_tte_arsip/datatables')
+    langkah('B10 arsip kadus KAJA tidak melihat surat domisili warga KELOD', nomor_b not in json.dumps(j))
+    k, i, _ = kaja.get(f'surat_tte_arsip/unduh/{st[0]}')
+    langkah('B11 kadus KAJA unduh lewat URL -> 404', k == 404, k)
+    k, i = w.req('GET', f'warga/surat/{st[0]}/unduh', raw=True)
+    langkah('B12 warga unduh lewat API', k == 200 and i[:5] == b'%PDF-', k)
+
+    # ---------- C. Jalur offline: warga KAJA datang ke kantor ----------
+    k, i, lok = admin_cetak(adm, None, 'sistem-surat-keterangan-domisili', f'400.12.3.2/{int(U) + 2}/DESA_KEKERAN',
+                            pengantar={'id_pend': '201', 'nomor': f'12/KJ/{U}', 'tanggal': TGL, 'isian': {'keperluan': 'Offline M7'}})
+    st = tte_baris(jalur='offline', id_pend=201)
+    langkah('C1 admin buat surat offline + nomor pengantar kertas', st[1] == 'siap_tte' and st[3] == f'12/KJ/{U}', (k, st, i[:300]))
+    j = kaja.dt('surat_tte_pengantar/datatables')
+    langkah('C2 register pengantar kadus KAJA memuat nomor pengantar offline', f'12/KJ/{U}' in json.dumps(j))
+    ad = Api().login_staf('admin', PW)
+    k, d = ad.req('POST', f'admin/surat/{st[0]}/batal-cetak', {'alasan': 'Salah ketik nama (uji M7)'})
+    st = tte_baris(jalur='offline', id_pend=201)
+    langkah('C3 admin batal cetak (API)', k == 200 and st[1] == 'dibatalkan', (k, d, st))
+
+    # ---------- D. Lintas peran & keamanan singkat ----------
+    k, d = w.req('GET', 'kadus/antrean')
+    langkah('D1 token warga ke API kadus -> 403', k == 403, k)
+    k, d = kl.req('GET', 'admin/surat')
+    langkah('D2 token kadus ke API admin -> 403', k == 403, k)
+    for a in (w, kd, kl, ad):
+        a.req('POST', 'auth/keluar')
+    langkah('D3 semua token uji dicabut (keluar)')
+
+
+if __name__ == '__main__':
+    try:
+        main()
+    except Exception as e:
+        temuan.append(('berhenti', repr(e)))
+    finally:
+        print('\n== Temuan galat/Deprecated di respons ==')
+        for t in temuan:
+            print('-', t[0], '::', t[1][:400])
+        print('Jumlah temuan:', len(temuan))
+    sys.exit(1 if temuan else 0)
