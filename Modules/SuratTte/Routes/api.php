@@ -13,6 +13,7 @@
 /*
  * M6 — API per peran untuk aplikasi Android: /api/satima/v1 (Laravel, bukan router CodeIgniter).
  * Tahap 1 perluasan Android: info desa, profil/PIN/penilaian warga, dokumen syarat.
+ * Tahap 3: bantuan, pengaduan, pesan, laporan kehadiran perangkat, lapak milik warga.
  * Dimuat dari SuratTteServiceProvider dengan middleware 'api'. Dokumentasi: Modules/SuratTte/Docs/openapi.yaml.
  */
 
@@ -21,6 +22,8 @@ use Modules\SuratTte\Http\Controllers\Api\AuthController;
 use Modules\SuratTte\Http\Controllers\Api\DokumenWargaController;
 use Modules\SuratTte\Http\Controllers\Api\InfoController;
 use Modules\SuratTte\Http\Controllers\Api\InformasiController;
+use Modules\SuratTte\Http\Controllers\Api\LapakWargaController;
+use Modules\SuratTte\Http\Controllers\Api\LayananWargaController;
 use Modules\SuratTte\Http\Controllers\Api\ProfilWargaController;
 use Modules\SuratTte\Http\Controllers\Api\StafController;
 use Modules\SuratTte\Http\Controllers\Api\WargaController;
@@ -65,6 +68,24 @@ Route::middleware('auth:sanctum')->group(static function (): void {
     Route::post('warga/dokumen/{id}', [DokumenWargaController::class, 'ubah'])->whereNumber('id');
     Route::delete('warga/dokumen/{id}', [DokumenWargaController::class, 'hapus'])->whereNumber('id');
     Route::get('warga/dokumen/{id}/unduh', [DokumenWargaController::class, 'unduh'])->whereNumber('id');
+
+    // Warga: layanan (Tahap 3)
+    Route::get('warga/bantuan', [LayananWargaController::class, 'bantuan']);
+    Route::get('warga/bantuan/{id}/kartu', [LayananWargaController::class, 'bantuanKartu'])->whereNumber('id');
+    Route::get('warga/pengaduan', [LayananWargaController::class, 'pengaduan']);
+    Route::post('warga/pengaduan', [LayananWargaController::class, 'pengaduanKirim']);
+    Route::get('warga/pengaduan/{id}', [LayananWargaController::class, 'pengaduanDetail'])->whereNumber('id');
+    Route::get('warga/pesan', [LayananWargaController::class, 'pesanDaftar']);
+    Route::post('warga/pesan', [LayananWargaController::class, 'pesanKirim']);
+    Route::get('warga/pesan/{uuid}', [LayananWargaController::class, 'pesanBaca'])->whereUuid('uuid');
+    Route::get('warga/kehadiran-perangkat', [LayananWargaController::class, 'kehadiranPerangkat']);
+    Route::post('warga/kehadiran-perangkat/{id}/lapor', [LayananWargaController::class, 'laporPerangkat'])->whereNumber('id');
+    Route::get('warga/lapak', [LapakWargaController::class, 'lapak']);
+    Route::post('warga/lapak', [LapakWargaController::class, 'simpanLapak']);
+    Route::get('warga/lapak/produk', [LapakWargaController::class, 'produk']);
+    Route::post('warga/lapak/produk', [LapakWargaController::class, 'tambahProduk']);
+    Route::get('warga/lapak/produk/{id}', [LapakWargaController::class, 'produkDetail'])->whereNumber('id');
+    Route::post('warga/lapak/produk/{id}', [LapakWargaController::class, 'ubahProduk'])->whereNumber('id');
 
     // Warga: permohonan surat semua format Layanan Mandiri (jalur e-Surat & biasa). {id} = permohonan_surat.id
     Route::get('warga/format', [WargaController::class, 'format']);

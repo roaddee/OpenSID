@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
-  title: API Satima OpenSID untuk aplikasi Android (Surat TTE, profil & dokumen warga)
-  version: "1.2.0"
+  title: API Satima OpenSID untuk aplikasi Android (Surat TTE, profil, dokumen & layanan warga)
+  version: "1.3.0"
   description: |
     API untuk aplikasi Android: warga, kepala dusun, admin/kades. Semua jawaban JSON:
     sukses `{"data": ...}`, gagal `{"message": "...", "errors": {...}}`.
@@ -16,6 +16,8 @@ info:
       rute lain tetap jalan, dan semua format surat diajukan lewat jalur biasa.
     - Waktu (`...T09:00:00+07:00`) memakai zona waktu desa (setelan timezone). Daftar berhalaman: `halaman`,
       `per_halaman` (maks 100) → `{item, halaman, per_halaman, total}`.
+    - 1.3: layanan warga (bantuan, pengaduan, pesan, laporan kehadiran perangkat, lapak milik warga). Laravel membatasi
+      60 permintaan per menit per akun/IP (429).
     - 1.2: informasi desa tanpa login (artikel, agenda, galeri, perangkat, pembangunan, lapak).
     - 1.1 (perubahan dari 1.0): `/warga/permohonan*` melayani semua format Layanan Mandiri; `{id}` dan `id` pada
       jawaban kini = id permohonan (permohonan_surat.id), id alur e-Surat ada di `surat_tte_id`. `GET /info` memberi tahu
@@ -365,6 +367,139 @@ paths:
       tags: [Warga - Dokumen]
       summary: Unduh berkas dokumen
       responses: { "200": { description: PDF/JPG/PNG }, "404": { description: Tidak ada } }
+  /warga/bantuan:
+    get:
+      tags: [Warga - Layanan]
+      summary: Program bantuan yang diterima warga (perorangan via NIK, keluarga via No. KK, rumah tangga)
+      responses: { "200": { description: "data: [{id, program_id, nama, keterangan, sasaran (penduduk|keluarga|rumah_tangga), asal_dana, mulai, selesai, aktif, kartu: {nomor, nik, nama, tempat_lahir, tanggal_lahir, alamat, bisa_diunduh}}]" } }
+  /warga/bantuan/{id}/kartu:
+    parameters: [ { name: id, in: path, required: true, schema: { type: integer }, description: id peserta dari GET /warga/bantuan } ]
+    get:
+      tags: [Warga - Layanan]
+      summary: Unduh kartu peserta bantuan (berkas yang diunggah desa)
+      responses: { "200": { description: Berkas }, "404": { description: Bukan milik warga / belum diunggah } }
+  /warga/pengaduan:
+    get:
+      tags: [Warga - Layanan]
+      summary: Riwayat pengaduan warga (berhalaman)
+      responses: { "200": { description: "item: [{id, judul, status (1 menunggu, 2 diproses, 3 selesai), status_label, jumlah_tanggapan, dibuat}]" } }
+    post:
+      tags: [Warga - Layanan]
+      summary: Kirim pengaduan (multipart). Nama & NIK dari akun; batas harian = setelan jumlah_aduan_pengguna
+      requestBody:
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [judul, isi]
+              properties:
+                judul: { type: string, minLength: 5, maxLength: 100 }
+                isi: { type: string, minLength: 10, maxLength: 5000 }
+                email: { type: string, description: bawaan email penduduk }
+                telepon: { type: string, description: bawaan telepon penduduk }
+                foto: { type: string, format: binary, description: "JPG/PNG/WEBP maks 1 MB, disimpan sebagai webp" }
+      responses: { "201": { description: Rincian pengaduan }, "422": { description: Isian tidak valid / terdeteksi spam }, "429": { description: Batas harian tercapai } }
+  /warga/pengaduan/{id}:
+    parameters: [ { name: id, in: path, required: true, schema: { type: integer } } ]
+    get:
+      tags: [Warga - Layanan]
+      summary: Rincian pengaduan + tanggapan desa
+      responses: { "200": { description: "... + isi, foto, email, telepon, tanggapan: [{id, nama, isi, waktu}]" }, "404": { description: Bukan milik warga } }
+  /warga/pesan:
+    get:
+      tags: [Warga - Layanan]
+      summary: Pesan Layanan Mandiri (berhalaman)
+      parameters:
+        - { name: kotak, in: query, schema: { type: string, enum: [masuk, keluar], default: masuk } }
+      responses: { "200": { description: "item: [{id (uuid), kotak, subjek, pengirim, dibaca, waktu, cuplikan}], belum_dibaca" } }
+    post:
+      tags: [Warga - Layanan]
+      summary: Kirim pesan ke desa (masuk ke Kotak Pesan admin, notifikasi seperti web)
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [subjek, pesan]
+              properties:
+                subjek: { type: string, maxLength: 200 }
+                pesan: { type: string, maxLength: 5000 }
+      responses: { "201": { description: Pesan terkirim }, "429": { description: "Jeda antar pesan (rentang_kirim_pesan, bawaan 60 detik)" } }
+  /warga/pesan/{uuid}:
+    parameters: [ { name: uuid, in: path, required: true, schema: { type: string, format: uuid } } ]
+    get:
+      tags: [Warga - Layanan]
+      summary: Baca pesan (pesan masuk ditandai sudah dibaca)
+      responses: { "200": { description: "... + isi" }, "404": { description: Tidak ada } }
+  /warga/kehadiran-perangkat:
+    get:
+      tags: [Warga - Layanan]
+      summary: Perangkat desa yang memakai absen + status hari ini (menu Kehadiran Perangkat Layanan Mandiri)
+      responses: { "200": { description: "tampilkan (setelan tampilkan_kehadiran), item: [{id, nama, jabatan, foto, status_kehadiran, jam_masuk, jam_keluar, sudah_dilaporkan, bisa_dilaporkan}]" } }
+  /warga/kehadiran-perangkat/{id}/lapor:
+    parameters: [ { name: id, in: path, required: true, schema: { type: integer }, description: pamong_id } ]
+    post:
+      tags: [Warga - Layanan]
+      summary: Laporkan perangkat yang tercatat hadir tetapi tidak ada di kantor (sekali per hari per perangkat)
+      requestBody:
+        content:
+          application/json:
+            schema: { type: object, properties: { keterangan: { type: string, maxLength: 1000 } } }
+      responses: { "201": { description: Terkirim }, "403": { description: Fitur tidak aktif }, "404": { description: Perangkat tidak ada }, "409": { description: Sudah dilaporkan hari ini }, "422": { description: Perangkat tidak tercatat hadir } }
+  /warga/lapak:
+    get:
+      tags: [Warga - Lapak]
+      summary: Status lapak warga + kategori, satuan, batas produk per hari, maks foto
+      responses: { "200": { description: "terdaftar, status (aktif|menunggu_verifikasi|null), telepon, lat, lng, zoom, jumlah_produk, batas_per_hari, sisa_hari_ini, maks_foto, kategori: [{id, nama}], satuan: [string]" } }
+    post:
+      tags: [Warga - Lapak]
+      summary: Daftar sebagai pelapak (menunggu verifikasi desa) atau ubah telepon/lokasi lapak
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [telepon]
+              properties:
+                telepon: { type: string }
+                lat: { type: number }
+                lng: { type: number }
+                zoom: { type: integer }
+      responses: { "200": { description: Diubah }, "201": { description: Terdaftar, menunggu verifikasi } }
+  /warga/lapak/produk:
+    get:
+      tags: [Warga - Lapak]
+      summary: Produk milik warga, semua status (berhalaman)
+      responses: { "200": { description: "item: [{id, nama, kategori, kategori_id, harga, harga_akhir, potongan, satuan, deskripsi, status, foto: [{nama, url}], diubah}]" }, "403": { description: Belum terdaftar pelapak } }
+    post:
+      tags: [Warga - Lapak]
+      summary: Tambah produk (multipart). Hanya pelapak aktif; batas per hari = setelan jumlah_pengajuan_produk; produk menunggu verifikasi desa
+      requestBody:
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [nama, id_produk_kategori, harga, satuan]
+              properties:
+                nama: { type: string }
+                id_produk_kategori: { type: integer }
+                harga: { type: integer }
+                satuan: { type: string, maxLength: 20 }
+                tipe_potongan: { type: integer, enum: [1, 2], description: "1 persen, 2 nominal" }
+                potongan: { type: integer }
+                deskripsi: { type: string }
+                foto[]: { type: array, items: { type: string, format: binary }, description: "JPG/PNG/WEBP, maks banyak_foto_tiap_produk foto, disimpan webp" }
+      responses: { "201": { description: OK }, "403": { description: Belum terdaftar / belum diverifikasi }, "422": { description: Isian tidak valid }, "429": { description: Batas produk per hari } }
+  /warga/lapak/produk/{id}:
+    parameters: [ { name: id, in: path, required: true, schema: { type: integer } } ]
+    get:
+      tags: [Warga - Lapak]
+      summary: Rincian produk milik warga
+      responses: { "200": { description: OK }, "404": { description: Bukan milik warga } }
+    post:
+      tags: [Warga - Lapak]
+      summary: "Ubah produk (multipart, semua isian seperti tambah). foto_lama[] = nama foto lama yang dipertahankan (tidak dikirim = semua dipertahankan; kosong = hapus semua); foto[] = foto baru. Produk kembali menunggu verifikasi desa"
+      responses: { "200": { description: OK }, "404": { description: Bukan milik warga }, "422": { description: Isian tidak valid / foto melebihi batas } }
   /warga/format:
     get:
       tags: [Warga]
