@@ -14,6 +14,7 @@
  * M6 — API per peran untuk aplikasi Android: /api/satima/v1 (Laravel, bukan router CodeIgniter).
  * Tahap 1 perluasan Android: info desa, profil/PIN/penilaian warga, dokumen syarat.
  * Tahap 3: bantuan, pengaduan, pesan, laporan kehadiran perangkat, lapak milik warga.
+ * Tahap 4: perangkat desa — profil, ganti sandi, beranda, absen GPS, riwayat & rekap kehadiran.
  * Dimuat dari SuratTteServiceProvider dengan middleware 'api'. Dokumentasi: Modules/SuratTte/Docs/openapi.yaml.
  */
 
@@ -24,6 +25,7 @@ use Modules\SuratTte\Http\Controllers\Api\InfoController;
 use Modules\SuratTte\Http\Controllers\Api\InformasiController;
 use Modules\SuratTte\Http\Controllers\Api\LapakWargaController;
 use Modules\SuratTte\Http\Controllers\Api\LayananWargaController;
+use Modules\SuratTte\Http\Controllers\Api\PerangkatDesaController;
 use Modules\SuratTte\Http\Controllers\Api\ProfilWargaController;
 use Modules\SuratTte\Http\Controllers\Api\StafController;
 use Modules\SuratTte\Http\Controllers\Api\WargaController;
@@ -86,6 +88,17 @@ Route::middleware('auth:sanctum')->group(static function (): void {
     Route::post('warga/lapak/produk', [LapakWargaController::class, 'tambahProduk']);
     Route::get('warga/lapak/produk/{id}', [LapakWargaController::class, 'produkDetail'])->whereNumber('id');
     Route::post('warga/lapak/produk/{id}', [LapakWargaController::class, 'ubahProduk'])->whereNumber('id');
+
+    // Perangkat desa (Tahap 4)
+    Route::get('staf/profil', [PerangkatDesaController::class, 'profil']);
+    Route::post('staf/sandi', [PerangkatDesaController::class, 'gantiSandi']);
+    Route::get('staf/beranda', [PerangkatDesaController::class, 'beranda']);
+    Route::get('staf/kehadiran/status', [PerangkatDesaController::class, 'kehadiranStatus']);
+    Route::post('staf/kehadiran/masuk', [PerangkatDesaController::class, 'kehadiranMasuk']);
+    Route::post('staf/kehadiran/keluar', [PerangkatDesaController::class, 'kehadiranKeluar']);
+    Route::get('staf/kehadiran', [PerangkatDesaController::class, 'kehadiranRiwayat']);
+    Route::get('staf/kehadiran/rekap', [PerangkatDesaController::class, 'kehadiranRekap']);
+    Route::get('staf/kehadiran/laporan-warga', [PerangkatDesaController::class, 'laporanWarga']);
 
     // Warga: permohonan surat semua format Layanan Mandiri (jalur e-Surat & biasa). {id} = permohonan_surat.id
     Route::get('warga/format', [WargaController::class, 'format']);

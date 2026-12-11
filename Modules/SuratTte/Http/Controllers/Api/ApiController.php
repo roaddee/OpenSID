@@ -121,6 +121,11 @@ abstract class ApiController extends Controller
         if (can('b', ModulSeeder::SLUG_ARSIP, user: $user)) {
             $peran[] = 'arsip';
         }
+        // Tahap 4: akun yang terhubung ke perangkat desa aktif boleh masuk aplikasi untuk absen dan profil,
+        // walau tidak punya hak akses menu Surat TTE.
+        if ($user->pamong_id && \App\Models\Pamong::where('pamong_id', $user->pamong_id)->where('pamong_status', 1)->exists()) {
+            $peran[] = 'perangkat';
+        }
 
         return $peran;
     }

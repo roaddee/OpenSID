@@ -263,6 +263,30 @@ class StafController extends ApiController
 
     // ---------------------------------------------------------------- bantu
 
+    /**
+     * Ringkasan beranda aplikasi perangkat (Tahap 4): jumlah surat yang menunggu tindakan sesuai peran akun.
+     *
+     * @return array<string, int>
+     */
+    public function ringkasanBeranda(ApiStaf $user): array
+    {
+        $hasil = [];
+        if (can('b', ModulSeeder::SLUG_KADUS, user: $user)) {
+            $q = $this->dasar()->where('satima_surat_tte.jalur', SuratTte::ONLINE)->where('satima_surat_tte.tahap', Tahap::MENUNGGU_KADUS->value);
+            $this->alur->akses()->saring($q, $user);
+            $hasil['antrean_kadus'] = $q->count();
+        }
+        if (can('b', ModulSeeder::SLUG_DAFTAR, user: $user)) {
+            foreach ([Tahap::ANTREAN_ADMIN, Tahap::SIAP_TTE, Tahap::DIKIRIM_TTE] as $tahap) {
+                $q = $this->dasar()->where('satima_surat_tte.tahap', $tahap->value);
+                $this->alur->akses()->saring($q, $user);
+                $hasil[$tahap->value] = $q->count();
+            }
+        }
+
+        return $hasil;
+    }
+
     private function dasar()
     {
         return SuratTte::query()

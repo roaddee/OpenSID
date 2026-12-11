@@ -17,6 +17,10 @@ Alat pengembang, bukan bagian aplikasi. Menjalankan satu siklus lengkap per pera
      dokumen, kadus melihat syarat), ganti PIN (bila SATIMA_NIK_GANTI_PIN diisi). Selama bagian E syarat_surat
      format 17 diubah menjadi KK + KTP, lalu dikosongkan lagi.
   F. Tahap 2 API Android: artikel, agenda, galeri, perangkat, pembangunan, lapak (tanpa login).
+  G. Tahap 3 API Android: bantuan, pengaduan, pesan, lapor perangkat, lapak milik warga (data uji dibersihkan).
+  H. Tahap 4 API Android: perangkat desa (profil, beranda, absen GPS masuk/keluar, riwayat, rekap, laporan warga,
+     ganti sandi, akun perangkat tanpa akses surat). Sementara: koordinat kantor, jam kerja hari ini, satu
+     pamong + akun uji; semuanya dikembalikan/dihapus di akhir.
 
 Akun yang dipakai (sandi semua SATIMA_SANDI): admin, kadus_kaja (dusun KAJA), kadus_kelod (dusun KELOD),
 kades (pamong Kepala Desa, akses Daftar + Arsip Surat TTE), dan warga SATIMA_NIK_WARGA (dusun KELOD,
@@ -27,6 +31,7 @@ Lingkungan:
   SATIMA_URL   alamat situs (bawaan http://127.0.0.1:8000)
   SATIMA_SQL   perintah klien MySQL untuk membaca hasil (bawaan: docker exec db mariadb -uroot -proot opensid)
   SATIMA_NIK_GANTI_PIN  (opsional) NIK akun Layanan Mandiri lain ber-PIN SATIMA_PIN untuk uji wajib ganti PIN
+  SATIMA_FOLDER_DESA    (opsional) folder desa/ situs, untuk menguji unduh kartu bantuan
 
 Keluaran: daftar langkah OK/GALAT dan semua respons yang memuat Deprecated/Warning/galat PHP.
 """
@@ -476,6 +481,130 @@ def main():
     tahap1()
     tahap2()
     tahap3()
+    tahap4()
+
+
+HARI_ID = ['Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu', 'Minggu']
+
+
+def tahap4():
+    """H. Tahap 4: perangkat desa (profil, beranda, absen GPS, riwayat, rekap, laporan warga, ganti sandi)."""
+    kd = Api().login_staf('kades', PW)
+    k, d = kd.req('GET', 'staf/profil')
+    p = d.get('data', {})
+    langkah('H1 kades: profil + data pamong, peran perangkat', k == 200 and p.get('pamong') and 'perangkat' in p.get('peran', []), (k, p.get('peran')))
+    pamong = p['pamong']['id']
+
+    # Lingkungan sementara: koordinat kantor + jam kerja hari ini terbuka lebar
+    lama_kantor = q("select concat(ifnull(lat,''),'|',ifnull(lng,'')) from config where id=1")
+    q("update config set lat='-8.6170000', lng='115.1650000' where id=1")
+    k, d = kd.req('GET', 'staf/kehadiran/status')
+    tanggal = d.get('data', {}).get('tanggal') or str(HARI)
+    hari = HARI_ID[datetime.date.fromisoformat(tanggal).weekday()]
+    lama_jam = q(f"select concat(jam_masuk,'|',jam_keluar,'|',status) from kehadiran_jam_kerja where nama_hari='{hari}'")
+    q(f"update kehadiran_jam_kerja set jam_masuk='00:15:00', jam_keluar='23:40:00', status=1 where nama_hari='{hari}'")
+    libur = q(f"select count(*) from kehadiran_hari_libur where tanggal='{tanggal}'") != '0'
+    maks_id = q('select ifnull(max(id),0) from kehadiran_perangkat_desa')
+    alasan_baru = q("select count(*) from kehadiran_alasan_keluar where lower(alasan)='dinas luar'") == '0'
+    if alasan_baru:
+        q("insert into kehadiran_alasan_keluar (config_id,alasan) values (1,'Dinas Luar')")
+    q(f"update kehadiran_perangkat_desa set jam_keluar=jam_masuk, status_kehadiran='tidak berada di kantor' where pamong_id={pamong} and tanggal='{tanggal}' and jam_keluar is null")
+
+    try:
+        k, d = kd.req('GET', 'staf/kehadiran/status')
+        st = d.get('data', {})
+        langkah('H2 status absen: kantor, radius, alasan keluar', k == 200 and st.get('kantor') and st.get('radius_meter') and 'dinas luar' in st.get('alasan_keluar', []), (k, st.get('pesan')))
+        jauh = {'lat': -8.6200, 'lng': 115.1650, 'akurasi': 10}
+        dekat = {'lat': -8.61705, 'lng': 115.16505, 'akurasi': 8}
+        k, d = kd.req('POST', 'staf/kehadiran/masuk', jauh)
+        langkah('H3 absen di luar radius kantor ditolak', k == 422 and d.get('jarak', 0) > d.get('radius', 0), (k, d.get('message')))
+        k, _ = kd.req('POST', 'staf/kehadiran/masuk', {'lat': -8.6170, 'lng': 115.1650, 'akurasi': 500})
+        langkah('H4 akurasi GPS buruk ditolak', k == 422, k)
+        k, _ = kd.req('POST', 'staf/kehadiran/keluar', dekat)
+        langkah('H5 absen keluar sebelum masuk -> 409', k == 409, k)
+        if libur:
+            langkah('H6 hari ini hari libur terdaftar: absen masuk dilewati', st.get('bisa_masuk') is False, st.get('pesan'))
+        else:
+            k, d = kd.req('POST', 'staf/kehadiran/masuk', dekat)
+            langkah('H6 absen masuk dalam radius', k == 201 and d['data']['bisa_keluar'] and d['data']['sedang_hadir'], (k, d.get('message')))
+            lok = q(f"select jenis, round(jarak) from satima_kehadiran_lokasi where pamong_id={pamong} order by id desc limit 1")
+            langkah('H7 lokasi GPS absen tersimpan', lok.startswith('masuk'), lok)
+            k, _ = kd.req('POST', 'staf/kehadiran/masuk', dekat)
+            langkah('H8 absen masuk dua kali -> 409', k == 409, k)
+
+            w = Api().login_warga(NIK_WARGA, PIN)
+            q(f"delete from kehadiran_pengaduan where id_pamong={pamong} and id_penduduk=(select id from tweb_penduduk where nik='{NIK_WARGA}') and date(waktu)='{tanggal}'")
+            k1, _ = w.req('POST', f'warga/kehadiran-perangkat/{pamong}/lapor', {'keterangan': f'Uji tahap 4 {U}'})
+            k, d = kd.req('GET', 'staf/kehadiran/laporan-warga')
+            langkah('H9 perangkat melihat laporan warga tentang dirinya', k1 == 201 and any(f'{U}' in (i.get('keterangan') or '') for i in d.get('data', {}).get('item', [])), (k1, k))
+            q(f"delete from kehadiran_pengaduan where keterangan='Uji tahap 4 {U}'")
+            w.req('POST', 'auth/keluar')
+
+            k, _ = kd.req('POST', 'staf/kehadiran/keluar', dict(dekat, alasan='liburan'))
+            langkah('H10 alasan keluar tidak dikenal ditolak', k == 422, k)
+            k, d = kd.req('POST', 'staf/kehadiran/keluar', dict(dekat, alasan='Dinas Luar'))
+            langkah('H11 absen keluar (dinas luar)', k == 200 and d['data']['bisa_keluar'] is False and d['data']['catatan'][-1]['status'] == 'dinas luar', (k, d.get('message')))
+            k, d = kd.req('GET', 'staf/kehadiran')
+            hari_ini = next((h for h in d.get('data', {}).get('hari', []) if h['tanggal'] == tanggal), {})
+            langkah('H12 riwayat bulan ini: catatan hari ini lewat aplikasi', k == 200 and any(c['lewat_aplikasi'] for c in hari_ini.get('catatan', [])), k)
+            k, d = kd.req('GET', 'staf/kehadiran/rekap')
+            r = d.get('data', {})
+            langkah('H13 rekap bulanan menghitung dinas luar', k == 200 and r.get('dinas_luar', 0) >= 1 and r.get('hari_kerja', 0) >= r.get('hari_kerja_berjalan', 0), (k, r.get('dinas_luar')))
+        k, _ = kd.req('GET', 'staf/kehadiran/rekap?bulan=2026-13')
+        langkah('H14 bulan tidak valid -> 422', k == 422, k)
+        k, d = kd.req('GET', 'staf/beranda')
+        b = d.get('data', {})
+        langkah('H15 beranda kades: kehadiran + jumlah surat admin', k == 200 and b.get('kehadiran') and 'antrean_admin' in (b.get('surat') or {}), (k, b.get('surat')))
+
+        kl = Api().login_staf('kadus_kelod', PW)
+        k, _ = kl.req('GET', 'staf/kehadiran/status')
+        k2, d = kl.req('GET', 'staf/beranda')
+        langkah('H16 akun tanpa pamong: absen 403, beranda tetap jalan', k == 403 and k2 == 200 and d['data']['kehadiran'] is None and 'antrean_kadus' in d['data']['surat'], (k, k2))
+        kl.req('POST', 'auth/keluar')
+
+        # Akun perangkat tanpa akses Surat TTE (grup Kontributor) tetap bisa masuk untuk absen
+        hash_pw = q("select password from user where username='kades'")
+        jab = q('select id from ref_jabatan where id not in (1,2) limit 1') or q('select max(id) from ref_jabatan')
+        id_pend = q(f"select id from tweb_penduduk where nik='{NIK_WARGA}'")
+        q(f"insert into tweb_desa_pamong (config_id,pamong_status,kehadiran,id_pend,jabatan_id,pamong_tgl_terdaftar,urut) values (1,'1',1,{id_pend},{jab},curdate(),99)")
+        pid = q(f'select max(pamong_id) from tweb_desa_pamong where id_pend={id_pend}')
+        q(f"insert into user (config_id,username,password,id_grup,pamong_id,nama,active,batasi_wilayah,id_telegram,session) values (1,'uji_perangkat_{U}','{hash_pw}',4,{pid},'Uji Perangkat',1,0,0,'')")
+        pr = Api()
+        k, d = pr.req('POST', 'auth/staf', {'username': f'uji_perangkat_{U}', 'password': PW, 'perangkat': 'uji'})
+        pr.token = d.get('data', {}).get('token')
+        langkah('H17 perangkat tanpa akses surat bisa masuk (peran perangkat saja)', k == 201 and d['data'].get('peran') == ['perangkat'], (k, d.get('data', {}).get('peran')))
+        k, _ = pr.req('GET', 'staf/kehadiran/status')
+        k2, _ = pr.req('GET', 'admin/surat')
+        langkah('H18 ...boleh lihat status absen, tetap 403 ke surat admin', k == 200 and k2 in (403, 503), (k, k2))
+
+        # Ganti sandi
+        k, d = pr.req('POST', 'staf/sandi', {'sandi_lama': PW, 'sandi_baru': 'lemah', 'sandi_baru_konfirmasi': 'lemah'})
+        langkah('H19 sandi baru lemah ditolak', k == 422, k)
+        k, d = pr.req('POST', 'staf/sandi', {'sandi_lama': 'Salah123!', 'sandi_baru': 'Baru#2026x', 'sandi_baru_konfirmasi': 'Baru#2026x'})
+        langkah('H20 sandi lama salah ditolak', k == 422, k)
+        k, d = pr.req('POST', 'staf/sandi', {'sandi_lama': PW, 'sandi_baru': 'Baru#2026x', 'sandi_baru_konfirmasi': 'Baru#2026x'})
+        baru = Api(d.get('data', {}).get('token'))
+        k2, _ = pr.req('GET', 'staf/profil')
+        k3, _ = baru.req('GET', 'staf/profil')
+        k4, _ = Api().req('POST', 'auth/staf', {'username': f'uji_perangkat_{U}', 'password': 'Baru#2026x', 'perangkat': 'uji'})
+        langkah('H21 ganti sandi: token lama dicabut, token baru & sandi baru berlaku', k == 201 and k2 == 401 and k3 == 200 and k4 == 201, (k, k2, k3, k4))
+        uid = q(f"select id from user where username='uji_perangkat_{U}'")
+        q(f"delete from personal_access_tokens where tokenable_id={uid} and tokenable_type like '%ApiStaf'")
+        q(f'delete from password_histories where authenticatable_id={uid}')
+        q(f'delete from user where id={uid}')
+        q(f'delete from tweb_desa_pamong where pamong_id={pid}')
+    finally:
+        q(f"delete from satima_kehadiran_lokasi where kehadiran_id in (select id from kehadiran_perangkat_desa where id>{maks_id})")
+        q(f'delete from kehadiran_perangkat_desa where id>{maks_id}')
+        if lama_jam:
+            jm, jk, stj = lama_jam.split('|')
+            q(f"update kehadiran_jam_kerja set jam_masuk='{jm}', jam_keluar='{jk}', status={stj} where nama_hari='{hari}'")
+        lat, lng = (lama_kantor.split('|') + [''])[:2]
+        q(f"update config set lat={repr(lat) if lat else 'NULL'}, lng={repr(lng) if lng else 'NULL'} where id=1")
+        if alasan_baru:
+            q("delete from kehadiran_alasan_keluar where alasan='Dinas Luar'")
+        kd.req('POST', 'auth/keluar')
+    langkah('H22 data uji tahap 4 dikembalikan (koordinat, jam kerja, absen, akun uji)')
 
 
 def tahap3():
