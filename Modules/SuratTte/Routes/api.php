@@ -12,14 +12,21 @@
 
 /*
  * M6 — API per peran untuk aplikasi Android: /api/satima/v1 (Laravel, bukan router CodeIgniter).
+ * Tahap 1 perluasan Android: info desa, profil/PIN/penilaian warga, dokumen syarat.
  * Dimuat dari SuratTteServiceProvider dengan middleware 'api'. Dokumentasi: Modules/SuratTte/Docs/openapi.yaml.
  */
 
 use Illuminate\Support\Facades\Route;
 use Modules\SuratTte\Http\Controllers\Api\AuthController;
+use Modules\SuratTte\Http\Controllers\Api\DokumenWargaController;
+use Modules\SuratTte\Http\Controllers\Api\InfoController;
+use Modules\SuratTte\Http\Controllers\Api\ProfilWargaController;
 use Modules\SuratTte\Http\Controllers\Api\StafController;
 use Modules\SuratTte\Http\Controllers\Api\WargaController;
+use Modules\SuratTte\Http\Middleware\ApiSuratTteAktif;
 
+// Tanpa login
+Route::get('info', [InfoController::class, 'info'])->name('satima.api.info');
 Route::post('auth/warga', [AuthController::class, 'warga'])->name('satima.api.auth.warga');
 Route::post('auth/staf', [AuthController::class, 'staf'])->name('satima.api.auth.staf');
 
@@ -28,6 +35,25 @@ Route::middleware('auth:sanctum')->group(static function (): void {
     Route::post('auth/keluar', [AuthController::class, 'keluar'])->name('satima.api.auth.keluar');
     Route::post('perangkat/fcm', [AuthController::class, 'fcm'])->name('satima.api.perangkat.fcm');
 
+    // Warga: profil & akun (Tahap 1). Token terbatas 'ganti-pin' hanya boleh warga/pin.
+    Route::get('warga/profil', [ProfilWargaController::class, 'profil']);
+    Route::get('warga/profil/biodata', [ProfilWargaController::class, 'biodata']);
+    Route::get('warga/profil/kk', [ProfilWargaController::class, 'kk']);
+    Route::post('warga/pin', [ProfilWargaController::class, 'gantiPin']);
+    Route::post('warga/penilaian', [ProfilWargaController::class, 'penilaian']);
+
+    // Warga: dokumen syarat surat (Tahap 1)
+    Route::get('warga/syarat', [DokumenWargaController::class, 'syarat']);
+    Route::get('warga/dokumen', [DokumenWargaController::class, 'daftar']);
+    Route::post('warga/dokumen', [DokumenWargaController::class, 'tambah']);
+    Route::get('warga/dokumen/{id}', [DokumenWargaController::class, 'detail'])->whereNumber('id');
+    Route::post('warga/dokumen/{id}', [DokumenWargaController::class, 'ubah'])->whereNumber('id');
+    Route::delete('warga/dokumen/{id}', [DokumenWargaController::class, 'hapus'])->whereNumber('id');
+    Route::get('warga/dokumen/{id}/unduh', [DokumenWargaController::class, 'unduh'])->whereNumber('id');
+});
+
+// Alur surat TTE: hanya bila alur Surat TTE aktif.
+Route::middleware(['auth:sanctum', ApiSuratTteAktif::class . ':surat'])->group(static function (): void {
     // Warga
     Route::get('warga/format', [WargaController::class, 'format']);
     Route::get('warga/permohonan', [WargaController::class, 'daftarPermohonan']);
@@ -41,6 +67,7 @@ Route::middleware('auth:sanctum')->group(static function (): void {
     // Kepala dusun
     Route::get('kadus/antrean', [StafController::class, 'antrean']);
     Route::get('kadus/antrean/{id}', [StafController::class, 'antreanDetail'])->whereNumber('id');
+    Route::get('kadus/antrean/{id}/syarat/{dokumen}', [StafController::class, 'antreanSyarat'])->whereNumber(['id', 'dokumen']);
     Route::post('kadus/antrean/{id}/setujui', [StafController::class, 'setujui'])->whereNumber('id');
     Route::post('kadus/antrean/{id}/tolak', [StafController::class, 'tolak'])->whereNumber('id');
     Route::get('kadus/register', [StafController::class, 'register']);

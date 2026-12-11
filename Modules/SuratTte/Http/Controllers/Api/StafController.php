@@ -89,6 +89,23 @@ class StafController extends ApiController
         ]);
     }
 
+    /**
+     * Unduh dokumen syarat yang diunggah warga untuk permohonan di antrean kadus.
+     */
+    public function antreanSyarat(Request $request, int $id, int $dokumen): BinaryFileResponse
+    {
+        $user       = $this->stafBoleh($request, ModulSeeder::SLUG_KADUS);
+        $surat      = $this->suratKadus($user, $id);
+        $permohonan = PermohonanSurat::withoutGlobalScopes()->without(['penduduk', 'surat'])->find($surat->permohonan_id);
+        $berkas     = RincianPermohonan::dokumenSyarat($permohonan, $dokumen);
+
+        if (! $berkas) {
+            $this->gagal('Dokumen syarat tidak ditemukan.', 404);
+        }
+
+        return response()->download($berkas, basename($berkas));
+    }
+
     public function setujui(Request $request, int $id): JsonResponse
     {
         $user  = $this->stafBoleh($request, ModulSeeder::SLUG_KADUS, 'u');

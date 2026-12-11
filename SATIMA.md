@@ -143,6 +143,31 @@ ganda ditolak, offline tanpa/dengan pengantar (dusun dari domisili), dua surat w
 (berkas berbeda), cetak dari konsep, batal cetak + cetak ulang nomor sama, unduh PDF, form Layanan Mandiri tanpa isian
 pengantar, format lain tetap nomor register bawaan, modul nonaktif → kolom nomor bawaan.
 
+### Perluasan API Android — Tahap 1: akun, profil, dokumen warga (11 Des 2026)
+
+Rancangan 4 tahap (+ passkey opsional): https://claude.ai/artifact/EVAvSNjBJbxZU1DKj2NhwB. Tahap 1 memakai model dan
+tampilan Layanan Mandiri inti; tidak ada migrasi baru (`VERSI_DATABASE` tetap `2026121187`), tidak ada berkas inti
+yang diubah. Kontrak API naik ke 1.1 (`Docs/openapi.yaml`).
+
+| Perubahan | Keterangan |
+|---|---|
+| `GET info` (tanpa login) | identitas desa, logo, koordinat kantor, versi OpenSID/API, fitur aktif (`surat_tte`), pilihan penilaian |
+| `GET warga/profil`, `warga/profil/kk`, `warga/profil/biodata` | biodata + anggota KK + kelompok; salinan KK/biodata = HTML cetak Layanan Mandiri (`cetak_kk_all`, `cetak_biodata`), aplikasi menampilkannya di WebView lalu cetak/simpan PDF |
+| `POST warga/pin` | aturan sama dengan Layanan Mandiri (6 angka, PIN lama benar, PIN baru beda). Semua token akun dicabut, token penuh baru diterbitkan |
+| akun wajib ganti PIN | `POST auth/warga` kini menerbitkan token terbatas 1 hari (`ganti-pin`, `wajib_ganti_pin: true`) alih-alih 403; endpoint warga lain menjawab 403 + `wajib_ganti_pin` |
+| `POST warga/penilaian` | tabel `pendapat` inti, pilihan `NILAI_PENDAPAT` |
+| `warga/syarat`, `warga/dokumen` (CRUD + unduh) | tabel `dokumen` inti (sama dengan menu Layanan Mandiri > Dokumen): JPG/PNG/PDF maks 5 MB, kepala keluarga bisa membagikan ke anggota KK (`id_parent`), dokumen dari admin hanya bisa dilihat |
+| `POST/PUT warga/permohonan` + `syarat` | `{id_syarat: id_dokumen}`; dokumen harus milik pemohon & jenisnya cocok; yang kosong tetap "bawa bukti fisik" (-1) seperti M6. `warga/format` memuat daftar syarat, rincian permohonan memuat dokumen terpilih |
+| kadus melihat syarat | `RincianPermohonan::dokumenSyarat` (hanya dokumen yang dipilih sebagai syarat permohonan itu dan milik pemohon): web `surat_tte_kadus/syarat/{id}/{dokumen}` (tautan di halaman detail) dan API `kadus/antrean/{id}/syarat/{dokumen}` |
+| `ApiSuratTteAktif` | 503 "surat nonaktif" kini hanya untuk rute surat (`ApiSuratTteAktif:surat`); info, profil, dokumen tetap jalan walau alur Surat TTE dimatikan |
+
+Diuji di PHP 8.5.9 + MariaDB 10.11 (`CI_ENV=development`, `APP_ENV=local`): `Tests/uji_ujung_ke_ujung.py` bagian E
+(25 langkah baru: info, profil, KK/biodata, penilaian, unggah/unduh/hapus dokumen, berkas .txt ditolak, ajukan dengan
+dokumen syarat, dokumen orang lain ditolak, kadus KELOD lihat & unduh syarat web+API, kadus KAJA 404, wajib ganti PIN
+dengan token terbatas) — 84/84 langkah lulus tanpa Deprecated/Warning, termasuk 59 langkah M7 lama. Juga diuji manual:
+berbagi dokumen ke anggota KK, ganti berkas menghapus berkas lama, berhenti berbagi, salinan kepala keluarga tidak bisa
+diubah anggota, rute surat 503 saat alur mati sementara profil tetap 200.
+
 ### M7 — pilot Kekeran: uji ujung-ke-ujung tiap peran (11 Des 2026)
 
 Satu siklus lengkap per peran (warga, 2 kadus, admin, kades), web + API, termasuk surat keterangan usaha lintas

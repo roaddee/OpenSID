@@ -21,15 +21,21 @@ use Symfony\Component\HttpFoundation\Response;
 defined('BASEPATH') || exit('No direct script access allowed');
 
 /**
- * API Surat TTE hanya melayani bila alur aktif dan tabel token sudah dimigrasi; jawaban selalu JSON.
+ * API Satima melayani bila tabel token sudah dimigrasi; jawaban selalu JSON. Dengan parameter 'surat' (rute surat
+ * TTE) alur Surat TTE juga harus aktif. Sejak Tahap 1 fitur lain (profil, dokumen, info desa) tetap jalan walau alur
+ * Surat TTE dimatikan.
  */
 class ApiSuratTteAktif
 {
-    public function handle(Request $request, Closure $next): Response
+    public function handle(Request $request, Closure $next, ?string $lingkup = null): Response
     {
         $request->headers->set('Accept', 'application/json');
 
-        if (! TitikSuratModul::bolehAktif() || ! Schema::hasTable('personal_access_tokens')) {
+        if (! Schema::hasTable('personal_access_tokens')) {
+            return response()->json(['message' => 'Layanan aplikasi belum siap. Buka halaman admin sekali untuk menjalankan migrasi.'], 503);
+        }
+
+        if ($lingkup === 'surat' && ! TitikSuratModul::bolehAktif()) {
             return response()->json(['message' => 'Layanan surat TTE sedang nonaktif.'], 503);
         }
 

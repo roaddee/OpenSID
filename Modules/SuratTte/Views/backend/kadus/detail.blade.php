@@ -41,7 +41,13 @@
                         <h4>Syarat</h4>
                         <ul>
                             @foreach ($syarat as $item)
-                                <li>{{ $item['nama'] }}: {{ $item['dokumen'] }}</li>
+                                <li>{{ $item['nama'] }}:
+                                    @if (!empty($item['dokumen_id']))
+                                        <a href="{{ ci_route('surat_tte_kadus.syarat', [$surat->id, $item['dokumen_id']]) }}" target="_blank">{{ $item['dokumen'] }} <i class="fa fa-external-link"></i></a>
+                                    @else
+                                        {{ $item['dokumen'] }}
+                                    @endif
+                                </li>
                             @endforeach
                         </ul>
                     @endif

@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
-  title: API Surat TTE e-Surat Kabupaten (Satima OpenSID)
-  version: "1.0.0"
+  title: API Satima OpenSID untuk aplikasi Android (Surat TTE, profil & dokumen warga)
+  version: "1.1.0"
   description: |
     API untuk aplikasi Android: warga, kepala dusun, admin/kades. Semua jawaban JSON:
     sukses `{"data": ...}`, gagal `{"message": "...", "errors": {...}}`.
@@ -12,7 +12,12 @@ info:
       `admin` (menu Daftar Surat TTE; aksi perlu akses Ubah), `arsip` (menu Arsip Surat TTE). Register pengantar
       memakai menu Register Pengantar Kadus. Data kadus dibatasi dusun di akses wilayah akunnya.
     - 5 kali gagal masuk per menit (per IP + akun) → 429 dengan `retry_after`.
-    - Alur nonaktif → 503. Cetak surat (isi surat, nomor e-Surat) tetap di halaman web (WebView).
+    - Alur Surat TTE nonaktif → rute surat (`/warga/format`, `/warga/permohonan*`, `/warga/surat*`, `/kadus/*`,
+      `/admin/*`, `/arsip*`) menjawab 503; rute lain (info, profil, dokumen) tetap jalan. `GET /info` memberi tahu
+      fitur yang aktif. Cetak surat (isi surat, nomor e-Surat) tetap di halaman web (WebView).
+    - Akun Layanan Mandiri yang wajib ganti PIN menerima token terbatas (1 hari, `wajib_ganti_pin: true`) yang hanya
+      boleh `POST /warga/pin`, `GET /auth/saya`, `POST /auth/keluar`; endpoint warga lain menjawab 403 dengan
+      `wajib_ganti_pin: true`.
     - Kode: 401 belum/tidak lagi masuk, 403 bukan peran yang tepat, 404 tidak ada atau bukan milik/dusun Anda,
       422 isian/aturan alur tidak terpenuhi.
 servers:
@@ -92,6 +97,13 @@ components:
         per_halaman: { type: integer }
         total: { type: integer }
 paths:
+  /info:
+    get:
+      tags: [Umum]
+      security: []
+      summary: Identitas desa, versi server/API, fitur aktif, pilihan penilaian (tanpa login)
+      description: "data: desa{nama, kode, kecamatan, kabupaten, provinsi, alamat_kantor, email, telepon, website, kepala_desa, logo, kantor, lat, lng, sebutan_desa, sebutan_dusun}, server{versi_opensid, versi_api}, fitur{surat_tte}, pilihan_penilaian[{id, nama}]"
+      responses: { "200": { description: OK } }
   /auth/warga:
     post:
       tags: [Masuk]
@@ -108,9 +120,8 @@ paths:
                 pin: { type: string }
                 perangkat: { type: string, example: "Samsung A15 Budi" }
       responses:
-        "201": { description: "data: token, berlaku, tipe=warga" }
+        "201": { description: "data: token, berlaku, tipe=warga, wajib_ganti_pin (true = token terbatas, ganti PIN dulu)" }
         "401": { description: NIK/PIN salah atau akun belum aktif }
-        "403": { description: PIN wajib diganti dulu lewat web }
         "429": { description: Terlalu banyak percobaan }
   /auth/staf:
     post:
@@ -156,11 +167,104 @@ paths:
                 fcm_token: { type: string }
                 platform: { type: string, example: android }
       responses: { "200": { description: OK } }
+  /warga/profil:
+    get:
+      tags: [Warga - Profil]
+      summary: Biodata warga, anggota KK, keanggotaan kelompok
+      description: "data: nik, nama, no_kk, tempat_lahir, tanggal_lahir, jenis_kelamin, agama, pendidikan, pekerjaan, status_perkawinan, hubungan_keluarga, golongan_darah, warganegara, nama_ayah, nama_ibu, alamat, dusun, rw, rt, telepon, email, foto (URL), anggota_keluarga[{nik, nama, hubungan, jenis_kelamin, tanggal_lahir, saya}], kelompok[{nama, jabatan}]"
+      responses: { "200": { description: OK } }
+  /warga/profil/kk:
+    get:
+      tags: [Warga - Profil]
+      summary: Salinan Kartu Keluarga (HTML cetak Layanan Mandiri; tampilkan di WebView lalu cetak/simpan PDF)
+      responses: { "200": { description: text/html }, "404": { description: Tidak terdaftar dalam keluarga } }
+  /warga/profil/biodata:
+    get:
+      tags: [Warga - Profil]
+      summary: Salinan biodata penduduk (HTML cetak Layanan Mandiri)
+      responses: { "200": { description: text/html } }
+  /warga/pin:
+    post:
+      tags: [Warga - Profil]
+      summary: Ganti PIN (boleh dengan token terbatas). Semua token akun dicabut, token penuh baru diterbitkan.
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [pin_lama, pin_baru, pin_baru_konfirmasi]
+              properties:
+                pin_lama: { type: string }
+                pin_baru: { type: string, example: "123456", description: 6 angka, beda dari PIN lama }
+                pin_baru_konfirmasi: { type: string }
+      responses:
+        "201": { description: "data: token, berlaku, tipe=warga, wajib_ganti_pin=false" }
+        "422": { description: PIN lama salah / PIN baru bukan 6 angka / sama dengan lama / konfirmasi beda }
+  /warga/penilaian:
+    post:
+      tags: [Warga - Profil]
+      summary: Beri penilaian layanan (pilihan dari GET /info pilihan_penilaian)
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [pilihan]
+              properties:
+                pilihan: { type: integer, enum: [1, 2, 3, 4] }
+      responses: { "201": { description: OK }, "422": { description: Pilihan tidak valid } }
+  /warga/syarat:
+    get:
+      tags: [Warga - Dokumen]
+      summary: Jenis syarat surat (id, nama)
+      responses: { "200": { description: OK } }
+  /warga/dokumen:
+    get:
+      tags: [Warga - Dokumen]
+      summary: Dokumen milik warga (termasuk yang dibagikan kepala keluarga)
+      parameters:
+        - { name: syarat, in: query, schema: { type: integer }, description: saring per jenis syarat }
+      responses: { "200": { description: "data: [{id, nama, syarat_id, syarat, jenis_berkas, diunggah, bisa_diubah, dari_kepala_keluarga}]" } }
+    post:
+      tags: [Warga - Dokumen]
+      summary: Unggah dokumen (multipart)
+      requestBody:
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [nama, id_syarat, berkas]
+              properties:
+                nama: { type: string }
+                id_syarat: { type: integer }
+                berkas: { type: string, format: binary, description: "JPG/PNG/PDF, maks 5 MB (atau batas server bila lebih kecil)" }
+                anggota_kk[]: { type: array, items: { type: integer }, description: "id_pend anggota KK (hanya kepala keluarga) yang ikut mendapat dokumen ini" }
+      responses: { "201": { description: OK }, "403": { description: Bukan kepala keluarga tetapi membagikan }, "422": { description: Berkas/isian tidak valid } }
+  /warga/dokumen/{id}:
+    parameters: [ { name: id, in: path, required: true, schema: { type: integer } } ]
+    get:
+      tags: [Warga - Dokumen]
+      summary: Rincian dokumen (dibagikan_ke)
+      responses: { "200": { description: OK }, "404": { description: Bukan milik warga } }
+    post:
+      tags: [Warga - Dokumen]
+      summary: Ubah dokumen (multipart; berkas opsional; anggota_kk[] bila dikirim menggantikan daftar berbagi, kirim anggota_kk[]= kosong untuk berhenti berbagi)
+      responses: { "200": { description: OK }, "403": { description: Dokumen dari admin / salinan kepala keluarga } }
+    delete:
+      tags: [Warga - Dokumen]
+      summary: Hapus dokumen (salinan dari kepala keluarga hanya dihapus dari daftar warga ini)
+      responses: { "200": { description: OK }, "403": { description: Dokumen dari admin } }
+  /warga/dokumen/{id}/unduh:
+    parameters: [ { name: id, in: path, required: true, schema: { type: integer } } ]
+    get:
+      tags: [Warga - Dokumen]
+      summary: Unduh berkas dokumen
+      responses: { "200": { description: PDF/JPG/PNG }, "404": { description: Tidak ada } }
   /warga/format:
     get:
       tags: [Warga]
-      summary: Format surat jalur e-Surat yang bisa diajukan, dengan isian form
-      description: "Setiap isian: kunci (nama field di `isian`), label, tipe, deskripsi, wajib, pilihan (untuk select)."
+      summary: Format surat jalur e-Surat yang bisa diajukan, dengan isian form dan syarat
+      description: "Setiap isian: kunci (nama field di `isian`), label, tipe, deskripsi, wajib, pilihan (untuk select). `syarat`: [{id, nama}] jenis dokumen syarat; pilih dokumen warga dengan `GET /warga/dokumen?syarat={id}`."
       responses: { "200": { description: OK } }
   /warga/permohonan:
     get:
@@ -178,7 +282,7 @@ paths:
     post:
       tags: [Warga]
       summary: Ajukan permohonan baru
-      description: Syarat dokumen dicatat "bawa bukti fisik ke Kantor Desa"; unggah dokumen lewat aplikasi belum didukung.
+      description: "`syarat` = {id_syarat: id_dokumen}. Dokumen harus milik warga dan berjenis syarat yang sama. Syarat yang tidak diisi (atau -1) dicatat \"bawa bukti fisik ke Kantor Desa\"."
       requestBody:
         content:
           application/json:
@@ -190,14 +294,15 @@ paths:
                 isian: { type: object, additionalProperties: { type: string }, example: { nama_usaha: Warung Kopi, keperluan: Kredit bank, dusun_lokasi_usaha: KAJA } }
                 keterangan: { type: string }
                 no_hp_aktif: { type: string }
+                syarat: { type: object, additionalProperties: { type: integer }, example: { "2": 15, "3": -1 } }
       responses:
         "201": { description: "data: PermohonanWarga" }
-        "422": { description: Isian belum lengkap / bukan pilihan yang tersedia }
+        "422": { description: Isian belum lengkap / bukan pilihan yang tersedia / dokumen syarat tidak valid }
   /warga/permohonan/{id}:
     parameters: [ { $ref: '#/components/parameters/id' } ]
     get:
       tags: [Warga]
-      summary: Rincian permohonan (isian, keterangan, riwayat)
+      summary: Rincian permohonan (isian, syarat [{id, nama, dokumen_id, dokumen, bukti_fisik}], keterangan, riwayat)
       responses: { "200": { description: OK }, "404": { description: Bukan milik warga } }
     put:
       tags: [Warga]
@@ -212,6 +317,7 @@ paths:
                 isian: { type: object, additionalProperties: { type: string } }
                 keterangan: { type: string }
                 no_hp_aktif: { type: string }
+                syarat: { type: object, additionalProperties: { type: integer }, description: Bila dikirim menggantikan pilihan syarat lama }
       responses: { "200": { description: OK }, "422": { description: Tidak dalam status perlu dilengkapi } }
   /warga/permohonan/{id}/batal:
     parameters: [ { $ref: '#/components/parameters/id' } ]
@@ -243,8 +349,16 @@ paths:
     parameters: [ { $ref: '#/components/parameters/id' } ]
     get:
       tags: [Kepala Dusun]
-      summary: Rincian permohonan (pemohon, isian, syarat, putaran, boleh_putus)
+      summary: Rincian permohonan (pemohon, isian, syarat [{nama, dokumen, dokumen_id}], putaran, boleh_putus)
       responses: { "200": { description: OK }, "404": { description: Bukan dusun Anda } }
+  /kadus/antrean/{id}/syarat/{dokumen}:
+    parameters:
+      - { $ref: '#/components/parameters/id' }
+      - { name: dokumen, in: path, required: true, schema: { type: integer }, description: dokumen_id dari rincian }
+    get:
+      tags: [Kepala Dusun]
+      summary: Unduh dokumen syarat yang diunggah warga untuk permohonan ini
+      responses: { "200": { description: "PDF/JPG/PNG" }, "404": { description: Bukan dusun Anda / bukan dokumen syarat permohonan ini } }
   /kadus/antrean/{id}/setujui:
     parameters: [ { $ref: '#/components/parameters/id' } ]
     post:

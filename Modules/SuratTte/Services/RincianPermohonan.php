@@ -47,20 +47,43 @@ class RincianPermohonan
     }
 
     /**
-     * @return list<array{nama: string, dokumen: string}>
+     * @return list<array{nama: string, dokumen: string, dokumen_id: int|null}>
      */
     public static function syarat(?PermohonanSurat $permohonan): array
     {
         $hasil = [];
 
         foreach ((array) ($permohonan->syarat ?? []) as $refSyaratId => $dokumenId) {
+            $berkas  = $dokumenId == '-1' ? null : self::dokumenSyarat($permohonan, (int) $dokumenId);
             $hasil[] = [
-                'nama'    => (string) DB::table('ref_syarat_surat')->where('ref_syarat_id', $refSyaratId)->value('ref_syarat_nama'),
-                'dokumen' => $dokumenId == '-1' ? 'Bawa bukti fisik ke Kantor Desa' : (string) DB::table('dokumen')->where('id', $dokumenId)->value('nama'),
+                'nama'       => (string) DB::table('ref_syarat_surat')->where('ref_syarat_id', $refSyaratId)->value('ref_syarat_nama'),
+                'dokumen'    => $dokumenId == '-1' ? 'Bawa bukti fisik ke Kantor Desa' : (string) DB::table('dokumen')->where('id', $dokumenId)->value('nama'),
+                'dokumen_id' => $berkas ? (int) $dokumenId : null,
             ];
         }
 
         return $hasil;
+    }
+
+    /**
+     * Berkas dokumen syarat (path absolut) bila dokumen itu memang dipilih sebagai syarat permohonan ini dan milik
+     * pemohon; selain itu null. Dipakai kadus (web & API) untuk melihat syarat yang diunggah warga.
+     */
+    public static function dokumenSyarat(?PermohonanSurat $permohonan, int $dokumenId): ?string
+    {
+        if (! $permohonan || $dokumenId <= 0) {
+            return null;
+        }
+
+        $dipilih = array_map('intval', array_values((array) ($permohonan->syarat ?? [])));
+        if (! in_array($dokumenId, $dipilih, true)) {
+            return null;
+        }
+
+        $satuan = DB::table('dokumen')->where('id', $dokumenId)->where('id_pend', $permohonan->id_pemohon)->value('satuan');
+        $berkas = $satuan ? FCPATH . LOKASI_DOKUMEN . basename((string) $satuan) : null;
+
+        return $berkas && is_file($berkas) ? $berkas : null;
     }
 
     /**

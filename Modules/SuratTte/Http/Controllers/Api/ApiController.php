@@ -48,11 +48,38 @@ abstract class ApiController extends Controller
     protected function akunWarga(Request $request): ApiWarga
     {
         $user = $request->user();
+        if ($user instanceof ApiWarga && ! $user->tokenCan('warga') && $user->tokenCan('ganti-pin')) {
+            abort(response()->json(['message' => 'PIN Anda harus diganti dulu.', 'wajib_ganti_pin' => true], 403));
+        }
         if (! $user instanceof ApiWarga || ! $user->tokenCan('warga') || (int) $user->aktif !== 1) {
             $this->gagal('Hanya untuk akun warga (Layanan Mandiri).', 403);
         }
 
         return $user;
+    }
+
+    /**
+     * Akun warga, termasuk token terbatas 'ganti-pin' (akun yang wajib mengganti PIN sebelum memakai aplikasi).
+     */
+    protected function akunWargaGantiPin(Request $request): ApiWarga
+    {
+        $user = $request->user();
+        if (! $user instanceof ApiWarga || ! ($user->tokenCan('warga') || $user->tokenCan('ganti-pin')) || (int) $user->aktif !== 1) {
+            $this->gagal('Hanya untuk akun warga (Layanan Mandiri).', 403);
+        }
+
+        return $user;
+    }
+
+    /**
+     * Batas ukuran unggahan (KB) untuk validasi Laravel: ukuran terkecil dari batas server dan batas modul.
+     */
+    protected function batasUnggahKb(int $maksMb = 5): int
+    {
+        $server = function_exists('max_upload') ? (int) max_upload() : 0;
+        $modul  = $maksMb * 1024 * 1024;
+
+        return (int) floor(($server > 0 ? min($server, $modul) : $modul) / 1024);
     }
 
     protected function akunStaf(Request $request): ApiStaf
@@ -111,5 +138,19 @@ abstract class ApiController extends Controller
     protected function waktu(mixed $nilai): ?string
     {
         return $nilai ? \Carbon\Carbon::parse($nilai)->toIso8601String() : null;
+    }
+
+    /**
+     * @param list<string>         $kemampuan
+     * @param array<string, mixed> $profil
+     */
+    protected function terbitkan(ApiStaf|ApiWarga $user, array $kemampuan, string $perangkat, array $profil, int $masaHari = self::MASA_TOKEN_HARI): JsonResponse
+    {
+        $token = $user->createToken(mb_substr(strip_tags($perangkat), 0, 100), $kemampuan, now()->addDays($masaHari));
+
+        return $this->ok([
+            'token'   => $token->plainTextToken,
+            'berlaku' => $this->waktu($token->accessToken->expires_at),
+        ] + $profil, 201);
     }
 }

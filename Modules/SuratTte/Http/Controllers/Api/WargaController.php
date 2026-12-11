@@ -13,10 +13,12 @@
 namespace Modules\SuratTte\Http\Controllers\Api;
 
 use App\Events\Surat\PermohonanSuratSubmitted;
+use App\Models\Dokumen;
 use App\Models\FormatSurat;
 use App\Models\LogSurat;
 use App\Models\Penduduk;
 use App\Models\PermohonanSurat;
+use App\Models\SyaratSurat;
 use App\Models\Wilayah;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -53,6 +55,7 @@ class WargaController extends ApiController
             'nama'      => $format->nama,
             'url_surat' => $format->url_surat,
             'isian'     => $this->isianWarga($format),
+            'syarat'    => $this->daftarSyarat($format),
         ])->values());
     }
 
@@ -74,6 +77,7 @@ class WargaController extends ApiController
 
         return $this->ok($this->ringkasPermohonan($surat, $permohonan) + [
             'isian'      => $this->isianTersimpan($permohonan),
+            'syarat'     => $this->syaratTersimpan($permohonan),
             'keterangan' => $permohonan->keterangan,
             'riwayat'    => $surat->jejak()->get()->map(fn ($log): array => [
                 'aksi'  => $log->aksi,
@@ -94,6 +98,7 @@ class WargaController extends ApiController
             'isian'           => ['required', 'array'],
             'keterangan'      => ['nullable', 'string', 'max:500'],
             'no_hp_aktif'     => ['required', 'string', 'max:20'],
+            'syarat'          => ['nullable', 'array'],
         ]);
 
         $format = $this->formatTte((int) $data['format_surat_id']);
@@ -107,7 +112,7 @@ class WargaController extends ApiController
             'status'      => PermohonanSurat::SEDANG_DIPERIKSA,
             'keterangan'  => strip_tags((string) ($data['keterangan'] ?? '')),
             'no_hp_aktif' => (string) (bilangan($data['no_hp_aktif']) ?? ''),
-            'syarat'      => $this->syaratFisik($format),
+            'syarat'      => $this->syaratPermohonan($format, (array) ($data['syarat'] ?? []), (int) $warga->id_pend),
             'created_at'  => date('Y-m-d H:i:s'),
             'updated_at'  => date('Y-m-d H:i:s'),
         ]);
@@ -144,6 +149,7 @@ class WargaController extends ApiController
             'isian'       => ['required', 'array'],
             'keterangan'  => ['nullable', 'string', 'max:500'],
             'no_hp_aktif' => ['nullable', 'string', 'max:20'],
+            'syarat'      => ['nullable', 'array'],
         ]);
 
         $format = $this->formatTte((int) $permohonan->id_surat);
@@ -153,6 +159,9 @@ class WargaController extends ApiController
             'isian_form'  => array_merge((array) $permohonan->isian_form, $isian),
             'keterangan'  => array_key_exists('keterangan', $data) ? strip_tags((string) $data['keterangan']) : $permohonan->keterangan,
             'no_hp_aktif' => array_key_exists('no_hp_aktif', $data) ? (string) (bilangan((string) $data['no_hp_aktif']) ?? '') : $permohonan->no_hp_aktif,
+            'syarat'      => array_key_exists('syarat', $data)
+                ? $this->syaratPermohonan($format, (array) $data['syarat'], (int) $permohonan->id_pemohon)
+                : $permohonan->syarat,
             'status'      => PermohonanSurat::SEDANG_DIPERIKSA,
             'updated_at'  => date('Y-m-d H:i:s'),
         ]);
@@ -341,11 +350,9 @@ class WargaController extends ApiController
     }
 
     /**
-     * Syarat surat ditandai "bawa bukti fisik ke kantor desa" (-1); unggah dokumen lewat aplikasi belum didukung.
-     *
-     * @return array<string, string>
+     * @return list<int>
      */
-    private function syaratFisik(FormatSurat $format): array
+    private function idSyarat(FormatSurat $format): array
     {
         $syarat = $format->syarat_surat;
         $syarat = is_string($syarat) ? json_decode($syarat, true) : $syarat;
@@ -353,8 +360,87 @@ class WargaController extends ApiController
         $hasil = [];
         foreach ((array) $syarat as $id) {
             if (is_scalar($id) && (int) $id > 0) {
-                $hasil[(string) (int) $id] = '-1';
+                $hasil[] = (int) $id;
             }
+        }
+
+        return array_values(array_unique($hasil));
+    }
+
+    /**
+     * Syarat format beserta dokumen warga yang cocok (untuk dipilih saat mengajukan).
+     *
+     * @return list<array<string, mixed>>
+     */
+    private function daftarSyarat(FormatSurat $format): array
+    {
+        $ids = $this->idSyarat($format);
+        if ($ids === []) {
+            return [];
+        }
+
+        $nama = SyaratSurat::whereIn('ref_syarat_id', $ids)->pluck('ref_syarat_nama', 'ref_syarat_id');
+
+        return array_map(static fn (int $id): array => ['id' => $id, 'nama' => $nama[$id] ?? null], $ids);
+    }
+
+    /**
+     * Syarat permohonan dalam format inti {id_syarat: id_dokumen}. Dokumen harus milik pemohon dan berjenis syarat
+     * yang sama; syarat yang tidak diisi ditandai "bawa bukti fisik ke kantor desa" (-1), seperti sebelum Tahap 1.
+     *
+     * @param array<int|string, mixed> $masukan
+     *
+     * @return array<string, string>
+     */
+    private function syaratPermohonan(FormatSurat $format, array $masukan, int $idPend): array
+    {
+        $hasil = [];
+        $galat = [];
+
+        foreach ($this->idSyarat($format) as $id) {
+            $dokumenId = $masukan[$id] ?? $masukan[(string) $id] ?? null;
+            if ($dokumenId === null || $dokumenId === '' || (int) $dokumenId === -1) {
+                $hasil[(string) $id] = '-1';
+
+                continue;
+            }
+
+            $ada = Dokumen::where('id', (int) $dokumenId)->where('id_pend', $idPend)->where('id_syarat', $id)->where('enabled', 1)->hidup()->exists();
+            if (! $ada) {
+                $galat['syarat.' . $id] = ['Dokumen tidak ditemukan atau jenis syaratnya tidak sesuai.'];
+
+                continue;
+            }
+
+            $hasil[(string) $id] = (string) (int) $dokumenId;
+        }
+
+        if ($galat !== []) {
+            abort(response()->json(['message' => 'Dokumen syarat tidak valid.', 'errors' => $galat], 422));
+        }
+
+        return $hasil;
+    }
+
+    /**
+     * @return list<array<string, mixed>>
+     */
+    private function syaratTersimpan(PermohonanSurat $permohonan): array
+    {
+        $tersimpan = $permohonan->syarat;
+        $tersimpan = is_string($tersimpan) ? (json_decode($tersimpan, true) ?: []) : (array) $tersimpan;
+        $format    = FormatSurat::find($permohonan->id_surat);
+        $hasil     = [];
+
+        foreach ($format ? $this->daftarSyarat($format) : [] as $item) {
+            $nilai   = (string) ($tersimpan[(string) $item['id']] ?? '-1');
+            $dokumen = (int) $nilai > 0 ? Dokumen::where('id', (int) $nilai)->where('id_pend', $permohonan->id_pemohon)->first() : null;
+
+            $hasil[] = $item + [
+                'dokumen_id'   => $dokumen ? (int) $dokumen->id : null,
+                'dokumen'      => $dokumen?->nama,
+                'bukti_fisik'  => $dokumen === null,
+            ];
         }
 
         return $hasil;
