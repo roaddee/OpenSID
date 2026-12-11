@@ -23,8 +23,10 @@ use App\Models\User;
 use App\Models\Wilayah;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
+use Modules\SuratTte\Database\Seeders\ModulSeeder;
 use Modules\SuratTte\Enums\Tahap;
 use Modules\SuratTte\Exceptions\AlurSuratException;
+use Modules\SuratTte\Models\ApiStaf;
 use Modules\SuratTte\Models\SuratKadus;
 use Modules\SuratTte\Models\SuratTte;
 use Modules\SuratTte\Models\SuratTteFormat;
@@ -80,6 +82,8 @@ class AlurSurat
 
         if ($tahap === Tahap::MENUNGGU_KADUS) {
             $this->beriTahuKadus($surat);
+        } else {
+            $this->beriTahuAdmin($surat);
         }
 
         return $surat;
@@ -179,6 +183,8 @@ class AlurSurat
 
             $this->catat($surat, $atasNama ? 'setuju_atas_nama_kadus' : 'setuju_kadus', Tahap::MENUNGGU_KADUS, Tahap::ANTREAN_ADMIN, 'Pengantar ' . $nomorPengantar . ' tanggal ' . $tanggal->format('d-m-Y'), $user->id);
         });
+
+        $this->beriTahuAdmin($surat);
 
         return $ganda ? "Nomor pengantar {$nomorPengantar} sudah dipakai surat lain di dusun {$surat->dusun} tahun {$tanggal->year}. Periksa kembali surat pengantar kertasnya." : null;
     }
@@ -682,15 +688,43 @@ class AlurSurat
     {
         try {
             $notifikasi = new PermohonanMenungguKadus($surat);
-            $this->akses->kadusUntukDusun($surat->dusun)->each(static fn (User $user) => $user->notify($notifikasi));
+            $kadus      = $this->akses->kadusUntukDusun($surat->dusun);
+            $kadus->each(static fn (User $user) => $user->notify($notifikasi));
+
+            PushSatima::keStaf($kadus->pluck('id')->all(), $notifikasi->getTitle(), $notifikasi->getMessage(), ['tujuan' => 'surat', 'surat_tte_id' => $surat->id]);
         } catch (Throwable $e) {
             log_message('error', 'SuratTte: notifikasi kadus gagal: ' . $e->getMessage());
         }
     }
 
     /**
+     * Push ke aplikasi petugas yang memegang menu Daftar Surat TTE: surat masuk antrean admin (cetak + nomor e-Surat).
+     */
+    private function beriTahuAdmin(SuratTte $surat): void
+    {
+        try {
+            if (! PushSatima::aktif()) {
+                return;
+            }
+
+            $namaSurat   = (string) DB::table('tweb_surat_format')->where('id', $surat->format_surat_id)->value('nama');
+            $namaPemohon = (string) DB::table('tweb_penduduk')->where('id', $surat->id_pend)->value('nama');
+            $admin       = PushSatima::stafBerAplikasi()->filter(static fn (ApiStaf $user): bool => can('b', ModulSeeder::SLUG_DAFTAR, user: $user));
+
+            PushSatima::keStaf(
+                $admin->pluck('id')->all(),
+                'Surat Masuk Antrean Admin',
+                "Permohonan surat {$namaSurat} dari {$namaPemohon} siap dicetak dan didaftarkan ke e-Surat",
+                ['tujuan' => 'surat', 'surat_tte_id' => $surat->id]
+            );
+        } catch (Throwable $e) {
+            log_message('error', 'SuratTte: push admin gagal: ' . $e->getMessage());
+        }
+    }
+
+    /**
      * Pesan di kotak masuk Layanan Mandiri + notifikasi aplikasi warga. Tanpa FCM bawaan OpenSID
-     * (kuncinya milik OpenDesa); push lewat Firebase Satima menyusul di M6.
+     * (kuncinya milik OpenDesa); push ke aplikasi Satima lewat NotifikasiPushObserver (log_notifikasi_mandiri).
      */
     private function beriTahuWargaDitolak(PermohonanSurat $permohonan, string $alasan): void
     {

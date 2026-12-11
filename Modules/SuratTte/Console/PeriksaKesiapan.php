@@ -50,7 +50,7 @@ class PeriksaKesiapan extends Command
         $this->line('PHP ' . PHP_VERSION . ', VERSI_DATABASE ' . VERSI_DATABASE);
         $this->newLine();
 
-        foreach (['dasar', 'format', 'kadus', 'staf', 'folder'] as $bagian) {
+        foreach (['dasar', 'format', 'kadus', 'staf', 'folder', 'push'] as $bagian) {
             try {
                 $this->{'periksa' . ucfirst($bagian)}();
             } catch (Throwable $e) {
@@ -263,6 +263,21 @@ class PeriksaKesiapan extends Command
     /**
      * Helper CodeIgniter (setting(), can(), kades()) perlu instance CI_Controller, sama seperti di API.
      */
+    private function periksaPush(): void
+    {
+        $this->comment('6. Notifikasi push aplikasi Android');
+
+        $kred = \Modules\SuratTte\Services\PushSatima::kredensial();
+        if ($kred === null) {
+            $this->catat('PERINGATAN', 'Kredensial Firebase belum dipasang (' . \Modules\SuratTte\Services\PushSatima::lokasiKredensial() . '): aplikasi berjalan tanpa notifikasi push.');
+
+            return;
+        }
+
+        $perangkat = DB::table('satima_api_perangkat')->whereNotNull('fcm_token')->count();
+        $this->catat('OK', "Firebase project {$kred['project_id']}; {$perangkat} perangkat aplikasi terdaftar untuk push. Uji: php artisan satima:uji-push --user=NAMA.");
+    }
+
     private function siapkanCodeIgniter(): void
     {
         try {
