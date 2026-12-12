@@ -143,6 +143,19 @@ ganda ditolak, offline tanpa/dengan pengantar (dusun dari domisili), dua surat w
 (berkas berbeda), cetak dari konsep, batal cetak + cetak ulang nomor sama, unduh PDF, form Layanan Mandiri tanpa isian
 pengantar, format lain tetap nomor register bawaan, modul nonaktif → kolom nomor bawaan.
 
+### Notifikasi push aplikasi Android (Tahap 6b, 12 Des 2026)
+
+FCM HTTP v1 dengan project Firebase milik desa/Satima (FCM bawaan OpenSID memakai kunci server lama milik OpenDesa
+dan tidak dipakai). Tanpa kredensial, push nonaktif dan tidak ada yang berubah.
+
+| Bagian | Isi |
+|---|---|
+| Kredensial | kunci akun layanan Firebase (Project settings > Service accounts > Generate new private key) disimpan sebagai `desa/config/firebase-satima.json` (di luar `public/`, ditolak `.htaccess` root). Bisa diganti lewat env `SATIMA_FCM_KREDENSIAL`. **Jangan di-commit.** |
+| `Services/PushSatima` | JWT RS256 -> token akses OAuth2 (cache 50 menit) -> `messages:send`; pesan dikumpulkan lalu dikirim paralel saat skrip selesai (batas waktu 6 dtk) supaya tindakan admin/warga tidak ikut lambat/gagal. Token FCM yang `UNREGISTERED` dikosongkan. |
+| Penerima | `NotifikasiPushObserver` (afterCommit) meneruskan setiap `log_notifikasi_mandiri` (warga: permohonan diperiksa/ditolak/siap diambil, balasan admin, surat ber-TTE) dan `log_notifikasi_admin` (pengguna). `AlurSurat` menambah push ke kepala dusun (permohonan menunggu) dan ke pemegang menu Daftar Surat TTE (surat masuk antrean admin). |
+| Data pesan | `tujuan` (`surat`/`pesan`/`pengaduan`/`beranda`), `peran` (`warga`/`staf`), `payload` inti, `surat_tte_id` bila ada. Saluran Android `satima`. |
+| Uji | `php artisan satima:uji-push` (cek kredensial), `--user=NAMA` atau `--nik=NIK` (kirim uji ke aplikasi akun itu). `satima:periksa-surat-tte` bagian 6 menampilkan status push. |
+
 ### Perluasan API Android — Tahap 4: perangkat desa (11 Des 2026)
 
 API 1.4. **Ada migrasi**: tabel `satima_kehadiran_lokasi` (migrasi modul `2026_12_11_000007`), `Migrasi_2026121188`,
