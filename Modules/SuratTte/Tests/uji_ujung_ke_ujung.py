@@ -488,7 +488,8 @@ HARI_ID = ['Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu', 'Minggu']
 
 
 def tahap4():
-    """H. Tahap 4: perangkat desa (profil, beranda, absen GPS, riwayat, rekap, laporan warga, ganti sandi)."""
+    """H. Tahap 4: perangkat desa (profil, beranda, absen GPS + selfie, riwayat, rekap, laporan warga, ganti sandi)."""
+    folder = os.environ.get('SATIMA_FOLDER_DESA')
     kd = Api().login_staf('kades', PW)
     k, d = kd.req('GET', 'staf/profil')
     p = d.get('data', {})
@@ -515,21 +516,30 @@ def tahap4():
         st = d.get('data', {})
         langkah('H2 status absen: kantor, radius, alasan keluar', k == 200 and st.get('kantor') and st.get('radius_meter') and 'dinas luar' in st.get('alasan_keluar', []), (k, st.get('pesan')))
         jauh = {'lat': -8.6200, 'lng': 115.1650, 'akurasi': 10}
-        dekat = {'lat': -8.61705, 'lng': 115.16505, 'akurasi': 8}
-        k, d = kd.req('POST', 'staf/kehadiran/masuk', jauh)
+        dekat = {'lat': -8.61705, 'lng': 115.16505, 'akurasi': 8, 'keaktifan_lolos': 1, 'keaktifan_langkah': 'senyum,kanan', 'keaktifan_durasi_ms': 3500}
+        wajib = bool(st.get('wajib_selfie'))
+        jpg = (b'\xff\xd8\xff\xe0\x00\x10JFIF\x00\x01\x01\x00\x00\x01\x00\x01\x00\x00\xff\xdb\x00C\x00' + bytes([8] * 64) +
+               b'\xff\xc0\x00\x0b\x08\x00\x01\x00\x01\x01\x01\x11\x00\xff\xc4\x00\x14\x00\x01' + bytes(15) + b'\x03\xff\xc4\x00\x14\x10\x01' + bytes(16) +
+               b'\xff\xda\x00\x08\x01\x01\x00\x00?\x00\x37\xff\xd9')
+        selfie = {'foto': ('selfie.jpg', jpg, 'image/jpeg')}
+        k, d = kd.req('POST', 'staf/kehadiran/masuk', dict(dekat, **jauh), files=selfie)
         langkah('H3 absen di luar radius kantor ditolak', k == 422 and d.get('jarak', 0) > d.get('radius', 0), (k, d.get('message')))
-        k, _ = kd.req('POST', 'staf/kehadiran/masuk', {'lat': -8.6170, 'lng': 115.1650, 'akurasi': 500})
-        langkah('H4 akurasi GPS buruk ditolak', k == 422, k)
-        k, _ = kd.req('POST', 'staf/kehadiran/keluar', dekat)
+        k, d = kd.req('POST', 'staf/kehadiran/masuk', dict(dekat, akurasi=500), files=selfie)
+        langkah('H4 akurasi GPS buruk ditolak', k == 422 and 'akurat' in d.get('message', ''), k)
+        k, _ = kd.req('POST', 'staf/kehadiran/keluar', dekat, files=selfie)
         langkah('H5 absen keluar sebelum masuk -> 409', k == 409, k)
+        if wajib:
+            k, d = kd.req('POST', 'staf/kehadiran/masuk', {'lat': -8.61705, 'lng': 115.16505, 'akurasi': 8})
+            k2, d2 = kd.req('POST', 'staf/kehadiran/masuk', dict(dekat, keaktifan_lolos=0), files=selfie)
+            langkah('H5b selfie wajib: tanpa foto / cek keaktifan gagal ditolak', k == 422 and 'foto' in d.get('errors', {}) and k2 == 422 and 'keaktifan_lolos' in d2.get('errors', {}), (k, k2))
         if libur:
             langkah('H6 hari ini hari libur terdaftar: absen masuk dilewati', st.get('bisa_masuk') is False, st.get('pesan'))
         else:
-            k, d = kd.req('POST', 'staf/kehadiran/masuk', dekat)
-            langkah('H6 absen masuk dalam radius', k == 201 and d['data']['bisa_keluar'] and d['data']['sedang_hadir'], (k, d.get('message')))
+            k, d = kd.req('POST', 'staf/kehadiran/masuk', dekat, files=selfie)
+            langkah('H6 absen masuk dalam radius (+ selfie)', k == 201 and d['data']['bisa_keluar'] and d['data']['sedang_hadir'], (k, d.get('message')))
             lok = q(f"select jenis, round(jarak) from satima_kehadiran_lokasi where pamong_id={pamong} order by id desc limit 1")
             langkah('H7 lokasi GPS absen tersimpan', lok.startswith('masuk'), lok)
-            k, _ = kd.req('POST', 'staf/kehadiran/masuk', dekat)
+            k, _ = kd.req('POST', 'staf/kehadiran/masuk', dekat, files=selfie)
             langkah('H8 absen masuk dua kali -> 409', k == 409, k)
 
             w = Api().login_warga(NIK_WARGA, PIN)
@@ -540,13 +550,20 @@ def tahap4():
             q(f"delete from kehadiran_pengaduan where keterangan='Uji tahap 4 {U}'")
             w.req('POST', 'auth/keluar')
 
-            k, _ = kd.req('POST', 'staf/kehadiran/keluar', dict(dekat, alasan='liburan'))
+            k, _ = kd.req('POST', 'staf/kehadiran/keluar', dict(dekat, alasan='liburan'), files=selfie)
             langkah('H10 alasan keluar tidak dikenal ditolak', k == 422, k)
-            k, d = kd.req('POST', 'staf/kehadiran/keluar', dict(dekat, alasan='Dinas Luar'))
+            k, d = kd.req('POST', 'staf/kehadiran/keluar', dict(dekat, alasan='Dinas Luar'), files=selfie)
             langkah('H11 absen keluar (dinas luar)', k == 200 and d['data']['bisa_keluar'] is False and d['data']['catatan'][-1]['status'] == 'dinas luar', (k, d.get('message')))
             k, d = kd.req('GET', 'staf/kehadiran')
             hari_ini = next((h for h in d.get('data', {}).get('hari', []) if h['tanggal'] == tanggal), {})
             langkah('H12 riwayat bulan ini: catatan hari ini lewat aplikasi', k == 200 and any(c['lewat_aplikasi'] for c in hari_ini.get('catatan', [])), k)
+            url = next((c['foto_masuk'] for c in hari_ini.get('catatan', []) if c.get('foto_masuk')), None)
+            if url:
+                k, i = kd.req('GET', url.split('/api/satima/v1/', 1)[1], raw=True)
+                langkah('H12b foto selfie absen bisa diambil dengan token', k == 200 and len(i) > 10, k)
+                web = Web('admin').login('admin', PW)
+                j = web.dt('surat_tte_absen/datatables', tanggal=tanggal)
+                langkah('H12c menu Absen Aplikasi menampilkan selfie & cek keaktifan', 'surat_tte_absen/foto/' in json.dumps(j) and 'Lolos' in json.dumps(j), j.get('recordsTotal'))
             k, d = kd.req('GET', 'staf/kehadiran/rekap')
             r = d.get('data', {})
             langkah('H13 rekap bulanan menghitung dinas luar', k == 200 and r.get('dinas_luar', 0) >= 1 and r.get('hari_kerja', 0) >= r.get('hari_kerja_berjalan', 0), (k, r.get('dinas_luar')))
@@ -594,6 +611,12 @@ def tahap4():
         q(f'delete from user where id={uid}')
         q(f'delete from tweb_desa_pamong where pamong_id={pid}')
     finally:
+        if folder:
+            for f in q(f"select ifnull(foto,'') from satima_kehadiran_lokasi where kehadiran_id>{maks_id}").split():
+                try:
+                    os.remove(os.path.join(folder, '..', 'storage', 'app', 'satima', 'selfie', f))
+                except OSError:
+                    pass
         q(f"delete from satima_kehadiran_lokasi where kehadiran_id in (select id from kehadiran_perangkat_desa where id>{maks_id})")
         q(f'delete from kehadiran_perangkat_desa where id>{maks_id}')
         if lama_jam:

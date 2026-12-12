@@ -99,6 +99,7 @@ Route::middleware('auth:sanctum')->group(static function (): void {
     Route::get('staf/kehadiran', [PerangkatDesaController::class, 'kehadiranRiwayat']);
     Route::get('staf/kehadiran/rekap', [PerangkatDesaController::class, 'kehadiranRekap']);
     Route::get('staf/kehadiran/laporan-warga', [PerangkatDesaController::class, 'laporanWarga']);
+    Route::get('staf/kehadiran/{id}/foto', [PerangkatDesaController::class, 'kehadiranFoto'])->whereNumber('id');
 
     // Warga: permohonan surat semua format Layanan Mandiri (jalur e-Surat & biasa). {id} = permohonan_surat.id
     Route::get('warga/format', [WargaController::class, 'format']);

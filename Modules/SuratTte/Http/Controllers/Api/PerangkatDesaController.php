@@ -24,12 +24,15 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Str;
 use Modules\Kehadiran\Models\JamKerja;
 use Modules\Kehadiran\Models\Kehadiran;
 use Modules\Kehadiran\Models\KehadiranPengaduan;
+use Modules\SuratTte\Database\Seeders\SettingSeeder;
 use Modules\SuratTte\Models\ApiStaf;
 use Modules\SuratTte\Models\KehadiranLokasi;
 use Modules\SuratTte\Services\TitikSuratModul;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
 use Throwable;
 
 defined('BASEPATH') || exit('No direct script access allowed');
@@ -247,6 +250,8 @@ class PerangkatDesaController extends ApiController
                     'jam_keluar' => $k->jam_keluar,
                     'status'     => $this->labelStatus($k),
                     'lewat_aplikasi' => isset($lokasi[$k->id]),
+                    'foto_masuk'     => isset($lokasi[$k->id]['masuk']) ? $this->urlFoto((int) $k->id, 'masuk') : null,
+                    'foto_keluar'    => isset($lokasi[$k->id]['keluar']) ? $this->urlFoto((int) $k->id, 'keluar') : null,
                 ])->values(),
             ];
         }
@@ -436,6 +441,7 @@ class PerangkatDesaController extends ApiController
             'radius_meter'  => $this->radius(),
             'akurasi_maks'  => self::AKURASI_MAKS,
             'alasan_keluar' => $this->pilihanAlasan(),
+            'wajib_selfie'  => $this->wajibSelfie(),
         ];
     }
 
@@ -465,17 +471,27 @@ class PerangkatDesaController extends ApiController
      * Lokasi dari aplikasi: lat, lng, akurasi (meter). Ditolak bila koordinat kantor belum diatur, akurasi terlalu
      * buruk, atau di luar radius kantor.
      *
-     * @return array{lat: float, lng: float, akurasi: float|null, jarak: float}
+     * @return array<string, mixed>
      */
     private function lokasi(Request $request): array
     {
-        $data = $request->validate([
-            'lat'     => ['required', 'numeric', 'between:-90,90'],
-            'lng'     => ['required', 'numeric', 'between:-180,180'],
-            'akurasi' => ['nullable', 'numeric', 'min:0'],
+        $wajib = $this->wajibSelfie();
+        $data  = $request->validate([
+            'lat'                 => ['required', 'numeric', 'between:-90,90'],
+            'lng'                 => ['required', 'numeric', 'between:-180,180'],
+            'akurasi'             => ['nullable', 'numeric', 'min:0'],
+            'foto'                => [$wajib ? 'required' : 'nullable', 'file', 'mimes:jpg,jpeg,png,webp', 'max:' . $this->batasUnggahKb(2)],
+            'keaktifan_lolos'     => $wajib ? ['required', 'in:1'] : ['nullable', 'boolean'],
+            'keaktifan_langkah'   => ['nullable', 'string', 'max:100'],
+            'keaktifan_durasi_ms' => ['nullable', 'integer', 'min:0', 'max:600000'],
         ], [
-            'lat.required' => 'Lokasi GPS wajib dikirim.',
-            'lng.required' => 'Lokasi GPS wajib dikirim.',
+            'lat.required'             => 'Lokasi GPS wajib dikirim.',
+            'lng.required'             => 'Lokasi GPS wajib dikirim.',
+            'foto.required'            => 'Foto selfie wajib untuk absen.',
+            'foto.mimes'               => 'Foto selfie harus JPG, PNG, atau WEBP.',
+            'foto.max'                 => 'Ukuran foto selfie terlalu besar.',
+            'keaktifan_lolos.required' => 'Cek keaktifan wajah belum lolos.',
+            'keaktifan_lolos.in'       => 'Cek keaktifan wajah belum lolos.',
         ]);
 
         $kantor = $this->kantor();
@@ -498,7 +514,15 @@ class PerangkatDesaController extends ApiController
             ], 422));
         }
 
-        return ['lat' => (float) $data['lat'], 'lng' => (float) $data['lng'], 'akurasi' => $akurasi, 'jarak' => $jarak];
+        return [
+            'lat'       => (float) $data['lat'],
+            'lng'       => (float) $data['lng'],
+            'akurasi'   => $akurasi,
+            'jarak'     => $jarak,
+            'keaktifan' => isset($data['keaktifan_lolos']) ? (bool) $data['keaktifan_lolos'] : null,
+            'langkah'   => isset($data['keaktifan_langkah']) ? mb_substr(strip_tags((string) $data['keaktifan_langkah']), 0, 100) : null,
+            'durasi'    => isset($data['keaktifan_durasi_ms']) ? (int) $data['keaktifan_durasi_ms'] : null,
+        ];
     }
 
     /**
@@ -536,7 +560,7 @@ class PerangkatDesaController extends ApiController
     }
 
     /**
-     * @param array{lat: float, lng: float, akurasi: float|null, jarak: float} $lokasi
+     * @param array<string, mixed> $lokasi
      */
     private function catatLokasi(Request $request, ApiStaf $user, Pamong $pamong, Kehadiran $kehadiran, string $jenis, array $lokasi): void
     {
@@ -550,11 +574,72 @@ class PerangkatDesaController extends ApiController
                 'lng'          => $lokasi['lng'],
                 'akurasi'      => $lokasi['akurasi'],
                 'jarak'        => round($lokasi['jarak'], 2),
+                'foto'         => $request->hasFile('foto') ? $this->simpanSelfie($request, $pamong, $jenis) : null,
+                'keaktifan_lolos'     => $lokasi['keaktifan'],
+                'keaktifan_langkah'   => $lokasi['langkah'],
+                'keaktifan_durasi_ms' => $lokasi['durasi'],
                 'token_id'     => $request->user()->currentAccessToken()?->id,
             ]);
         } catch (Throwable $e) {
             logger()->error('Satima API: catat lokasi kehadiran gagal: ' . $e->getMessage());
         }
+    }
+
+    private function wajibSelfie(): bool
+    {
+        return (string) (setting(SettingSeeder::WAJIB_SELFIE) ?? '0') === '1';
+    }
+
+    /**
+     * Simpan selfie di luar folder publik (storage/app/satima/selfie), sebagai webp bila GD tersedia.
+     */
+    private function simpanSelfie(Request $request, Pamong $pamong, string $jenis): string
+    {
+        $folder = KehadiranLokasi::folderFoto();
+        if (! is_dir($folder)) {
+            mkdir($folder, 0755, true);
+        }
+
+        $berkas   = $request->file('foto');
+        $dasar    = sprintf('%d_%s_%s_%s', $pamong->pamong_id, date('Ymd_His'), $jenis, Str::lower(Str::random(6)));
+        $ekstensi = strtolower($berkas->getClientOriginalExtension() ?: (string) $berkas->extension()) ?: 'jpg';
+        $ekstensi = in_array($ekstensi, ['jpg', 'jpeg', 'png', 'webp'], true) ? $ekstensi : 'jpg';
+        $berkas->move($folder, $dasar . '.' . $ekstensi);
+
+        if ($ekstensi !== 'webp' && extension_loaded('gd')) {
+            try {
+                $gambar = \Spatie\Image\Image::useImageDriver('gd')->loadFile($folder . $dasar . '.' . $ekstensi);
+                if ($gambar->getWidth() > 720) {
+                    $gambar->width(720);
+                }
+                $gambar->format('webp')->save($folder . $dasar . '.webp');
+                @unlink($folder . $dasar . '.' . $ekstensi);
+
+                return $dasar . '.webp';
+            } catch (Throwable) {
+                // simpan apa adanya
+            }
+        }
+
+        return $dasar . '.' . $ekstensi;
+    }
+
+    /**
+     * Foto selfie absen milik akun ini. jenis = masuk | keluar.
+     */
+    public function kehadiranFoto(Request $request, int $id): BinaryFileResponse
+    {
+        $pamong = $this->pamongAbsen($this->akunStaf($request), false);
+        $jenis  = $request->query('jenis', 'masuk') === 'keluar' ? 'keluar' : 'masuk';
+
+        $foto = KehadiranLokasi::where('kehadiran_id', $id)->where('pamong_id', $pamong->pamong_id)->where('jenis', $jenis)
+            ->whereNotNull('foto')->orderByDesc('id')->value('foto');
+        $path = $foto ? KehadiranLokasi::folderFoto() . basename((string) $foto) : null;
+        if (! $path || ! is_file($path)) {
+            $this->gagal('Foto tidak ditemukan.', 404);
+        }
+
+        return response()->file($path, ['Cache-Control' => 'private, max-age=86400']);
     }
 
     /**
@@ -606,17 +691,31 @@ class PerangkatDesaController extends ApiController
     }
 
     /**
-     * @return array<int, true>
+     * @return array<int, array<string, true>>
      */
     private function lokasiBulan(Pamong $pamong, int $tahun, int $bulan): array
     {
         try {
-            return KehadiranLokasi::where('pamong_id', $pamong->pamong_id)
+            $hasil = [];
+            KehadiranLokasi::where('pamong_id', $pamong->pamong_id)
                 ->whereYear('created_at', $tahun)->whereMonth('created_at', $bulan)
-                ->pluck('kehadiran_id')->mapWithKeys(static fn ($id): array => [(int) $id => true])->all();
+                ->get(['kehadiran_id', 'jenis', 'foto'])
+                ->each(static function ($l) use (&$hasil): void {
+                    $hasil[(int) $l->kehadiran_id] ??= [];
+                    if ($l->foto) {
+                        $hasil[(int) $l->kehadiran_id][$l->jenis] = true;
+                    }
+                });
+
+            return $hasil;
         } catch (Throwable) {
             return [];
         }
+    }
+
+    private function urlFoto(int $kehadiranId, string $jenis): string
+    {
+        return rtrim(base_url(), '/') . "/api/satima/v1/staf/kehadiran/{$kehadiranId}/foto?jenis={$jenis}";
     }
 
     /**

@@ -29,5 +29,13 @@ class KehadiranLokasi extends BaseModel
 
     protected $table = 'satima_kehadiran_lokasi';
 
-    protected $fillable = ['kehadiran_id', 'pamong_id', 'user_id', 'jenis', 'lat', 'lng', 'akurasi', 'jarak', 'token_id'];
+    protected $fillable = ['kehadiran_id', 'pamong_id', 'user_id', 'jenis', 'lat', 'lng', 'akurasi', 'jarak', 'foto', 'keaktifan_lolos', 'keaktifan_langkah', 'keaktifan_durasi_ms', 'token_id'];
+
+    /**
+     * Folder foto selfie (di luar folder publik; disajikan lewat API/admin yang berhak).
+     */
+    public static function folderFoto(): string
+    {
+        return storage_path('app/satima/selfie/');
+    }
 }
