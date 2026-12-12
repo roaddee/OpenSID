@@ -30,6 +30,7 @@ class GrupAdminSeeder extends Seeder
     public const MENU_ADMIN = [
         ModulSeeder::SLUG_ARSIP,
         ModulSeeder::SLUG_API,
+        ModulSeeder::SLUG_ABSEN,
     ];
 
     public function run(): void

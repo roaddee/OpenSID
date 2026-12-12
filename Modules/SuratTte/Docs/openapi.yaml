@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: API Satima OpenSID untuk aplikasi Android (Surat TTE, layanan warga, perangkat desa)
-  version: "1.4.0"
+  version: "1.5.0"
   description: |
     API untuk aplikasi Android: warga, kepala dusun, admin/kades. Semua jawaban JSON:
     sukses `{"data": ...}`, gagal `{"message": "...", "errors": {...}}`.
@@ -16,6 +16,8 @@ info:
       rute lain tetap jalan, dan semua format surat diajukan lewat jalur biasa.
     - Waktu (`...T09:00:00+07:00`) memakai zona waktu desa (setelan timezone). Daftar berhalaman: `halaman`,
       `per_halaman` (maks 100) → `{item, halaman, per_halaman, total}`.
+    - 1.5: absen dengan selfie + cek keaktifan wajah (dilakukan aplikasi, ML Kit). Masuk/keluar menerima multipart:
+      foto, keaktifan_lolos, keaktifan_langkah, keaktifan_durasi_ms; wajib bila status.wajib_selfie (setelan desa).
     - 1.4: perangkat desa (`/staf/*`): profil, ganti sandi, beranda, absen kehadiran GPS, riwayat & rekap, laporan
       warga. `POST /auth/staf` kini juga menerima akun yang terhubung ke perangkat desa aktif tanpa akses Surat TTE
       (peran `perangkat`).
@@ -608,14 +610,14 @@ paths:
       tags: [Perangkat Desa - Kehadiran]
       summary: Status absen hari ini
       description: "Aturan sama dengan Kehadiran web (hari libur, hari nonaktif, jam kerja +/- rentang), tanpa syarat gawai: diganti lokasi GPS dalam radius setelan jarak_kehadiran dari koordinat kantor (Identitas Desa)."
-      responses: { "200": { description: "tanggal, aktif, bisa_masuk, bisa_keluar, pesan, jam_kerja {masuk, keluar, buka_absen, tutup_absen}, sedang_hadir, catatan [{jam_masuk, jam_keluar, status}], kantor {lat, lng} | null, radius_meter, akurasi_maks, alasan_keluar [string]" }, "403": { description: Akun belum terhubung ke perangkat desa aktif / fitur kehadiran nonaktif } }
+      responses: { "200": { description: "tanggal, aktif, bisa_masuk, bisa_keluar, pesan, jam_kerja {masuk, keluar, buka_absen, tutup_absen}, sedang_hadir, catatan [{jam_masuk, jam_keluar, status}], kantor {lat, lng} | null, radius_meter, akurasi_maks, alasan_keluar [string], wajib_selfie (bool)" }, "403": { description: Akun belum terhubung ke perangkat desa aktif / fitur kehadiran nonaktif } }
   /staf/kehadiran/masuk:
     post:
       tags: [Perangkat Desa - Kehadiran]
       summary: Absen masuk dengan lokasi GPS
       requestBody:
         content:
-          application/json:
+          multipart/form-data:
             schema:
               type: object
               required: [lat, lng]
@@ -623,6 +625,10 @@ paths:
                 lat: { type: number }
                 lng: { type: number }
                 akurasi: { type: number, description: meter (dari GPS ponsel); di atas akurasi_maks ditolak }
+                foto: { type: string, format: binary, description: "selfie kamera depan JPG/PNG/WEBP maks 2 MB; wajib bila wajib_selfie" }
+                keaktifan_lolos: { type: integer, enum: [0, 1], description: "1 = lolos cek keaktifan wajah di aplikasi; wajib 1 bila wajib_selfie" }
+                keaktifan_langkah: { type: string, example: "senyum,kanan,kiri" }
+                keaktifan_durasi_ms: { type: integer }
       responses: { "201": { description: "status hari ini + pesan" }, "409": { description: Sudah absen masuk dan belum keluar }, "422": { description: "Di luar jam kerja/hari libur, koordinat kantor belum diatur, akurasi buruk, atau di luar radius (jawaban memuat jarak & radius)" } }
   /staf/kehadiran/keluar:
     post:
@@ -630,7 +636,7 @@ paths:
       summary: Absen keluar dengan lokasi GPS dan alasan (bawaan "tidak berada di kantor"; pilihan dari alasan_keluar)
       requestBody:
         content:
-          application/json:
+          multipart/form-data:
             schema:
               type: object
               required: [lat, lng]
@@ -639,6 +645,10 @@ paths:
                 lng: { type: number }
                 akurasi: { type: number }
                 alasan: { type: string }
+                foto: { type: string, format: binary, description: "selfie kamera depan JPG/PNG/WEBP maks 2 MB; wajib bila wajib_selfie" }
+                keaktifan_lolos: { type: integer, enum: [0, 1], description: "1 = lolos cek keaktifan wajah di aplikasi; wajib 1 bila wajib_selfie" }
+                keaktifan_langkah: { type: string, example: "senyum,kanan,kiri" }
+                keaktifan_durasi_ms: { type: integer }
       responses: { "200": { description: "status hari ini + pesan" }, "409": { description: Belum absen masuk }, "422": { description: Alasan tidak dikenal / lokasi ditolak } }
   /staf/kehadiran:
     get:
@@ -646,7 +656,7 @@ paths:
       summary: Riwayat kehadiran sebulan (terbaru dulu, sampai hari ini)
       parameters:
         - { name: bulan, in: query, schema: { type: string, example: "2026-12" }, description: "YYYY-MM, bawaan bulan ini" }
-      responses: { "200": { description: "bulan, hari: [{tanggal, hari, hari_kerja, libur, status, catatan: [{jam_masuk, jam_keluar, status, lewat_aplikasi}]}]" } }
+      responses: { "200": { description: "bulan, hari: [{tanggal, hari, hari_kerja, libur, status, catatan: [{jam_masuk, jam_keluar, status, lewat_aplikasi, foto_masuk, foto_keluar (URL ber-token atau null)}]}]" } }
   /staf/kehadiran/rekap:
     get:
       tags: [Perangkat Desa - Kehadiran]
@@ -661,6 +671,14 @@ paths:
       parameters:
         - { name: bulan, in: query, schema: { type: string } }
       responses: { "200": { description: "bulan, item: [{id, waktu, keterangan}]" } }
+  /staf/kehadiran/{id}/foto:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: integer }, description: id kehadiran (dari URL foto di riwayat) }
+      - { name: jenis, in: query, schema: { type: string, enum: [masuk, keluar], default: masuk } }
+    get:
+      tags: [Perangkat Desa - Kehadiran]
+      summary: Foto selfie absen milik akun ini (butuh header Authorization)
+      responses: { "200": { description: image/webp atau image/jpeg }, "404": { description: Tidak ada / bukan milik akun } }
   /kadus/antrean:
     get:
       tags: [Kepala Dusun]

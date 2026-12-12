@@ -156,6 +156,22 @@ dan tidak dipakai). Tanpa kredensial, push nonaktif dan tidak ada yang berubah.
 | Data pesan | `tujuan` (`surat`/`pesan`/`pengaduan`/`beranda`), `peran` (`warga`/`staf`), `payload` inti, `surat_tte_id` bila ada. Saluran Android `satima`. |
 | Uji | `php artisan satima:uji-push` (cek kredensial), `--user=NAMA` atau `--nik=NIK` (kirim uji ke aplikasi akun itu). `satima:periksa-surat-tte` bagian 6 menampilkan status push. |
 
+### Absen aplikasi dengan selfie + cek keaktifan wajah (12 Des 2026)
+
+Keputusan pengguna: pilihan 2 (selfie + cek keaktifan di aplikasi, tanpa pencocokan wajah). API 1.5. **Ada migrasi**:
+modul `2026_12_12_000008` (kolom `foto`, `keaktifan_lolos`, `keaktifan_langkah`, `keaktifan_durasi_ms` di
+`satima_kehadiran_lokasi`, lalu menjalankan `SuratTteSeeder`), `Migrasi_2026121281`, `VERSI_DATABASE` = `2026121281`.
+
+- Cek keaktifan (senyum, menoleh kanan/kiri, urutan acak) dilakukan aplikasi Android dengan ML Kit; server menerima
+  hasilnya (`keaktifan_lolos`) dan fotonya. Bila setelan **Wajib Selfie Absen Aplikasi** (kategori Kehadiran, bawaan
+  Ya) aktif, masuk/keluar tanpa foto atau dengan `keaktifan_lolos` ≠ 1 ditolak 422.
+- Foto disimpan di luar folder publik: `storage/app/satima/selfie/` (webp, lebar maks 720 px). Disajikan hanya lewat
+  `GET staf/kehadiran/{id}/foto` (pemiliknya) dan menu admin baru **Absen Aplikasi** (`surat_tte_absen`: waktu,
+  perangkat, jarak ke kantor + tautan peta, hasil cek keaktifan, selfie; saring per tanggal). Menu ikut diberikan ke
+  grup yang punya akses Ubah Daftar Surat TTE (`GrupAdminSeeder`); grup lain dicentang manual.
+- Diuji: `uji_ujung_ke_ujung.py` bagian H diperluas (tanpa foto/gagal cek keaktifan ditolak, unduh foto ber-token,
+  menu Absen Aplikasi) — total 154/154 lulus.
+
 ### Perluasan API Android — Tahap 4: perangkat desa (11 Des 2026)
 
 API 1.4. **Ada migrasi**: tabel `satima_kehadiran_lokasi` (migrasi modul `2026_12_11_000007`), `Migrasi_2026121188`,

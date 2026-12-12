@@ -29,6 +29,8 @@ class SettingSeeder extends Seeder
 
     public const KATEGORI = 'Surat TTE';
 
+    public const WAJIB_SELFIE = 'satima_kehadiran_wajib_selfie';
+
     public function run(): void
     {
         Model::unguard();
@@ -61,6 +63,16 @@ class SettingSeeder extends Seeder
                 'jenis'      => 'input-number',
                 'attribute'  => json_encode(['class' => 'required', 'min' => 1, 'max' => 50, 'step' => 1, 'placeholder' => '5']),
                 'kategori'   => self::KATEGORI,
+            ],
+            [
+                'judul'      => 'Wajib Selfie Absen Aplikasi',
+                'key'        => self::WAJIB_SELFIE,
+                'value'      => StatusEnum::YA,
+                'keterangan' => 'Bila Ya, absen masuk/keluar lewat aplikasi Android Satima wajib menyertakan foto selfie yang lolos cek keaktifan wajah (senyum/menoleh). Foto dapat dilihat di menu Absen Aplikasi.',
+                'jenis'      => 'select-array',
+                'option'     => json_encode(StatusEnum::all()),
+                'attribute'  => json_encode(['class' => 'required']),
+                'kategori'   => 'Kehadiran',
             ],
         ]);
     }
