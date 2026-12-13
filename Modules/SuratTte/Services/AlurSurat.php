@@ -26,12 +26,12 @@ use Illuminate\Support\Facades\DB;
 use Modules\SuratTte\Database\Seeders\ModulSeeder;
 use Modules\SuratTte\Enums\Tahap;
 use Modules\SuratTte\Exceptions\AlurSuratException;
-use Modules\SuratTte\Models\ApiStaf;
 use Modules\SuratTte\Models\SuratKadus;
 use Modules\SuratTte\Models\SuratTte;
 use Modules\SuratTte\Models\SuratTteFormat;
 use Modules\SuratTte\Models\SuratTteLog;
 use Modules\SuratTte\Notifications\PermohonanMenungguKadus;
+use Modules\SuratTte\Services\Notifikasi\PesanSatima;
 use Throwable;
 
 defined('BASEPATH') || exit('No direct script access allowed');
@@ -365,7 +365,8 @@ class AlurSurat
         $pemohon        = json_decode((string) ($logSurat->pemohon ?? ''), true);
         $idPemohon      = is_array($pemohon) && ! empty($pemohon['id_pend']) ? (int) $pemohon['id_pend'] : null;
 
-        return DB::transaction(function () use ($logSurat, $input, $nomor, $permohonanId, $nomorPengantar, $tanggal, $idPemohon, $userId): SuratTte {
+        $dari  = null;
+        $surat = DB::transaction(function () use ($logSurat, $input, $nomor, $permohonanId, $nomorPengantar, $tanggal, $idPemohon, $userId, &$dari): SuratTte {
             $surat = $permohonanId ? SuratTte::where('permohonan_id', $permohonanId)->lockForUpdate()->first() : null;
             $dari  = $surat?->tahap;
 
@@ -400,6 +401,12 @@ class AlurSurat
 
             return $surat;
         });
+
+        if ($dari !== Tahap::SIAP_TTE) {
+            $this->beriTahuKades($surat);
+        }
+
+        return $surat;
     }
 
     /**
@@ -523,6 +530,7 @@ class AlurSurat
 
         if (! $ganti) {
             $namaSurat = FormatSurat::withoutGlobalScopes()->where('id', $surat->format_surat_id)->value('nama');
+            $this->beriTahuKadusSelesai($surat, (string) $namaSurat);
             $this->beriTahuWarga(
                 (int) ($surat->id_pend_pemohon ?: $surat->id_pend),
                 'Surat ' . $namaSurat . ' Sudah Ber-TTE',
@@ -691,35 +699,93 @@ class AlurSurat
             $kadus      = $this->akses->kadusUntukDusun($surat->dusun);
             $kadus->each(static fn (User $user) => $user->notify($notifikasi));
 
-            PushSatima::keStaf($kadus->pluck('id')->all(), $notifikasi->getTitle(), $notifikasi->getMessage(), ['tujuan' => 'surat', 'surat_tte_id' => $surat->id]);
+            KabarStaf::kirim($kadus->pluck('id')->all(), $notifikasi->getTitle(), $notifikasi->getMessage(), ['tujuan' => 'surat', 'surat_tte_id' => $surat->id], $notifikasi->getUrl());
         } catch (Throwable $e) {
             log_message('error', 'SuratTte: notifikasi kadus gagal: ' . $e->getMessage());
         }
     }
 
     /**
-     * Push ke aplikasi petugas yang memegang menu Daftar Surat TTE: surat masuk antrean admin (cetak + nomor e-Surat).
+     * Petugas yang memegang menu Daftar Surat TTE (push + WA/email): surat masuk antrean admin (cetak + nomor e-Surat).
      */
     private function beriTahuAdmin(SuratTte $surat): void
     {
         try {
-            if (! PushSatima::aktif()) {
+            if (! PushSatima::aktif() && ! PesanSatima::aktif()) {
                 return;
             }
 
-            $namaSurat   = (string) DB::table('tweb_surat_format')->where('id', $surat->format_surat_id)->value('nama');
-            $namaPemohon = (string) DB::table('tweb_penduduk')->where('id', $surat->id_pend)->value('nama');
-            $admin       = PushSatima::stafBerAplikasi()->filter(static fn (ApiStaf $user): bool => can('b', ModulSeeder::SLUG_DAFTAR, user: $user));
+            [$namaSurat, $namaPemohon] = $this->namaSuratPemohon($surat);
 
-            PushSatima::keStaf(
-                $admin->pluck('id')->all(),
+            KabarStaf::kirim(
+                KabarStaf::pemegangMenu(ModulSeeder::SLUG_DAFTAR),
                 'Surat Masuk Antrean Admin',
                 "Permohonan surat {$namaSurat} dari {$namaPemohon} siap dicetak dan didaftarkan ke e-Surat",
-                ['tujuan' => 'surat', 'surat_tte_id' => $surat->id]
+                ['tujuan' => 'surat', 'surat_tte_id' => $surat->id],
+                KabarStaf::tautan('surat_tte')
             );
         } catch (Throwable $e) {
-            log_message('error', 'SuratTte: push admin gagal: ' . $e->getMessage());
+            log_message('error', 'SuratTte: kabar admin gagal: ' . $e->getMessage());
         }
+    }
+
+    /**
+     * Kepala desa (perbekel): surat sudah dicetak dengan nomor e-Surat dan menunggu tanda tangan elektronik.
+     */
+    private function beriTahuKades(SuratTte $surat): void
+    {
+        try {
+            if (! PushSatima::aktif() && ! PesanSatima::aktif()) {
+                return;
+            }
+
+            [$namaSurat, $namaPemohon] = $this->namaSuratPemohon($surat);
+
+            KabarStaf::kirim(
+                KabarStaf::kades(),
+                'Surat Siap TTE',
+                "Surat {$namaSurat} nomor {$surat->nomor} untuk {$namaPemohon} sudah dicetak dan siap ditandatangani secara elektronik di e-Surat",
+                ['tujuan' => 'surat', 'surat_tte_id' => $surat->id],
+                KabarStaf::tautan('surat_tte')
+            );
+        } catch (Throwable $e) {
+            log_message('error', 'SuratTte: kabar kades gagal: ' . $e->getMessage());
+        }
+    }
+
+    /**
+     * Kepala dusun penentu: surat warga dusunnya selesai ber-TTE (informasi; warga diberi tahu terpisah).
+     */
+    private function beriTahuKadusSelesai(SuratTte $surat, string $namaSurat): void
+    {
+        try {
+            if ((! PushSatima::aktif() && ! PesanSatima::aktif()) || ! $surat->dusun) {
+                return;
+            }
+
+            [, $namaPemohon] = $this->namaSuratPemohon($surat);
+
+            KabarStaf::kirim(
+                $this->akses->kadusUntukDusun($surat->dusun)->pluck('id')->all(),
+                'Surat Selesai Ber-TTE',
+                "Surat {$namaSurat} nomor {$surat->nomor} untuk {$namaPemohon} (dusun {$surat->dusun}) sudah ber-TTE dan bisa diunduh warga",
+                ['tujuan' => 'surat', 'surat_tte_id' => $surat->id],
+                KabarStaf::tautan('surat_tte_arsip')
+            );
+        } catch (Throwable $e) {
+            log_message('error', 'SuratTte: kabar kadus (selesai) gagal: ' . $e->getMessage());
+        }
+    }
+
+    /**
+     * @return array{0: string, 1: string}
+     */
+    private function namaSuratPemohon(SuratTte $surat): array
+    {
+        return [
+            (string) DB::table('tweb_surat_format')->where('id', $surat->format_surat_id)->value('nama'),
+            (string) DB::table('tweb_penduduk')->where('id', $surat->id_pend)->value('nama'),
+        ];
     }
 
     /**

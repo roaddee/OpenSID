@@ -31,6 +31,7 @@ class GrupAdminSeeder extends Seeder
         ModulSeeder::SLUG_ARSIP,
         ModulSeeder::SLUG_API,
         ModulSeeder::SLUG_ABSEN,
+        ModulSeeder::SLUG_NOTIFIKASI,
     ];
 
     public function run(): void

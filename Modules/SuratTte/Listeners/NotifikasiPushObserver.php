@@ -15,6 +15,7 @@ namespace Modules\SuratTte\Listeners;
 use App\Models\LogNotifikasiAdmin;
 use App\Models\LogNotifikasiMandiri;
 use Illuminate\Database\Eloquent\Model;
+use Modules\SuratTte\Services\KabarStaf;
 use Modules\SuratTte\Services\PushSatima;
 use Throwable;
 
@@ -22,7 +23,7 @@ defined('BASEPATH') || exit('No direct script access allowed');
 
 /**
  * Teruskan notifikasi yang dicatat OpenSID (log_notifikasi_mandiri untuk warga, log_notifikasi_admin untuk
- * pengguna) ke aplikasi Android Satima sebagai push. Semua sumber inti (permohonan surat, balasan pesan,
+ * pengguna) ke aplikasi Android Satima sebagai push; notifikasi pengguna juga lewat WhatsApp/email (PesanSatima). Semua sumber inti (permohonan surat, balasan pesan,
  * surat ber-TTE) dan modul tertangkap tanpa mengubah controller inti.
  */
 class NotifikasiPushObserver
@@ -40,11 +41,28 @@ class NotifikasiPushObserver
             if ($log instanceof LogNotifikasiMandiri) {
                 PushSatima::keWarga((int) $log->id_user_mandiri, $judul, $isi, $data);
             } elseif ($log instanceof LogNotifikasiAdmin) {
-                PushSatima::keStaf([(int) $log->id_user], $judul, $isi, $data);
+                // Push + WhatsApp/email (pengguna iPhone atau tanpa aplikasi tetap mendapat kabar).
+                KabarStaf::kirim([(int) $log->id_user], $judul, $isi, $data, self::tautanAdmin((string) ($log->payload ?? '')));
             }
         } catch (Throwable $e) {
             log_message('error', 'SuratTte push: ' . $e->getMessage());
         }
+    }
+
+    /**
+     * Halaman web admin untuk tautan WA/email dari payload notifikasi inti (mis. /permohonan/mandiri/periksa/12).
+     */
+    public static function tautanAdmin(string $payload): ?string
+    {
+        if (preg_match('#^https?://#i', $payload)) {
+            return $payload;
+        }
+
+        return match (true) {
+            str_contains($payload, 'permohonan') => KabarStaf::tautan('permohonan_surat_admin'),
+            str_contains($payload, 'pesan')      => KabarStaf::tautan('mailbox'),
+            default                              => KabarStaf::tautan('/'),
+        };
     }
 
     /**

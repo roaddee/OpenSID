@@ -24,14 +24,15 @@ class ModulSeeder extends Seeder
 {
     use Migrator;
 
-    public const SLUG_INDUK     = 'surat-tte';
-    public const SLUG_DAFTAR    = 'surat-tte-daftar';
-    public const SLUG_KADUS     = 'surat-tte-kadus';
-    public const SLUG_PENGANTAR = 'surat-tte-pengantar';
-    public const SLUG_FORMAT    = 'surat-tte-format';
-    public const SLUG_ARSIP     = 'surat-tte-arsip';
-    public const SLUG_API       = 'surat-tte-api';
-    public const SLUG_ABSEN     = 'surat-tte-absen';
+    public const SLUG_INDUK      = 'surat-tte';
+    public const SLUG_DAFTAR     = 'surat-tte-daftar';
+    public const SLUG_KADUS      = 'surat-tte-kadus';
+    public const SLUG_PENGANTAR  = 'surat-tte-pengantar';
+    public const SLUG_FORMAT     = 'surat-tte-format';
+    public const SLUG_ARSIP      = 'surat-tte-arsip';
+    public const SLUG_API        = 'surat-tte-api';
+    public const SLUG_ABSEN      = 'surat-tte-absen';
+    public const SLUG_NOTIFIKASI = 'surat-tte-notifikasi';
 
     public function run(): void
     {
@@ -100,6 +101,15 @@ class ModulSeeder extends Seeder
                 'url'         => 'surat_tte_absen',
                 'ikon'        => 'fa-camera',
                 'urut'        => 7,
+                'level'       => 2,
+                'parent_slug' => self::SLUG_INDUK,
+            ],
+            [
+                'modul'       => 'Notifikasi WA & Email',
+                'slug'        => self::SLUG_NOTIFIKASI,
+                'url'         => 'surat_tte_notifikasi',
+                'ikon'        => 'fa-whatsapp',
+                'urut'        => 10,
                 'level'       => 2,
                 'parent_slug' => self::SLUG_INDUK,
             ],

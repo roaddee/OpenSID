@@ -194,6 +194,14 @@ class SettingAplikasiRepository
         $this->setting->flushQueryCache();
     }
 
+    /**
+     * Setelan sandi/token (jenis input-password, form selalu dikirim kosong): nilai kosong berarti tidak diubah.
+     * Satima: modul menambah kuncinya sendiri (mis. token gateway WhatsApp).
+     *
+     * @var list<string>
+     */
+    public static array $sandiTetap = ['email_smtp_pass'];
+
     public function updateSetting($data)
     {
         $hasil = true;
@@ -209,7 +217,7 @@ class SettingAplikasiRepository
 
                 $value = is_array($value) ? $value : strip_tags((string) $value);
                 // update password jika terisi saja
-                if ($key == 'email_smtp_pass' && $value === '') {
+                if (in_array($key, self::$sandiTetap, true) && $value === '') {
                     continue;
                 }
 

@@ -67,3 +67,10 @@ Route::group('surat_tte_pengantar', ['namespace' => 'SuratTte/BackEnd'], static 
     Route::get('/', 'SuratTtePengantarController@index')->name('surat_tte_pengantar.index');
     Route::post('/datatables', 'SuratTtePengantarController@datatables')->name('surat_tte_pengantar.datatables');
 });
+
+// Surat TTE Kabupaten > Notifikasi WA & Email (kabar surat ke WhatsApp/email perangkat desa)
+Route::group('surat_tte_notifikasi', ['namespace' => 'SuratTte/BackEnd'], static function (): void {
+    Route::get('/', 'SuratTteNotifikasiController@index')->name('surat_tte_notifikasi.index');
+    Route::post('/atur/{id}/{kanal}/{nyala}', 'SuratTteNotifikasiController@atur')->name('surat_tte_notifikasi.atur');
+    Route::post('/uji/{id}', 'SuratTteNotifikasiController@uji')->name('surat_tte_notifikasi.uji');
+});
