@@ -143,6 +143,23 @@ ganda ditolak, offline tanpa/dengan pengantar (dusun dari domisili), dua surat w
 (berkas berbeda), cetak dari konsep, batal cetak + cetak ulang nomor sama, unduh PDF, form Layanan Mandiri tanpa isian
 pengantar, format lain tetap nomor register bawaan, modul nonaktif → kolom nomor bawaan.
 
+### Notifikasi WhatsApp & email perangkat desa (13 Des 2026)
+
+Untuk perangkat desa yang tidak bisa memakai aplikasi Android (mis. pengguna iPhone): kejadian yang sama dengan push
+dikirim juga lewat WhatsApp dan/atau email. **Ada migrasi**: tabel `satima_notifikasi_penerima` dan
+`satima_notifikasi_log` (migrasi modul `2026_12_13_000009`), `Migrasi_2026121381`, VERSI_DATABASE `2026121381`.
+
+| Bagian | Isi |
+|---|---|
+| Menu | Surat TTE Kabupaten > **Notifikasi WA & Email** (`surat_tte_notifikasi`): status kanal, daftar penerima (nomor WA/email dan sumbernya, sakelar WA/email per akun, tombol Uji), riwayat 50 pengiriman terakhir. Tombol gerigi = setelan kategori "Notifikasi WA & Email". Grup admin buatan desa ikut mendapat menu (GrupAdminSeeder). |
+| Gateway WA | `Services/Notifikasi/PesanSatima::GATEWAY_WA`: `fonnte` (POST api.fonnte.com/send, header Authorization = token), `wablas` (POST {server}/api/send-message, Authorization = TOKEN.SECRET), `meta` (WhatsApp Cloud API, POST graph.facebook.com/v26.0/{phone_number_id}/messages, Bearer; template Utility 2 variabel {{1}} judul, {{2}} isi + tautan; tanpa template = teks biasa, hanya sampai dalam jendela 24 jam). Penyedia baru: kelas yang menerapkan `GatewayWa` + satu baris di `GATEWAY_WA`. |
+| Email | Symfony Mailer dengan SMTP inti Pengaturan Aplikasi > Email (`email_smtp_host/port/user/pass`; port 465 = SSL, lainnya STARTTLS bila ditawarkan). Pengirim = username SMTP bila berupa alamat email. |
+| Kredensial | Token/secret gateway di `setting_aplikasi` (server desa), bukan di repo. Masuk `SettingAplikasi::$sensitiveKeys` (tak dibagikan ke view) dan `SettingAplikasiRepository::$sandiTetap` (form disimpan kosong = token lama tetap). Karena kunci sensitif dihapus dari objek setting setiap view dirender, `PesanSatima` membaca setelan langsung dari tabel. |
+| Penerima | Nomor WA/email dari kolom `phone`/`email` akun pengguna; bila kosong, `telepon`/`email` penduduk pamong akun itu. Nomor dinormalkan ke 62xxx. Setelan **WA/Email Hanya untuk yang Tanpa Aplikasi** (bawaan Ya): akun yang punya token push aktif dilewati. |
+| Kejadian | `KabarStaf::kirim()` = push + WA/email. Notifikasi admin inti (`log_notifikasi_admin`, mis. Permohonan Surat Baru) lewat `NotifikasiPushObserver`; `AlurSurat`: menunggu kadus (kadus dusun), antrean admin (pemegang menu Daftar Surat TTE), **siap TTE** (akun pamong berjabatan kepala desa, saat surat dicetak dengan nomor e-Surat), **selesai ber-TTE** (kadus dusun penentu). |
+| Pengiriman | Dikumpulkan selama permintaan, dikirim saat skrip selesai (WA paralel 3, batas waktu 8 dtk; email satu koneksi SMTP); pesan sama ke tujuan sama tidak dobel. Semua percobaan dicatat di `satima_notifikasi_log` (90 hari). |
+| Uji | `php artisan satima:uji-notifikasi` (status), `--user=NAMA [--kanal=wa\|email]` (kirim uji). `satima:periksa-surat-tte` bagian 7. |
+
 ### Notifikasi push aplikasi Android (Tahap 6b, 12 Des 2026)
 
 FCM HTTP v1 dengan project Firebase milik desa/Satima (FCM bawaan OpenSID memakai kunci server lama milik OpenDesa

@@ -50,7 +50,7 @@ class PeriksaKesiapan extends Command
         $this->line('PHP ' . PHP_VERSION . ', VERSI_DATABASE ' . VERSI_DATABASE);
         $this->newLine();
 
-        foreach (['dasar', 'format', 'kadus', 'staf', 'folder', 'push'] as $bagian) {
+        foreach (['dasar', 'format', 'kadus', 'staf', 'folder', 'push', 'pesan'] as $bagian) {
             try {
                 $this->{'periksa' . ucfirst($bagian)}();
             } catch (Throwable $e) {
@@ -276,6 +276,20 @@ class PeriksaKesiapan extends Command
 
         $perangkat = DB::table('satima_api_perangkat')->whereNotNull('fcm_token')->count();
         $this->catat('OK', "Firebase project {$kred['project_id']}; {$perangkat} perangkat aplikasi terdaftar untuk push. Uji: php artisan satima:uji-push --user=NAMA.");
+    }
+
+    private function periksaPesan(): void
+    {
+        $this->comment('7. Notifikasi WhatsApp & email perangkat desa');
+
+        $pesan = \Modules\SuratTte\Services\Notifikasi\PesanSatima::class;
+        foreach (['WhatsApp' => $pesan::waBelumSiap(), 'Email' => $pesan::emailBelumSiap()] as $kanal => $alasan) {
+            $this->catat($alasan === null ? 'OK' : 'INFO', $kanal . ': ' . ($alasan ?? 'aktif.'));
+        }
+
+        $penerima = $pesan::penerima();
+        $tanpa    = $penerima->filter(static fn ($p): bool => ! $p->nomor_wa && ! $p->email)->pluck('username')->all();
+        $this->catat($tanpa === [] ? 'OK' : 'INFO', $penerima->count() . ' akun aktif; ' . ($tanpa === [] ? 'semua punya nomor WA atau email.' : 'tanpa nomor WA/email: ' . implode(', ', array_slice($tanpa, 0, 10)) . '.') . ' Uji: php artisan satima:uji-notifikasi --user=NAMA.');
     }
 
     private function siapkanCodeIgniter(): void

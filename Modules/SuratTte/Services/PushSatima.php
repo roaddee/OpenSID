@@ -148,6 +148,33 @@ class PushSatima
     }
 
     /**
+     * Dari daftar akun staf ini, mana yang benar-benar bisa menerima push (push aktif + aplikasi terpasang dengan token
+     * FCM yang masih berlaku). Dipakai notifikasi WA/email untuk melewati penerima yang sudah mendapat push.
+     *
+     * @param list<int> $userId
+     *
+     * @return list<int>
+     */
+    public static function stafBerToken(array $userId): array
+    {
+        $userId = array_values(array_filter(array_map('intval', $userId)));
+        if ($userId === [] || ! self::aktif()) {
+            return [];
+        }
+
+        return ApiPerangkat::query()
+            ->join('personal_access_tokens as pat', 'pat.id', '=', 'satima_api_perangkat.token_id')
+            ->where('pat.tokenable_type', (new ApiStaf())->getMorphClass())
+            ->whereIn('pat.tokenable_id', $userId)
+            ->where(static fn ($q) => $q->whereNull('pat.expires_at')->orWhere('pat.expires_at', '>', now()))
+            ->whereNotNull('satima_api_perangkat.fcm_token')
+            ->distinct()
+            ->pluck('pat.tokenable_id')
+            ->map(static fn ($id): int => (int) $id)
+            ->all();
+    }
+
+    /**
      * Kirim sekarang juga (dipakai perintah uji); pesan antrean ikut terkirim.
      *
      * @return array{terkirim: int, gagal: list<string>}

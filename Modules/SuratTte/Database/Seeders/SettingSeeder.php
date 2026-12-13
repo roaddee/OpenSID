@@ -17,6 +17,7 @@ use App\Enums\StatusEnum;
 use App\Traits\Migrator;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Seeder;
+use Modules\SuratTte\Services\Notifikasi\PesanSatima;
 
 /**
  * Setelan modul (kategori "Surat TTE", tampil lewat tombol pengaturan di halaman modul).
@@ -30,6 +31,8 @@ class SettingSeeder extends Seeder
     public const KATEGORI = 'Surat TTE';
 
     public const WAJIB_SELFIE = 'satima_kehadiran_wajib_selfie';
+
+    public const KATEGORI_NOTIFIKASI = 'Notifikasi WA & Email';
 
     public function run(): void
     {
@@ -74,6 +77,113 @@ class SettingSeeder extends Seeder
                 'attribute'  => json_encode(['class' => 'required']),
                 'kategori'   => 'Kehadiran',
             ],
+            ...$this->notifikasi(),
         ]);
+    }
+
+    /**
+     * Notifikasi WhatsApp & email untuk perangkat desa (menu Notifikasi WA & Email). Kredensial gateway tersimpan di
+     * database server desa; email memakai SMTP Pengaturan Aplikasi > Email.
+     */
+    private function notifikasi(): array
+    {
+        $k = self::KATEGORI_NOTIFIKASI;
+
+        return [
+            [
+                'judul'      => 'Aktifkan Notifikasi WhatsApp',
+                'key'        => PesanSatima::WA_AKTIF,
+                'value'      => StatusEnum::TIDAK,
+                'keterangan' => 'Kirim kabar surat (permohonan baru, menunggu kadus, antrean admin, siap TTE, selesai) ke WhatsApp perangkat desa lewat gateway di bawah.',
+                'jenis'      => 'select-array',
+                'option'     => json_encode(StatusEnum::all()),
+                'attribute'  => json_encode(['class' => 'required']),
+                'kategori'   => $k,
+            ],
+            [
+                'judul'      => 'Gateway WhatsApp',
+                'key'        => PesanSatima::WA_GATEWAY,
+                'value'      => 'fonnte',
+                'keterangan' => 'Penyedia pengirim WhatsApp. Fonnte/Wablas: nomor WA biasa yang ditautkan di dasbor penyedia. WhatsApp Cloud API: resmi Meta, perlu template pesan yang disetujui.',
+                'jenis'      => 'select-array',
+                'option'     => json_encode(PesanSatima::pilihanGateway()),
+                'attribute'  => json_encode(['class' => 'required']),
+                'kategori'   => $k,
+            ],
+            [
+                'judul'      => 'Token / Access Token Gateway',
+                'key'        => PesanSatima::WA_TOKEN,
+                'value'      => '',
+                'keterangan' => 'Fonnte: token perangkat. Wablas: token (boleh TOKEN.SECRET). Cloud API: access token permanen (System User). Disimpan di server desa.',
+                'jenis'      => 'input-password',
+                'attribute'  => json_encode(['maxlength' => 500, 'autocomplete' => 'new-password']),
+                'kategori'   => $k,
+            ],
+            [
+                'judul'      => 'Secret Key Wablas',
+                'key'        => PesanSatima::WA_SECRET,
+                'value'      => '',
+                'keterangan' => 'Khusus Wablas: secret key dari dasbor (dikirim sebagai TOKEN.SECRET). Kosongkan bila tidak dipakai.',
+                'jenis'      => 'input-password',
+                'attribute'  => json_encode(['maxlength' => 200, 'autocomplete' => 'new-password']),
+                'kategori'   => $k,
+            ],
+            [
+                'judul'      => 'Alamat Server Wablas',
+                'key'        => PesanSatima::WA_URL,
+                'value'      => '',
+                'keterangan' => 'Khusus Wablas: domain server akun Anda, mis. https://deu.wablas.com atau https://solo.wablas.com.',
+                'jenis'      => 'input-text',
+                'attribute'  => json_encode(['maxlength' => 150, 'placeholder' => 'https://deu.wablas.com']),
+                'kategori'   => $k,
+            ],
+            [
+                'judul'      => 'Phone Number ID (Cloud API)',
+                'key'        => PesanSatima::WA_PHONE_ID,
+                'value'      => '',
+                'keterangan' => 'Khusus WhatsApp Cloud API: Phone number ID nomor pengirim (Meta for Developers > WhatsApp > API Setup), bukan nomor teleponnya.',
+                'jenis'      => 'input-text',
+                'attribute'  => json_encode(['maxlength' => 30]),
+                'kategori'   => $k,
+            ],
+            [
+                'judul'      => 'Nama Template (Cloud API)',
+                'key'        => PesanSatima::WA_TEMPLATE,
+                'value'      => '',
+                'keterangan' => 'Template kategori Utility yang disetujui Meta, isi dengan 2 variabel: {{1}} judul, {{2}} isi + tautan. Kosong = pesan teks biasa (hanya sampai dalam 24 jam setelah penerima mengirim pesan).',
+                'jenis'      => 'input-text',
+                'attribute'  => json_encode(['maxlength' => 100, 'placeholder' => 'kabar_surat']),
+                'kategori'   => $k,
+            ],
+            [
+                'judul'      => 'Bahasa Template (Cloud API)',
+                'key'        => PesanSatima::WA_BAHASA,
+                'value'      => 'id',
+                'keterangan' => 'Kode bahasa template sesuai yang didaftarkan di Meta, mis. id.',
+                'jenis'      => 'input-text',
+                'attribute'  => json_encode(['maxlength' => 10, 'placeholder' => 'id']),
+                'kategori'   => $k,
+            ],
+            [
+                'judul'      => 'Aktifkan Notifikasi Email',
+                'key'        => PesanSatima::EMAIL_AKTIF,
+                'value'      => StatusEnum::TIDAK,
+                'keterangan' => 'Kirim kabar yang sama ke email perangkat desa. Memakai server SMTP di Pengaturan Aplikasi > Email (host, port, username, password).',
+                'jenis'      => 'select-array',
+                'option'     => json_encode(StatusEnum::all()),
+                'attribute'  => json_encode(['class' => 'required']),
+                'kategori'   => $k,
+            ],
+            [
+                'judul'      => 'WA/Email Hanya untuk yang Tanpa Aplikasi',
+                'key'        => PesanSatima::TANPA_APLIKASI,
+                'value'      => StatusEnum::YA,
+                'keterangan' => 'Ya: WA/email hanya dikirim ke perangkat yang tidak menerima push aplikasi Android (mis. pengguna iPhone), agar hemat kuota. Tidak: selalu dikirim.',
+                'jenis'      => 'select-array',
+                'option'     => json_encode(StatusEnum::all()),
+                'attribute'  => json_encode(['class' => 'required']),
+                'kategori'   => $k,
+            ],
+        ];
     }
 }
