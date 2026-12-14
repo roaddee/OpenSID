@@ -80,7 +80,7 @@ class SuratTteNotifikasiController extends Admin_Controller
     /**
      * Kirim WA uji sekarang ke warga berdasarkan NIK (nomor dari kolom telepon data penduduk).
      */
-    public function ujiWarga(): void
+    public function uji_warga(): void
     {
         isCan('u');
 
