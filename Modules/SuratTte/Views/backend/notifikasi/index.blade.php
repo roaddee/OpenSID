@@ -3,7 +3,7 @@
 @section('title')
     <h1>
         Notifikasi WA &amp; Email
-        <small>kabar surat untuk perangkat desa tanpa aplikasi Android (mis. pengguna iPhone)</small>
+        <small>kabar surat untuk perangkat desa dan warga tanpa aplikasi Android (mis. pengguna iPhone atau browser)</small>
     </h1>
 @endsection
 
@@ -53,6 +53,29 @@
             <b>Pengaturan</b> di kanan atas. Email memakai server SMTP di
             <a href="{{ ci_route('setting') }}">Pengaturan Aplikasi</a> bagian Email.
             Nomor WA dan email diambil dari data akun pengguna (kolom Telepon/Email di menu Pengguna); bila kosong, dari data penduduk pamong akun itu.</p>
+    </div>
+
+    <div class="box box-success">
+        <div class="box-header with-border"><h3 class="box-title"><i class="fa fa-users"></i> WhatsApp untuk warga (Layanan Mandiri lewat browser)</h3></div>
+        <div class="box-body">
+            <p>
+                Status: <b>{{ $waWargaBelumSiap ? 'belum aktif' : 'aktif' }}</b>{{ $waWargaBelumSiap ? ' (' . $waWargaBelumSiap . ')' : '' }}.
+                {{ $wargaTanpaAplikasi ? 'Warga yang sudah menerima push aplikasi Android tidak dikirimi WA.' : 'Semua warga bernomor WA dikirimi, termasuk pengguna aplikasi.' }}
+            </p>
+            <p>Kabar yang dikirim ke warga: permohonan surat sedang diproses operator, perlu dilengkapi atau dibatalkan, ditolak
+                atau disetujui kepala dusun, surat siap diambil, dan surat sudah ber-TTE (bisa diunduh), lengkap dengan tautan ke
+                Layanan Mandiri. Nomor diambil dari kolom <b>Telepon</b> data penduduk. Kabar yang sama tidak dikirim ulang ke nomor
+                yang sama dalam {{ \Modules\SuratTte\Services\Notifikasi\PesanSatima::JEDA_ULANG_JAM }} jam.</p>
+            <p class="text-muted">{{ $wargaBernomor }} dari {{ $wargaMandiri }} warga pemilik akun Layanan Mandiri sudah punya nomor telepon.</p>
+            @if ($bolehUbah)
+                {!! form_open(ci_route('surat_tte_notifikasi.uji_warga'), 'class="form-inline"') !!}
+                <div class="form-group">
+                    <input type="text" name="nik" class="form-control input-sm" placeholder="NIK warga" maxlength="16" inputmode="numeric" required>
+                </div>
+                <button type="submit" class="btn btn-sm btn-primary" @disabled((bool) \Modules\SuratTte\Services\Notifikasi\PesanSatima::waBelumSiap())><i class="fa fa-paper-plane"></i> Kirim WA uji ke warga</button>
+                </form>
+            @endif
+        </div>
     </div>
 
     <div class="box box-info">

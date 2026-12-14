@@ -185,6 +185,7 @@ class AlurSurat
         });
 
         $this->beriTahuAdmin($surat);
+        $this->beriTahuWargaDisetujui($surat);
 
         return $ganda ? "Nomor pengantar {$nomorPengantar} sudah dipakai surat lain di dusun {$surat->dusun} tahun {$tanggal->year}. Periksa kembali surat pengantar kertasnya." : null;
     }
@@ -806,23 +807,43 @@ class AlurSurat
     }
 
     /**
-     * Pesan Layanan Mandiri + notifikasi aplikasi (bila warga punya akun). Kegagalan hanya dicatat di log.
+     * Kadus menyetujui: warga tahu permohonannya sudah diteruskan ke kantor desa (push aplikasi / WA, tanpa pesan
+     * kotak masuk agar tidak menumpuk).
      */
-    private function beriTahuWarga(int $idPend, string $subjek, string $pesan, string $payload, ?string $isiNotifikasi = null): void
+    private function beriTahuWargaDisetujui(SuratTte $surat): void
+    {
+        [$namaSurat] = $this->namaSuratPemohon($surat);
+
+        $this->beriTahuWarga(
+            (int) ($surat->id_pend_pemohon ?: $surat->id_pend),
+            'Permohonan Surat ' . $namaSurat . ' Disetujui Kepala Dusun',
+            'Permohonan surat ' . $namaSurat . ' sudah disetujui kepala dusun dan diteruskan ke kantor desa untuk diproses.',
+            '/layanan',
+            null,
+            false
+        );
+    }
+
+    /**
+     * Pesan Layanan Mandiri + notifikasi aplikasi/WA (bila warga punya akun). Kegagalan hanya dicatat di log.
+     */
+    private function beriTahuWarga(int $idPend, string $subjek, string $pesan, string $payload, ?string $isiNotifikasi = null, bool $kotakMasuk = true): void
     {
         if ($idPend <= 0) {
             return;
         }
 
         try {
-            PesanMandiri::create([
-                'owner'       => DB::table('tweb_penduduk')->where('id', $idPend)->value('nama'),
-                'penduduk_id' => $idPend,
-                'subjek'      => $subjek,
-                'komentar'    => $pesan,
-                'status'      => 2,
-                'tipe'        => 2,
-            ]);
+            if ($kotakMasuk) {
+                PesanMandiri::create([
+                    'owner'       => DB::table('tweb_penduduk')->where('id', $idPend)->value('nama'),
+                    'penduduk_id' => $idPend,
+                    'subjek'      => $subjek,
+                    'komentar'    => $pesan,
+                    'status'      => 2,
+                    'tipe'        => 2,
+                ]);
+            }
 
             if (PendudukMandiri::where('id_pend', $idPend)->exists()) {
                 LogNotifikasiMandiri::create([

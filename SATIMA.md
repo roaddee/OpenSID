@@ -160,6 +160,21 @@ dikirim juga lewat WhatsApp dan/atau email. **Ada migrasi**: tabel `satima_notif
 | Pengiriman | Dikumpulkan selama permintaan, dikirim saat skrip selesai (WA paralel 3, batas waktu 8 dtk; email satu koneksi SMTP); pesan sama ke tujuan sama tidak dobel. Semua percobaan dicatat di `satima_notifikasi_log` (90 hari). |
 | Uji | `php artisan satima:uji-notifikasi` (status), `--user=NAMA [--kanal=wa\|email]` (kirim uji). `satima:periksa-surat-tte` bagian 7. |
 
+### Notifikasi WhatsApp untuk warga Layanan Mandiri (14 Des 2026)
+
+Warga yang memakai Layanan Mandiri lewat browser (tanpa aplikasi Android) mendapat kabar permohonan suratnya lewat
+WhatsApp, memakai gateway yang sama. **Ada migrasi**: kolom `satima_notifikasi_log.id_pend` + 2 setelan (modul
+`2026_12_14_000010`, `Migrasi_2026121482`, VERSI_DATABASE 2026121482).
+
+| Bagian | Isi |
+|---|---|
+| Kejadian | Setiap `log_notifikasi_mandiri` baru (lewat `NotifikasiPushObserver`): inti = permohonan sedang diproses operator (Periksa), perlu dilengkapi/dibatalkan, surat siap diambil; modul = ditolak kadus, **disetujui kadus** (baru, tanpa pesan kotak masuk), sudah ber-TTE. |
+| Penerima | Nomor dari `tweb_penduduk.telepon` (dinormalkan 62xxx). Setelan **Kirim WhatsApp ke Warga** (bawaan Ya, perlu WA aktif) dan **WA Warga Hanya untuk yang Tanpa Aplikasi** (bawaan Ya: warga dengan token push aplikasi aktif dilewati). |
+| Ulang | Judul sama ke nomor sama tidak dikirim ulang dalam 12 jam (`PesanSatima::JEDA_ULANG_JAM`), karena inti mengirim "sedang dalam proses" setiap kali admin membuka Periksa. |
+| Tautan | payload `/layanan` → `layanan-mandiri/permohonan-surat`, `arsip` → `layanan-mandiri/arsip-surat`, `pesan` → `layanan-mandiri/pesan-masuk`. |
+| Perbaikan inti | `Permohonan_surat_admin::kirim_pesan` mengirim notifikasi ke `id_pemohon` (bawaan memakai id permohonan, salah alamat). |
+| Uji | Menu Notifikasi WA & Email > kotak warga (kirim uji per NIK); `php artisan satima:uji-notifikasi --nik=NIK`. |
+
 ### Notifikasi push aplikasi Android (Tahap 6b, 12 Des 2026)
 
 FCM HTTP v1 dengan project Firebase milik desa/Satima (FCM bawaan OpenSID memakai kunci server lama milik OpenDesa

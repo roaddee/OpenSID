@@ -240,7 +240,8 @@ class Permohonan_surat_admin extends Admin_Controller
 
         PesanMandiri::create($data);
 
-        $this->kirim_notifikasi_penduduk($id_permohonan, $data['komentar'], $data['subjek'], '/layanan');
+        // Satima: notifikasi ke pemohon (id penduduk), bukan ke id permohonan (bawaan salah alamat).
+        $this->kirim_notifikasi_penduduk($periksa['id_pemohon'], $data['komentar'], $data['subjek'], '/layanan');
 
         $this->proses($id_permohonan, $tipe);
 

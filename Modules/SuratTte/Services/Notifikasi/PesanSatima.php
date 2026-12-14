@@ -38,6 +38,9 @@ defined('BASEPATH') || exit('No direct script access allowed');
  * - Kredensial gateway disimpan di setting_aplikasi (server), tidak pernah di repo.
  * - Nomor WA/email: kolom phone/email akun pengguna; bila kosong, telepon/email data penduduk pamong akun itu.
  * - Per penerima kanal bisa dimatikan (tabel satima_notifikasi_penerima, menu Notifikasi WA & Email).
+ * - Warga (Layanan Mandiri lewat browser, tanpa aplikasi): WA ke nomor telepon data penduduk pada setiap notifikasi
+ *   Layanan Mandiri (permohonan diproses, perlu dilengkapi/dibatalkan, ditolak kadus, disetujui kadus, siap diambil,
+ *   sudah ber-TTE). Lihat keWarga().
  *
  * Seperti PushSatima, pesan dikumpulkan selama permintaan dan dikirim sekali saat skrip selesai, dengan batas waktu
  * pendek, sehingga tindakan admin/warga tidak ikut gagal atau lambat. Setiap percobaan dicatat di
@@ -62,6 +65,11 @@ class PesanSatima
     public const WA_BAHASA     = 'satima_notif_wa_bahasa';
     public const EMAIL_AKTIF   = 'satima_notif_email_aktif';
     public const TANPA_APLIKASI = 'satima_notif_hanya_tanpa_aplikasi';
+    public const WA_WARGA       = 'satima_notif_wa_warga';
+    public const WARGA_TANPA_APLIKASI = 'satima_notif_warga_tanpa_aplikasi';
+
+    /** Kabar yang sama ke nomor yang sama tidak dikirim ulang dalam rentang ini (mis. admin membuka Periksa berkali-kali). */
+    public const JEDA_ULANG_JAM = 12;
 
     /** Setelan yang memuat rahasia: disembunyikan dari view inti (SettingAplikasi::$sensitiveKeys). */
     public const RAHASIA = [self::WA_TOKEN, self::WA_SECRET];
@@ -77,8 +85,10 @@ class PesanSatima
     /** @var array<string, string>|null */
     public static ?array $setelanUji = null;
 
-    /** @var list<array{kanal: string, user_id: int, tujuan: string, judul: string, isi: string, tautan: ?string}> */
+    /** @var list<array{kanal: string, user_id: int, tujuan: string, judul: string, isi: string, tautan: ?string, id_pend?: ?int}> */
     private static array $antrean = [];
+
+    private static ?bool $logPunyaIdPend = null;
 
     /** @var array<string, true> */
     private static array $sudah = [];
@@ -198,6 +208,44 @@ class PesanSatima
     public static function hanyaTanpaAplikasi(): bool
     {
         return self::setelan(self::TANPA_APLIKASI) !== '0';
+    }
+
+    /** null bila WA ke warga siap dipakai; selain itu alasan belum aktif. */
+    public static function waWargaBelumSiap(): ?string
+    {
+        if (($alasan = self::waBelumSiap()) !== null) {
+            return $alasan;
+        }
+
+        return self::setelan(self::WA_WARGA) === '0' ? 'WhatsApp ke warga dimatikan di pengaturan.' : null;
+    }
+
+    public static function wargaHanyaTanpaAplikasi(): bool
+    {
+        return self::setelan(self::WARGA_TANPA_APLIKASI) !== '0';
+    }
+
+    /**
+     * Data kontak warga: nama dan nomor WA dari kolom telepon data penduduk.
+     *
+     * @return object{id_pend: int, nama: string, nomor_wa: ?string, aplikasi: bool}|null
+     */
+    public static function penerimaWarga(int $idPend): ?object
+    {
+        if ($idPend <= 0) {
+            return null;
+        }
+        $p = DB::table('tweb_penduduk')->where('id', $idPend)->first(['id', 'nama', 'telepon']);
+        if (! $p) {
+            return null;
+        }
+
+        return (object) [
+            'id_pend'  => (int) $p->id,
+            'nama'     => (string) $p->nama,
+            'nomor_wa' => self::nomorWa($p->telepon),
+            'aplikasi' => PushSatima::wargaBerToken($idPend),
+        ];
     }
 
     // ------------------------------------------------------------------ penerima
@@ -347,6 +395,115 @@ class PesanSatima
             }
         }
 
+        self::daftarKirimSaatSelesai();
+
+        return $jumlah;
+    }
+
+    /**
+     * Antre WA untuk warga (pemilik akun Layanan Mandiri yang memakai browser). Dipanggil untuk setiap notifikasi
+     * Layanan Mandiri (log_notifikasi_mandiri) lewat NotifikasiPushObserver. Dilewati bila: WA/WA warga belum aktif,
+     * warga tidak punya nomor telepon yang sah, warga memakai aplikasi Android dengan push aktif (setelan "hanya
+     * warga tanpa aplikasi"), atau kabar yang sama sudah terkirim ke nomor itu dalam JEDA_ULANG_JAM jam terakhir.
+     *
+     * @return int jumlah pesan yang diantre (0 atau 1)
+     */
+    public static function keWarga(int $idPend, string $judul, string $isi, ?string $tautan = null, bool $paksa = false): int
+    {
+        if (self::waWargaBelumSiap() !== null) {
+            return 0;
+        }
+        $p = self::penerimaWarga($idPend);
+        if (! $p || $p->nomor_wa === null) {
+            return 0;
+        }
+        if (! $paksa && $p->aplikasi && self::wargaHanyaTanpaAplikasi()) {
+            return 0;
+        }
+
+        $judul  = mb_substr(trim(strip_tags($judul)), 0, 150);
+        $isi    = mb_substr(trim(preg_replace('/\s+/u', ' ', strip_tags($isi))), 0, 900);
+        $tautan = $tautan !== null && preg_match('#^https?://#i', $tautan) ? $tautan : null;
+        if ($judul === '' && $isi === '') {
+            return 0;
+        }
+
+        $kunci = 'wa|' . $p->nomor_wa . '|' . md5($judul . $isi);
+        if (isset(self::$sudah[$kunci]) || (! $paksa && self::baruTerkirim($p->nomor_wa, $judul))) {
+            return 0;
+        }
+        self::$sudah[$kunci] = true;
+        self::$antrean[]      = ['kanal' => 'wa', 'user_id' => 0, 'id_pend' => $p->id_pend, 'tujuan' => $p->nomor_wa, 'judul' => $judul, 'isi' => $isi, 'tautan' => $tautan];
+        self::daftarKirimSaatSelesai();
+
+        return 1;
+    }
+
+    /**
+     * Kirim WA uji sekarang ke warga (mengabaikan setelan "hanya warga tanpa aplikasi" dan jeda ulang).
+     *
+     * @return list<array{kanal: string, tujuan: string, berhasil: bool, keterangan: string}>
+     */
+    public static function ujiWarga(int $idPend): array
+    {
+        $p = self::penerimaWarga($idPend);
+        if (! $p || $p->nomor_wa === null || self::waBelumSiap() !== null) {
+            return [];
+        }
+
+        self::$antrean[] = [
+            'kanal'   => 'wa',
+            'user_id' => 0,
+            'id_pend' => $p->id_pend,
+            'tujuan'  => $p->nomor_wa,
+            'judul'   => 'Uji Notifikasi Layanan Mandiri',
+            'isi'     => 'Halo ' . $p->nama . ', ini pesan uji dari Layanan Mandiri (' . date('d-m-Y H:i') . '). Kabar permohonan surat Anda akan dikirim ke nomor ini.',
+            'tautan'  => self::tautanWarga(''),
+        ];
+
+        return self::kirimSekarang();
+    }
+
+    /**
+     * Halaman Layanan Mandiri untuk tautan WA warga, dari payload notifikasi (mis. /layanan, /layanan-mandiri/arsip-surat).
+     */
+    public static function tautanWarga(string $payload): ?string
+    {
+        if (preg_match('#^https?://#i', $payload)) {
+            return $payload;
+        }
+
+        $rute = match (true) {
+            str_contains($payload, 'arsip')  => 'layanan-mandiri/arsip-surat',
+            str_contains($payload, 'pesan')  => 'layanan-mandiri/pesan-masuk',
+            default                          => 'layanan-mandiri/permohonan-surat',
+        };
+
+        try {
+            return function_exists('ci_route') ? (string) ci_route($rute) : null;
+        } catch (Throwable) {
+            return null;
+        }
+    }
+
+    /** Kabar berjudul sama sudah terkirim ke nomor ini dalam JEDA_ULANG_JAM jam terakhir? */
+    private static function baruTerkirim(string $tujuan, string $judul): bool
+    {
+        try {
+            return Schema::hasTable(self::TABEL_LOG) && DB::table(self::TABEL_LOG)
+                ->where('kanal', 'wa')
+                ->where('tujuan', $tujuan)
+                ->where('judul', mb_substr($judul, 0, 150))
+                ->where('berhasil', 1)
+                ->where('created_at', '>=', date('Y-m-d H:i:s', strtotime('-' . self::JEDA_ULANG_JAM . ' hours')))
+                ->exists();
+        } catch (Throwable) {
+            return false;
+        }
+    }
+
+    private static function daftarKirimSaatSelesai(): void
+    {
         if (self::$antrean !== [] && ! self::$terdaftar) {
             self::$terdaftar = true;
             register_shutdown_function(static function (): void {
@@ -357,8 +514,6 @@ class PesanSatima
                 }
             });
         }
-
-        return $jumlah;
     }
 
     /**
@@ -571,8 +726,9 @@ class PesanSatima
             }
             $sekarang = date('Y-m-d H:i:s');
             $config   = identitas('id');
+            self::$logPunyaIdPend ??= Schema::hasColumn(self::TABEL_LOG, 'id_pend');
             foreach ($hasil as $h) {
-                DB::table(self::TABEL_LOG)->insert([
+                $baris = [
                     'config_id'  => $config,
                     'user_id'    => $h['user_id'] ?: null,
                     'kanal'      => $h['kanal'],
@@ -581,7 +737,11 @@ class PesanSatima
                     'berhasil'   => $h['berhasil'] ? 1 : 0,
                     'keterangan' => mb_substr((string) $h['keterangan'], 0, 500),
                     'created_at' => $sekarang,
-                ]);
+                ];
+                if (self::$logPunyaIdPend) {
+                    $baris['id_pend'] = ($h['id_pend'] ?? null) ?: null;
+                }
+                DB::table(self::TABEL_LOG)->insert($baris);
                 if (! $h['berhasil']) {
                     self::catatGalat($h['kanal'] . ' ke ' . $h['tujuan'] . ': ' . $h['keterangan']);
                 }

@@ -16,6 +16,7 @@ use App\Models\LogNotifikasiAdmin;
 use App\Models\LogNotifikasiMandiri;
 use Illuminate\Database\Eloquent\Model;
 use Modules\SuratTte\Services\KabarStaf;
+use Modules\SuratTte\Services\Notifikasi\PesanSatima;
 use Modules\SuratTte\Services\PushSatima;
 use Throwable;
 
@@ -23,8 +24,9 @@ defined('BASEPATH') || exit('No direct script access allowed');
 
 /**
  * Teruskan notifikasi yang dicatat OpenSID (log_notifikasi_mandiri untuk warga, log_notifikasi_admin untuk
- * pengguna) ke aplikasi Android Satima sebagai push; notifikasi pengguna juga lewat WhatsApp/email (PesanSatima). Semua sumber inti (permohonan surat, balasan pesan,
- * surat ber-TTE) dan modul tertangkap tanpa mengubah controller inti.
+ * pengguna) ke aplikasi Android Satima sebagai push, dan lewat WhatsApp/email (PesanSatima): pengguna ke WA/email,
+ * warga ke WA nomor telepon data penduduk (warga yang memakai Layanan Mandiri lewat browser). Semua sumber inti
+ * (permohonan surat, balasan pesan, surat siap diambil/ber-TTE) dan modul tertangkap tanpa mengubah controller inti.
  */
 class NotifikasiPushObserver
 {
@@ -40,6 +42,12 @@ class NotifikasiPushObserver
 
             if ($log instanceof LogNotifikasiMandiri) {
                 PushSatima::keWarga((int) $log->id_user_mandiri, $judul, $isi, $data);
+
+                try {
+                    PesanSatima::keWarga((int) $log->id_user_mandiri, $judul, $isi, PesanSatima::tautanWarga((string) ($log->payload ?? '')));
+                } catch (Throwable $e) {
+                    log_message('error', 'SuratTte WA warga: ' . $e->getMessage());
+                }
             } elseif ($log instanceof LogNotifikasiAdmin) {
                 // Push + WhatsApp/email (pengguna iPhone atau tanpa aplikasi tetap mendapat kabar).
                 KabarStaf::kirim([(int) $log->id_user], $judul, $isi, $data, self::tautanAdmin((string) ($log->payload ?? '')));
