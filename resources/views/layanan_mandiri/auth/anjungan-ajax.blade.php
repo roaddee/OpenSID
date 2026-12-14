@@ -24,13 +24,14 @@
                     },
                     success: function(data) {
                         if (data.is_anjungan) {
-                            $('#anjungan-button-container').html(`
-                                <div class="form-group">
-                                    <a href="{{ route('anjungan.index') }}">
-                                        <button type="button" class="btn btn-block bg-green"><b>ANJUNGAN</b></button>
-                                    </a>
-                                </div>
-                            `);
+                            // Satima: tombol Anjungan bergaya tampilan baru, ditambahkan ke deretan tombol
+                            const wadah = $('#anjungan-button-container');
+                            if (wadah.children().length === 1) {
+                                wadah.addClass('sl-actions-2');
+                            }
+                            wadah.append(
+                                `<a href="{{ route('anjungan.index') }}" class="btn sl-btn sl-btn-ghost">@include('admin.layouts.components.ikon', ['n' => 'monitor']) Anjungan</a>`
+                            );
                         }
                     },
                     error: function(xhr, status, error) {

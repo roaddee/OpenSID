@@ -41,6 +41,11 @@ Route::group('layanan-mandiri', ['namespace' => 'fmandiri'], static function ():
     Route::get('/', static function (): void {
         redirect(route('anjungan.index'));
     });
+    // Satima: PWA Layanan Mandiri (publik; diminta peramban sebelum warga masuk)
+    Route::get('/manifest.webmanifest', 'Pwa@manifest')->name('layanan-mandiri.pwa.manifest');
+    Route::get('/sw.js', 'Pwa@sw')->name('layanan-mandiri.pwa.sw');
+    Route::get('/offline', 'Pwa@offline')->name('layanan-mandiri.pwa.offline');
+    Route::get('/ikon-aplikasi/{ukuran?}/{jenis?}', 'Pwa@ikon')->name('layanan-mandiri.pwa.ikon');
     Route::get('/masuk', 'auth/AuthenticatedSessionController@create')->name('layanan-mandiri.masuk.index');
     Route::post('/cek', 'auth/AuthenticatedSessionController@store')->name('layanan-mandiri.masuk.cek');
     Route::post('/cek-anjungan-ajax', 'auth/AuthenticatedSessionController@cekAnjunganAjax')->name('layanan-mandiri.cek-anjungan-ajax');

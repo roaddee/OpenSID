@@ -1,49 +1,53 @@
 @extends('layanan_mandiri.auth.index')
 
+@php
+    $kb = jecho($cek_anjungan['keyboard'] == 1, true, 'kbvnumber');
+@endphp
+
 @section('content')
-    <form id="validasi" autocomplete="off" action="{{ $form_action }}" method="post" class="login-form">
-        <div class="form-group form-login">
-            <input type="text" autocomplete="off" class="form-control angka required {!! jecho($cek_anjungan['keyboard'] == 1, true, 'kbvnumber') !!}" name="nik" maxlength="16" placeholder="NIK">
+    <form id="validasi" autocomplete="off" action="{{ $form_action }}" method="post" class="login-form sl-form">
+        <div class="form-group form-login sl-field">
+            <label for="nik" class="sl-label">NIK</label>
+            <div class="sl-input">
+                @include('admin.layouts.components.ikon', ['n' => 'id', 'k' => 'sl-input-ikon'])
+                <input type="text" inputmode="numeric" autocomplete="off" id="nik" class="form-control angka required {!! $kb !!}" name="nik" maxlength="16" placeholder="16 digit sesuai KTP">
+            </div>
         </div>
         {{-- Hidden input for UUID from local storage --}}
         <input type="hidden" name="anjungan_uuid" id="anjungan_uuid">
-        <div class="form-group form-login">
-            <input
-                type="password"
-                autocomplete="off"
-                class="form-control angka required {!! jecho($cek_anjungan['keyboard'] == 1, true, 'kbvnumber') !!}"
-                name="password"
-                placeholder="PIN"
-                id="pin"
-                maxlength="6"
-            >
-        </div>
-        <div class="form-group">
-            <center><input type="checkbox" id="checkbox" style="display: initial;"> <label for="checkbox">Tampilkan PIN</label></center>
-        </div>
-        <div class="form-group">
-            <button type="submit" class="btn btn-block bg-green"><b>MASUK</b></button>
-        </div>
-        <div class="form-group">
-            <a href="{{ site_url('layanan-mandiri/masuk-ektp') }}">
-                <button type="button" class="btn btn-block bg-green"><b>MASUK DENGAN E-KTP</b></button>
-            </a>
-        </div>
-        @if (setting('tampilkan_pendaftaran'))
-            <div class="form-group">
-                <a href="{{ site_url('layanan-mandiri/daftar') }}">
-                    <button type="button" class="btn btn-block bg-green"><b>DAFTAR</b></button>
-                </a>
+        <div class="form-group form-login sl-field">
+            <div class="sl-label-row">
+                <label for="pin" class="sl-label">PIN</label>
+                <a href="{{ site_url('layanan-mandiri/lupa-pin') }}" class="sl-link">Lupa PIN?</a>
             </div>
-        @endif
+            <div class="sl-input">
+                @include('admin.layouts.components.ikon', ['n' => 'lock', 'k' => 'sl-input-ikon'])
+                <input
+                    type="password"
+                    inputmode="numeric"
+                    autocomplete="off"
+                    class="form-control angka required sl-pin {!! $kb !!}"
+                    name="password"
+                    placeholder="6 digit"
+                    id="pin"
+                    maxlength="6"
+                >
+                <button type="button" class="sl-eye" id="checkbox" aria-label="Tampilkan PIN" aria-pressed="false">@include('admin.layouts.components.ikon', ['n' => 'eye', 'k' => 'sl-eye-on'])@include('admin.layouts.components.ikon', ['n' => 'eye-off', 'k' => 'sl-eye-off'])</button>
+            </div>
+        </div>
         <div class="form-group">
-            <a href="{{ site_url('layanan-mandiri/lupa-pin') }}">
-                <button type="button" class="btn btn-block bg-green"><b>LUPA PIN</b></button>
-            </a>
+            <button type="submit" class="btn sl-btn sl-btn-primary">Masuk</button>
         </div>
-        <div id="anjungan-button-container">
-            {{-- Tombol Anjungan akan dimuat di sini oleh JavaScript --}}
+
+        <div class="sl-divider"><span>atau</span></div>
+
+        <div class="sl-actions" id="anjungan-button-container">
+            <a href="{{ site_url('layanan-mandiri/masuk-ektp') }}" class="btn sl-btn sl-btn-ghost">@include('admin.layouts.components.ikon', ['n' => 'card']) Masuk dengan e-KTP</a>
         </div>
+
+        @if (setting('tampilkan_pendaftaran'))
+            <p class="sl-switch">Belum punya akun? <a href="{{ site_url('layanan-mandiri/daftar') }}">Daftar di sini</a></p>
+        @endif
     </form>
 @endsection
 
@@ -56,11 +60,9 @@
         $('document').ready(function() {
             var pass = $("#pin");
             $('#checkbox').click(function() {
-                if (pass.attr('type') === "password") {
-                    pass.attr('type', 'text');
-                } else {
-                    pass.attr('type', 'password')
-                }
+                var tampil = pass.attr('type') === 'password';
+                pass.attr('type', tampil ? 'text' : 'password');
+                $(this).attr('aria-pressed', tampil).attr('aria-label', tampil ? 'Sembunyikan PIN' : 'Tampilkan PIN');
             });
         });
     </script>
