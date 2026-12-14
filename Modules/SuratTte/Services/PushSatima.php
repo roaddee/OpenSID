@@ -175,6 +175,21 @@ class PushSatima
     }
 
     /**
+     * Apakah warga ini benar-benar bisa menerima push (push aktif + aplikasi warga terpasang dengan token FCM yang
+     * masih berlaku). Dipakai notifikasi WA warga untuk melewati yang sudah mendapat push.
+     */
+    public static function wargaBerToken(int $idPend): bool
+    {
+        if ($idPend <= 0 || ! self::aktif()) {
+            return false;
+        }
+
+        $akun = DB::table('tweb_penduduk_mandiri')->where('id_pend', $idPend)->pluck('id')->all();
+
+        return self::tokenFcm((new ApiWarga())->getMorphClass(), $akun) !== [];
+    }
+
+    /**
      * Kirim sekarang juga (dipakai perintah uji); pesan antrean ikut terkirim.
      *
      * @return array{terkirim: int, gagal: list<string>}

@@ -184,6 +184,26 @@ class SettingSeeder extends Seeder
                 'attribute'  => json_encode(['class' => 'required']),
                 'kategori'   => $k,
             ],
+            [
+                'judul'      => 'Kirim WhatsApp ke Warga',
+                'key'        => PesanSatima::WA_WARGA,
+                'value'      => StatusEnum::YA,
+                'keterangan' => 'Ya: kabar permohonan surat Layanan Mandiri juga dikirim ke WA warga (nomor telepon data penduduk), untuk warga yang memakai browser. Perlu WhatsApp aktif.',
+                'jenis'      => 'select-array',
+                'option'     => json_encode(StatusEnum::all()),
+                'attribute'  => json_encode(['class' => 'required']),
+                'kategori'   => $k,
+            ],
+            [
+                'judul'      => 'WA Warga Hanya untuk yang Tanpa Aplikasi',
+                'key'        => PesanSatima::WARGA_TANPA_APLIKASI,
+                'value'      => StatusEnum::YA,
+                'keterangan' => 'Ya: WA tidak dikirim ke warga yang sudah menerima push aplikasi Android Satima, agar hemat kuota. Tidak: semua warga bernomor WA dikirimi.',
+                'jenis'      => 'select-array',
+                'option'     => json_encode(StatusEnum::all()),
+                'attribute'  => json_encode(['class' => 'required']),
+                'kategori'   => $k,
+            ],
         ];
     }
 }

@@ -23,10 +23,11 @@ use Throwable;
  *   php artisan satima:uji-notifikasi                      (status gateway WA dan SMTP)
  *   php artisan satima:uji-notifikasi --user=kadus_kaja     (kirim pesan uji ke WA + email akun ini)
  *   php artisan satima:uji-notifikasi --user=admin --kanal=wa
+ *   php artisan satima:uji-notifikasi --nik=5103...       (kirim WA uji ke warga, nomor dari data penduduk)
  */
 class UjiNotifikasi extends Command
 {
-    protected $signature = 'satima:uji-notifikasi {--user= : nama pengguna perangkat desa} {--kanal= : wa atau email (bawaan keduanya)}';
+    protected $signature = 'satima:uji-notifikasi {--user= : nama pengguna perangkat desa} {--kanal= : wa atau email (bawaan keduanya)} {--nik= : NIK warga untuk WA uji Layanan Mandiri}';
 
     protected $description = 'Periksa gateway WhatsApp / SMTP dan kirim pesan uji ke perangkat desa.';
 
@@ -45,6 +46,30 @@ class UjiNotifikasi extends Command
         $email   = PesanSatima::emailBelumSiap();
         $wa === null ? $this->info('WhatsApp: aktif lewat ' . $gateway::nama() . '.') : $this->warn('WhatsApp: ' . $wa);
         $email === null ? $this->info('Email: aktif lewat SMTP ' . PesanSatima::setelanSmtp()['host'] . '.') : $this->warn('Email: ' . $email);
+
+        $wargaBelum = PesanSatima::waWargaBelumSiap();
+        $wargaBelum === null ? $this->info('WhatsApp warga: aktif' . (PesanSatima::wargaHanyaTanpaAplikasi() ? ' (hanya warga tanpa aplikasi).' : '.')) : $this->warn('WhatsApp warga: ' . $wargaBelum);
+
+        $nik = preg_replace('/\D+/', '', (string) $this->option('nik'));
+        if ($nik !== '') {
+            $idPend = (int) DB::table('tweb_penduduk')->where('nik', $nik)->value('id');
+            $p      = $idPend ? PesanSatima::penerimaWarga($idPend) : null;
+            if (! $p) {
+                $this->error("Penduduk NIK {$nik} tidak ditemukan.");
+
+                return self::FAILURE;
+            }
+            $this->line("Warga {$p->nama}: WA " . ($p->nomor_wa ?? '-') . ($p->aplikasi ? ' (memakai aplikasi)' : '') . '.');
+            $hasil = PesanSatima::ujiWarga($idPend);
+            if ($hasil === []) {
+                $this->warn('Tidak ada yang dikirim (WhatsApp belum aktif atau warga belum punya nomor telepon).');
+
+                return self::FAILURE;
+            }
+            $hasil[0]['berhasil'] ? $this->info('WhatsApp ke ' . $hasil[0]['tujuan'] . ': terkirim.') : $this->error('WhatsApp ke ' . $hasil[0]['tujuan'] . ': gagal: ' . $hasil[0]['keterangan']);
+
+            return $hasil[0]['berhasil'] ? self::SUCCESS : self::FAILURE;
+        }
 
         $user = (string) $this->option('user');
         if ($user === '') {
