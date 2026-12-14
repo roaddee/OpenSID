@@ -73,5 +73,5 @@ Route::group('surat_tte_notifikasi', ['namespace' => 'SuratTte/BackEnd'], static
     Route::get('/', 'SuratTteNotifikasiController@index')->name('surat_tte_notifikasi.index');
     Route::post('/atur/{id}/{kanal}/{nyala}', 'SuratTteNotifikasiController@atur')->name('surat_tte_notifikasi.atur');
     Route::post('/uji/{id}', 'SuratTteNotifikasiController@uji')->name('surat_tte_notifikasi.uji');
-    Route::post('/uji-warga', 'SuratTteNotifikasiController@ujiWarga')->name('surat_tte_notifikasi.uji_warga');
+    Route::post('/uji_warga', 'SuratTteNotifikasiController@uji_warga')->name('surat_tte_notifikasi.uji_warga');
 });
