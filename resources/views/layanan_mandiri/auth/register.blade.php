@@ -1,44 +1,13 @@
 @extends('layanan_mandiri.auth.index')
 
-@push('style')
-<style>
-    .login-form .form-control {
-        height: 38px;
-    }
-
-    .login-form .input-group .form-control {
-        height: 38px;
-    }
-
-    .login-form .input-group-addon {
-        min-width: 40px;
-        text-align: center;
-    }
-    
-    .login-form input[type="file"] {
-        margin-left: 0 !important;
-    }
-
-    @media (max-width: 768px) {
-        .login-form .row {
-            margin-left: 0;
-            margin-right: 0;
-        }
-
-        .login-form .input-group {
-            width: 100%;
-        }
-
-        .login-form .input-group-addon {
-            width: 40px;
-        }
-    }
-</style>
-@endpush
+@section('judul', 'Daftar akun')
+@section('keterangan', '')
+@section('tanpa_catatan', '1')
+@section('lebar', '1')
 
 @section('content')
     <form id="validasi" action="<?= $form_action ?>" method="post" class="login-form" enctype="multipart/form-data">
-        <h3><strong>PENDAFTARAN AKUN LAYANAN MANDIRI</strong></h3>
+        
         <div class="row">
             <div class="col-xs-12 col-md-6">
                 <div class="form-group">

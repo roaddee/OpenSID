@@ -293,6 +293,21 @@ class TitikSuratModul extends TitikSurat
         return $aksi;
     }
 
+    public function posisiPermohonanWarga(PermohonanSurat $permohonan): ?array
+    {
+        $tte = $permohonan->id ? SuratTte::where('permohonan_id', $permohonan->id)->first() : null;
+        if (! $tte instanceof SuratTte) {
+            return null;
+        }
+
+        $posisi          = $tte->tahap->posisiWarga($tte->dusun, $permohonan->alasan);
+        $posisi['unduh'] = $tte->tahap->berTte() && $tte->log_surat_id
+            ? site_url("layanan-mandiri/surat/cetak/{$tte->log_surat_id}")
+            : null;
+
+        return $posisi;
+    }
+
     /**
      * Baris modul untuk log_surat ini (tidak bergantung pada format yang masih aktif).
      */

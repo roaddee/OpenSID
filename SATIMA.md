@@ -531,3 +531,32 @@ kosong, dan jelajahi halaman admin dalam mode development (`CI_ENV=development`)
 Premium v2601.0.2 sehingga tidak membawa perbaikan keamanan 2607.0.1 & 2607.0.2, butuh PHP ≥ 8.2, sistem
 migrasi baru, dan membuang modul Anjungan/Pelanggan/BukuTamu. (Zip 2709 berbeda: lini umum setelah 2609, membawa
 perbaikan keamanan, rute rentan lama `dokumen_web`/`tampil` tidak kembali — tetapi tetap pra-rilis.)
+
+## Tampilan baru Layanan Mandiri + PWA (14 Des 2026)
+
+Tampilan Layanan Mandiri dari `satima-umum-perjuangan` (halaman masuk/daftar/lupa PIN/e-KTP, kerangka halaman warga
+dengan menu samping + bilah tab bawah di HP, beranda warga baru) di-port ke 2709 dengan 3-way merge per berkas:
+
+| Perubahan | Catatan port ke 2709 |
+|---|---|
+| CSS & huruf (`satima-login.css`, `satima-mandiri.css`, `satima-font.css`, Plus Jakarta Sans, `terasering.svg`) | ke `public/assets/…`; preload huruf memakai `asset('fonts/…')` |
+| komponen `admin.layouts.components.ikon` | diambil apa adanya |
+| tombol Anjungan | tetap mekanisme 2709 (`anjungan-ajax`), tombolnya kini bergaya `sl-btn` dan ditambahkan ke deretan tombol |
+| notifikasi paksa ganti sandi 2709 (`force_change_password_penduduk`) | tetap ada di kerangka baru |
+| Beranda warga | permohonan jalur TTE menampilkan posisi Langkah 1–4 + tombol **Unduh surat** lewat `TitikSurat::posisiPermohonanWarga()` (bawaan null; diisi modul SuratTte). Sapaan melewati penanda nama Bali (I, Ni, Gede, Wayan, …) |
+
+**PWA** (bisa dipasang di layar utama Android & iPhone):
+
+| Bagian | Isi |
+|---|---|
+| `fmandiri/Pwa` + rute di `Routes/Web/mandiri.php` | `layanan-mandiri/manifest.webmanifest`, `sw.js`, `offline`, `ikon-aplikasi/{180,192,512}[/maskable]` — publik |
+| Ikon | dibuat dari logo desa dengan GD (latar putih; maskable: latar hijau + zona aman), ETag + cache 1 minggu |
+| Service worker | `public/assets/js/satima-mandiri-sw.js`. Halaman warga TIDAK di-cache (data pribadi); tanpa sinyal → halaman luring. Aset `/assets/` stale-while-revalidate. Naikkan `Pwa::VERSI_CACHE` bila strategi berubah |
+| iPhone | `apple-touch-icon`, `apple-mobile-web-app-*`, `viewport-fit=cover` + ruang aman poni (`satima-pwa.css`); kotak petunjuk "Bagikan → Tambahkan ke Layar Utama" |
+| Android | tombol **Pasang** dari `beforeinstallprompt`; kotak ajakan hanya di halaman setelah masuk, bisa ditutup (muncul lagi 14 hari) |
+| Anjungan | service worker & ajakan pasang tidak dipakai di anjungan (perangkat bersama) |
+
+Jalur manifest/cakupan dihitung dari alamat yang sedang dibuka (dengan/tanpa `index.php`, subfolder). PWA butuh HTTPS
+(kecuali localhost). Diuji di PHP 8.5.4 + MariaDB: masuk, beranda (termasuk surat TTE Langkah 1 & Siap Diunduh),
+surat, pesan, profil, daftar, e-KTP di ukuran iPhone 14, Pixel 7, dan desktop; service worker aktif dan halaman luring
+tampil saat tanpa koneksi.

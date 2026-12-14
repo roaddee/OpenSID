@@ -177,4 +177,15 @@ class TitikSurat
     {
         return null;
     }
+
+    /**
+     * Beranda Layanan Mandiri: posisi permohonan jalur TTE untuk kartu "Permohonan surat terakhir";
+     * null = tampilan bawaan (status permohonan inti).
+     *
+     * @return array{label: string, langkah: int, keterangan: string, unduh: ?string}|null
+     */
+    public function posisiPermohonanWarga(PermohonanSurat $permohonan): ?array
+    {
+        return null;
+    }
 }
