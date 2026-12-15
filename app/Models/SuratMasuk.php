@@ -157,6 +157,23 @@ class SuratMasuk extends BaseModel
         }
     }
 
+    /**
+     * Satima: Nomor Item Arsip berikutnya = urutan per kode klasifikasi dalam tahun tanggal surat (0001, 0002, ...).
+     * Diambil dari nomor terbesar yang sudah ada, jadi tidak bentrok bila ada surat yang dihapus.
+     */
+    public static function nomorItemArsipBerikutnya(?string $kode, $tahun, $kecualiId = null): string
+    {
+        $terbesar = static::query()
+            ->where('kode_surat', (string) $kode)
+            ->when($tahun, static fn ($q) => $q->whereYear('tanggal_surat', $tahun))
+            ->when($kecualiId, static fn ($q) => $q->where('id', '!=', $kecualiId))
+            ->pluck('nomor_item_arsip')
+            ->map(static fn ($nomor) => ctype_digit((string) $nomor) ? (int) $nomor : 0)
+            ->max() ?? 0;
+
+        return str_pad((string) ($terbesar + 1), 4, '0', STR_PAD_LEFT);
+    }
+
     public function scopeTahun($query)
     {
         return $query->selectRaw('YEAR(tanggal_surat) as tahun')->distinct()->orderBy('tahun', 'desc');

@@ -100,7 +100,10 @@
             <div class="form-group">
                 <label class="col-sm-3 control-label" for="nomor_item_arsip">Nomor Item Arsip</label>
                 <div class="col-sm-3">
-                    <input id="nomor_item_arsip" name="nomor_item_arsip" maxlength="16" class="form-control input-sm" type="text" placeholder="Nomor Item Arsip" value="{{ $surat_masuk['nomor_item_arsip'] ?? '' }}">
+                    <input id="nomor_item_arsip" name="nomor_item_arsip" maxlength="16" class="form-control input-sm" type="text" placeholder="Otomatis" value="{{ $surat_masuk['nomor_item_arsip'] ?? '' }}">
+                </div>
+                <div class="col-sm-5">
+                    <span class="help-block" style="margin: 5px 0 0;">Terisi otomatis berurutan per Kode/Klasifikasi dalam tahun Tanggal Surat (0001, 0002, ...). Boleh diubah.</span>
                 </div>
             </div>
             <div class="form-group">
@@ -219,6 +222,38 @@
         });
 
         $("#msg_disposisi").hide();
+
+        // Satima: Nomor Item Arsip otomatis per kode klasifikasi + tahun tanggal surat
+        let nomorItemDiubahManual = false;
+        const awalItem = { kode: $('#kode_surat').val(), tahun: ($('#tgl_2').val() || '').slice(-4), nomor: $('#nomor_item_arsip').val() };
+        $('#nomor_item_arsip').on('input', function () {
+            nomorItemDiubahManual = $(this).val().trim() !== '';
+        });
+        function usulkanNomorItemArsip() {
+            const kode = $('#kode_surat').val();
+            if (!kode || nomorItemDiubahManual) {
+                return;
+            }
+            // Kode & tahun kembali seperti semula: pakai nomor yang sudah tersimpan
+            if (awalItem.nomor && kode === awalItem.kode && ($('#tgl_2').val() || '').slice(-4) === awalItem.tahun) {
+                $('#nomor_item_arsip').val(awalItem.nomor);
+                return;
+            }
+            $.get('{{ site_url('surat_masuk/nomor_item_arsip') }}', {
+                kode_surat: kode,
+                tanggal_surat: $('#tgl_2').val(),
+                id: '{{ $surat_masuk['id'] ?? '' }}'
+            }, function (hasil) {
+                if (hasil && hasil.nomor) {
+                    $('#nomor_item_arsip').val(hasil.nomor);
+                }
+            }, 'json');
+        }
+        $('#kode_surat').on('change', usulkanNomorItemArsip);
+        $('#tgl_2').on('change changeDate dp.change', usulkanNomorItemArsip);
+        if ($('#nomor_item_arsip').val().trim() === '') {
+            usulkanNomorItemArsip();
+        }
 
         // Hide error saat checkbox disposisi diubah
         $('input[name="disposisi_kepada[]"]').on('change', function () {
