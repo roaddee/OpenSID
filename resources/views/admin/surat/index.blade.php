@@ -22,6 +22,9 @@
 
         {!! form_open($formAction, 'id="validasi"') !!}
         <div class="box-body">
+            @if (\App\Satima\SuratTte\TitikSurat::pakai()->aktif())
+                <p class="small text-muted"><span class="satima-tte-legenda"></span> Baris berlatar hijau = surat lewat Surat TTE Kabupaten (nomor dari e-Surat).</p>
+            @endif
             <div class="table-responsive">
                 <table class="table table-bordered table-hover tabel-daftar" id="tabeldata">
                     <thead class="bg-gray">
@@ -40,6 +43,15 @@
         </form>
     </div>
 @endsection
+
+@push('css')
+    <style>
+        /* Satima: surat jalur Surat TTE Kabupaten */
+        #tabeldata tr.satima-tte-row > td { background-color: #d4f5dc !important; }
+        #tabeldata tr.satima-tte-row:hover > td { background-color: #bfeccb !important; }
+        .satima-tte-legenda { display: inline-block; width: 14px; height: 14px; background: #d4f5dc; border: 1px solid #8fd19e; vertical-align: middle; margin-right: 4px; }
+    </style>
+@endpush
 
 @push('scripts')
     <script>
@@ -120,7 +132,9 @@
                 ],
                 pageLength: 25,
                 createdRow: function(row, data, dataIndex) {
-                    if (data.jenis == 2 || data.jenis == 4) {
+                    if (data.satima_tte) {
+                        $(row).addClass('satima-tte-row');
+                    } else if (data.jenis == 2 || data.jenis == 4) {
                         $(row).addClass('select-row');
                     }
                 }

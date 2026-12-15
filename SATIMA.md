@@ -560,3 +560,15 @@ Jalur manifest/cakupan dihitung dari alamat yang sedang dibuka (dengan/tanpa `in
 (kecuali localhost). Diuji di PHP 8.5.4 + MariaDB: masuk, beranda (termasuk surat TTE Langkah 1 & Siap Diunduh),
 surat, pesan, profil, daftar, e-KTP di ukuran iPhone 14, Pixel 7, dan desktop; service worker aktif dan halaman luring
 tampil saat tanpa koneksi.
+
+### Perapian menu & form cetak (15 Des 2026)
+
+**Ada migrasi** (modul `2026_12_15_000011`, `Migrasi_2026121581`, VERSI_DATABASE 2026121581):
+
+- Menu **Absen Aplikasi** (`surat_tte_absen`) pindah dari Surat TTE Kabupaten ke menu bawaan **Kehadiran**
+  (`ModulSeeder::SLUG_INDUK_ABSEN`). Grup yang punya akses Absen Aplikasi tetapi belum punya baris akses induk
+  Kehadiran diberi akses Baca ke induk itu (`GrupAdminSeeder`).
+- Form Cetak Surat admin, kolom **Nomor dari e-Surat kabupaten**: kini wajib diisi sebelum tombol **Lanjut**
+  (validasi di browser), teks bantuan "Wajib Diisi sebelum Klik Lanjut". Pemeriksaan sebelum Cetak PDF tetap ada.
+- Daftar **Cetak Layanan Surat**: baris format surat jalur Surat TTE Kabupaten berlatar hijau (kolom datatables
+  `satima_tte` dari `TitikSurat::jalurTte`), dengan keterangan warna di atas tabel.
