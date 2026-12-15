@@ -1095,6 +1095,8 @@ Route::group('', ['namespace' => 'buku_umum'], static function (): void {
         Route::post('/cetak/{aksi?}', 'Surat_masuk@cetak')->name('buku-umum.surat_masuk.cetak');
         Route::get('/berkas/{idSuratMasuk?}/{tipe?}', 'Surat_masuk@berkas')->name('buku-umum.surat_masuk.berkas');
         Route::post('/nomor_surat_duplikat', 'Surat_masuk@nomor_surat_duplikat')->name('buku-umum.surat_masuk.nomor_surat_duplikat');
+        // Satima: usulan Nomor Item Arsip otomatis
+        Route::get('/nomor_item_arsip', 'Surat_masuk@nomor_item_arsip')->name('buku-umum.surat_masuk.nomor_item_arsip');
     });
 });
 

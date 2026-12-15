@@ -205,7 +205,7 @@ class Surat_masuk extends Admin_Controller
         isCan('u');
 
         $data = $this->input->post(null);
-        $this->validasi($data);
+        $this->validasi($data, $id);
 
         if ($berkas = $this->uploadBerkas()) {
             $data['berkas_scan'] = $berkas;
@@ -386,6 +386,19 @@ class Surat_masuk extends Admin_Controller
         ambilBerkas($berkas, 'surat_masuk', '__sid__', LOKASI_ARSIP, $tipe == 1);
     }
 
+    /**
+     * Satima: usulan Nomor Item Arsip otomatis (per kode klasifikasi dan tahun tanggal surat).
+     */
+    public function nomor_item_arsip(): void
+    {
+        $tanggal = tgl_indo_in((string) $this->input->get('tanggal_surat'));
+        $tahun   = $tanggal ? date('Y', strtotime($tanggal)) : date('Y');
+
+        json([
+            'nomor' => SuratMasuk::nomorItemArsipBerikutnya((string) $this->input->get('kode_surat'), $tahun, $this->input->get('id') ?: null),
+        ]);
+    }
+
     public function nomor_surat_duplikat(): void
     {
         if ($_POST['nomor_urut'] == $_POST['nomor_urut_lama']) {
@@ -396,7 +409,7 @@ class Surat_masuk extends Admin_Controller
         echo $hasil ? 'false' : 'true';
     }
 
-    private function validasi(array &$data): void
+    private function validasi(array &$data, $id = null): void
     {
         // Normalkan tanggal
         $data['tanggal_penerimaan'] = tgl_indo_in($data['tanggal_penerimaan']);
@@ -411,7 +424,8 @@ class Surat_masuk extends Admin_Controller
         $teks = static fn ($nilai, ?int $panjang = null): ?string => ($nilai = trim(strip_tags((string) $nilai))) === ''
             ? null
             : ($panjang ? mb_substr($nilai, 0, $panjang) : $nilai);
-        $data['nomor_item_arsip']       = $teks($data['nomor_item_arsip'] ?? null, 16);
+        $data['nomor_item_arsip']       = $teks($data['nomor_item_arsip'] ?? null, 16)
+            ?? SuratMasuk::nomorItemArsipBerikutnya($data['kode_surat'] ?? null, $data['tanggal_surat'] ? date('Y', strtotime($data['tanggal_surat'])) : null, $id);
         $data['uraian_informasi_arsip'] = $teks($data['uraian_informasi_arsip'] ?? null);
         $data['jumlah_lembar']          = $teks(preg_replace('/\D/', '', (string) ($data['jumlah_lembar'] ?? '')), 4);
         $data['keterangan_arsip']       = $teks($data['keterangan_arsip'] ?? null, 10);
