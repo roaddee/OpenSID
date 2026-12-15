@@ -12,6 +12,19 @@
                 <input class="form-control input-sm pull-right required" id="tgl_1" name="tgl_cetak" type="text" value="{{ date('d-m-Y') }}">
             </div>
         </div>
+        @isset($unit_pengolah)
+            {{-- Satima: laporan Daftar Berkas surat masuk per unit pengolah --}}
+            <div class="form-group">
+                <label for="unit_pengolah">Unit Pengolah</label>
+                <select class="form-control input-sm" name="unit_pengolah" id="unit_pengolah">
+                    <option value="">Semua (satu {{ $aksi == 'unduh' ? 'lembar kerja' : 'halaman' }} per unit pengolah)</option>
+                    @foreach ($unit_pengolah as $id => $nama)
+                        <option value="{{ $id }}">{{ $nama }}</option>
+                    @endforeach
+                </select>
+                <p class="help-block">Unit pengolah = jabatan pada isian Disposisi Kepada.</p>
+            </div>
+        @endisset
         @if(isset($pamong))
             <div class="form-group">
                 <label for="pamong_ttd">Laporan Ditandatangani</label>
