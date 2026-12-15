@@ -115,6 +115,8 @@ class Surat extends Admin_Controller
                     return $aksi;
                 })
                 ->editColumn('lampiran', static fn ($row): string => kode_format($row->lampiran))
+                // Satima: tandai format surat jalur Surat TTE Kabupaten (baris berlatar hijau di daftar).
+                ->addColumn('satima_tte', static fn ($row): bool => \App\Satima\SuratTte\TitikSurat::pakai()->jalurTte((int) $row->id))
                 ->rawColumns(['aksi', 'template_surat'])
                 ->make();
         }

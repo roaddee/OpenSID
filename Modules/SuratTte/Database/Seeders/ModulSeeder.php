@@ -34,6 +34,11 @@ class ModulSeeder extends Seeder
     public const SLUG_ABSEN      = 'surat-tte-absen';
     public const SLUG_NOTIFIKASI = 'surat-tte-notifikasi';
 
+    /**
+     * Absen Aplikasi berada di menu bawaan Kehadiran (bukan di Surat TTE Kabupaten).
+     */
+    public const SLUG_INDUK_ABSEN = 'kehadiran';
+
     public function run(): void
     {
         Model::unguard();
@@ -100,9 +105,9 @@ class ModulSeeder extends Seeder
                 'slug'        => self::SLUG_ABSEN,
                 'url'         => 'surat_tte_absen',
                 'ikon'        => 'fa-camera',
-                'urut'        => 7,
+                'urut'        => 6,
                 'level'       => 2,
-                'parent_slug' => self::SLUG_INDUK,
+                'parent_slug' => self::SLUG_INDUK_ABSEN,
             ],
             [
                 'modul'       => 'Notifikasi WA & Email',

@@ -20,7 +20,7 @@ defined('BASEPATH') || exit('No direct script access allowed');
 
 class SuratTteAbsenController extends Admin_Controller
 {
-    public $modul_ini           = ModulSeeder::SLUG_INDUK;
+    public $modul_ini           = ModulSeeder::SLUG_INDUK_ABSEN;
     public $sub_modul_ini       = ModulSeeder::SLUG_ABSEN;
     public $kategori_pengaturan = 'Kehadiran';
     public $aliasController     = 'surat_tte_absen';
