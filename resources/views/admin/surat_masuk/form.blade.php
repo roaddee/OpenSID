@@ -96,6 +96,51 @@
                     ></input>
                 </div>
             </div>
+            {{-- Satima: isian arsip untuk laporan Daftar Berkas dan Isi Berkas --}}
+            <div class="form-group">
+                <label class="col-sm-3 control-label" for="nomor_item_arsip">Nomor Item Arsip</label>
+                <div class="col-sm-3">
+                    <input id="nomor_item_arsip" name="nomor_item_arsip" maxlength="16" class="form-control input-sm" type="text" placeholder="Nomor Item Arsip" value="{{ $surat_masuk['nomor_item_arsip'] ?? '' }}">
+                </div>
+            </div>
+            <div class="form-group">
+                <label class="col-sm-3 control-label" for="uraian_informasi_arsip">Uraian Informasi Arsip</label>
+                <div class="col-sm-8">
+                    <textarea id="uraian_informasi_arsip" name="uraian_informasi_arsip" class="form-control input-sm" placeholder="Contoh: Surat dari BPN Nomor AT.02.01/697 tentang Rapat Kegiatan" rows="3">{{ $surat_masuk['uraian_informasi_arsip'] ?? '' }}</textarea>
+                </div>
+            </div>
+            <div class="form-group">
+                <label class="col-sm-3 control-label" for="tingkat_perkembangan">Tingkat Perkembangan</label>
+                <div class="col-sm-3">
+                    <select id="tingkat_perkembangan" name="tingkat_perkembangan" class="form-control input-sm">
+                        @foreach (\App\Models\SuratMasuk::TINGKAT_PERKEMBANGAN as $pilihan)
+                            <option value="{{ $pilihan }}" @selected((($surat_masuk['tingkat_perkembangan'] ?? null) ?: 'Asli') == $pilihan)>{{ $pilihan }}</option>
+                        @endforeach
+                    </select>
+                </div>
+            </div>
+            <div class="form-group">
+                <label class="col-sm-3 control-label" for="jumlah_lembar">Jumlah (lembar)</label>
+                <div class="col-sm-2">
+                    <input id="jumlah_lembar" name="jumlah_lembar" maxlength="4" class="form-control input-sm digits" type="text" placeholder="Jumlah" value="{{ $surat_masuk['jumlah_lembar'] ?? '' }}">
+                </div>
+            </div>
+            <div class="form-group">
+                <label class="col-sm-3 control-label" for="kategori_arsip">Kategori Arsip</label>
+                <div class="col-sm-3">
+                    <select id="kategori_arsip" name="kategori_arsip" class="form-control input-sm">
+                        @foreach (\App\Models\SuratMasuk::KATEGORI_ARSIP as $pilihan)
+                            <option value="{{ $pilihan }}" @selected((($surat_masuk['kategori_arsip'] ?? null) ?: 'Terbuka') == $pilihan)>{{ $pilihan }}</option>
+                        @endforeach
+                    </select>
+                </div>
+            </div>
+            <div class="form-group">
+                <label class="col-sm-3 control-label" for="keterangan_arsip">Keterangan</label>
+                <div class="col-sm-3">
+                    <input id="keterangan_arsip" name="keterangan_arsip" maxlength="10" class="form-control input-sm" type="text" placeholder="Contoh: Baik" value="{{ $surat_masuk['keterangan_arsip'] ?? '' }}">
+                </div>
+            </div>
             <div class="form-group">
                 <label class="col-sm-3 control-label" for="tanggal_surat">Tanggal Surat</label>
                 <div class="col-sm-3">

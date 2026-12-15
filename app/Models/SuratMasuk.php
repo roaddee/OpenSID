@@ -55,6 +55,12 @@ defined('BASEPATH') || exit('No direct script access allowed');
  * @property string|null $isi_disposisi
  * @property string|null $berkas_scan
  * @property string|null $lokasi_arsip
+ * @property string|null $nomor_item_arsip
+ * @property string|null $uraian_informasi_arsip
+ * @property string|null $tingkat_perkembangan
+ * @property string|null $jumlah_lembar
+ * @property string|null $kategori_arsip
+ * @property string|null $keterangan_arsip
  * @method static \Illuminate\Database\Eloquent\Builder<static>|SuratMasuk arsipFisikSuratMasuk()
  * @method static \Illuminate\Database\Eloquent\Builder<static>|SuratMasuk autocomplete()
  * @method static \Illuminate\Database\Eloquent\Builder<static>|SuratMasuk newModelQuery()
@@ -112,7 +118,21 @@ class SuratMasuk extends BaseModel
         'isi_disposisi',
         'berkas_scan',
         'lokasi_arsip',
+        // Satima: isian arsip untuk laporan Daftar Berkas dan Isi Berkas
+        'nomor_item_arsip',
+        'uraian_informasi_arsip',
+        'tingkat_perkembangan',
+        'jumlah_lembar',
+        'kategori_arsip',
+        'keterangan_arsip',
     ];
+
+    /**
+     * Satima: pilihan isian arsip.
+     */
+    public const TINGKAT_PERKEMBANGAN = ['Asli', 'Copy'];
+
+    public const KATEGORI_ARSIP = ['Terbuka', 'Tertutup'];
 
     public static function boot(): void
     {

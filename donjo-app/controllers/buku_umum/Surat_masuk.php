@@ -41,7 +41,11 @@ use App\Models\LogSurat;
 use App\Models\Pamong;
 use App\Models\RefJabatan;
 use App\Models\SuratMasuk;
+use App\Satima\AgendaSuratMasuk\DaftarBerkas;
+use App\Satima\AgendaSuratMasuk\UnduhExcel;
 use Illuminate\Support\Facades\View;
+use Spipu\Html2Pdf\Exception\Html2PdfException;
+use Spipu\Html2Pdf\Html2Pdf;
 
 defined('BASEPATH') || exit('No direct script access allowed');
 
@@ -285,33 +289,88 @@ class Surat_masuk extends Admin_Controller
         $data               = $this->modal_penandatangan();
         $data['aksi']       = $aksi;
         $data['formAction'] = ci_route('surat_masuk.cetak', $aksi);
+        // Satima: pilihan unit pengolah untuk laporan Daftar Berkas
+        $data['unit_pengolah'] = collect($this->ref_disposisi())->map(static fn ($nama) => ucwords(strtolower((string) $nama)))->all();
 
         return view('admin.bumindes.umum.dialog', $data);
     }
 
     public function cetak($aksi = '')
     {
+        // Satima: laporan "Daftar Berkas dan Isi Berkas" (Cetak = PDF, Unduh = Excel), per unit pengolah (jabatan disposisi)
         $query = datatables($this->sumberData())
             ->filter(function ($query) {
                 $query->when($this->input->post('id_cb'), static function ($query, $id) {
                     $query->whereIn('id', $id);
                 });
-            });
+            })
+            ->skipPaging();
 
-        $ttd                    = $this->modal_penandatangan();
-        $pamong_ttd             = $this->input->post('pamong_ttd');
-        $pamong_ketahui         = $this->input->post('pamong_ketahui');
-        $data['pamong_ttd']     = Pamong::selectData()->where(['pamong_id' => $pamong_ttd ?: $ttd['pamong_ttd']['pamong_id']])->first()?->toArray() ?? $ttd['pamong_ttd'];
-        $data['pamong_ketahui'] = Pamong::selectData()->where(['pamong_id' => $pamong_ketahui ?: $ttd['pamong_ketahui']['pamong_id']])->first()?->toArray() ?? $ttd['pamong_ketahui'];
-        $data['aksi']           = $aksi;
-        $data['main']           = $query->prepareQuery()->results();
-        $data['file']           = 'Surat Masuk';
-        $data['isi']            = 'admin.surat_masuk.cetak';
-        $data['letak_ttd']      = ['1', '1', '2'];
-        $data['tahun']          = $this->input->get('tahun') ?? null;
-        $data['tgl_cetak']      = $this->request['tgl_cetak'];
+        $idSurat = collect($query->prepareQuery()->results())->map(static fn ($baris) => data_get($baris, 'id'))->filter()->values()->all();
 
-        return view('admin.layouts.components.format_cetak', $data);
+        $ttd            = $this->modal_penandatangan();
+        $pamong_ttd     = $this->input->post('pamong_ttd');
+        $pamong_ketahui = $this->input->post('pamong_ketahui');
+        $pamongTtd      = Pamong::selectData()->where(['pamong_id' => $pamong_ttd ?: $ttd['pamong_ttd']['pamong_id']])->first()?->toArray() ?? $ttd['pamong_ttd']?->toArray();
+        $pamongKetahui  = Pamong::selectData()->where(['pamong_id' => $pamong_ketahui ?: $ttd['pamong_ketahui']['pamong_id']])->first()?->toArray() ?? $ttd['pamong_ketahui']?->toArray();
+        $orang          = static fn ($pamong) => empty($pamong) ? null : [
+            'jabatan' => trim(($pamong['pamong_jabatan'] ?? $pamong['jabatan']['nama'] ?? '') . ' ' . identitas('nama_desa')),
+            'nama'    => $pamong['nama'] ?? $pamong['pamong_nama'] ?? '',
+            'nip'     => ($pamong['pamong_nip'] ?? '') !== '' ? setting('sebutan_nip_desa') . '/NIP : ' . $pamong['pamong_nip'] : '',
+        ];
+
+        $tahun     = $this->input->post_get('tahun') ?: null;
+        $tglCetak  = $this->request['tgl_cetak'] ?? null;
+        $daftar    = new DaftarBerkas();
+        $data      = [
+            'kelompok'       => $daftar->kelompok($idSurat, $this->input->post('unit_pengolah') ?: null),
+            'kolom'          => DaftarBerkas::KOLOM,
+            'identitas'      => DaftarBerkas::identitasDesa(),
+            'logo'           => DaftarBerkas::berkasLogo(),
+            'tahun'          => $tahun,
+            'ttd'            => $orang($pamongTtd),
+            'ketahui'        => $orang($pamongKetahui),
+            'tempat_tanggal' => identitas('nama_desa') . ', ' . tgl_indo($tglCetak ? date('Y-m-d', strtotime($tglCetak)) : date('Y-m-d')),
+        ];
+        $namaBerkas = 'daftar_berkas_surat_masuk' . ($tahun ? "_{$tahun}" : '') . '_' . date('Ymd');
+
+        if ($aksi === 'unduh') {
+            $berkas = (new UnduhExcel())->tulis($data['kelompok'], $data, $data['logo']);
+
+            while (ob_get_level() > 0) {
+                ob_end_clean();
+            }
+            header('Content-Type: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+            header('Content-Disposition: attachment; filename="' . $namaBerkas . '.xlsx"');
+            header('Content-Length: ' . filesize($berkas));
+            header('Cache-Control: no-cache, must-revalidate');
+            header('Pragma: no-cache');
+            readfile($berkas);
+            @unlink($berkas);
+
+            exit;
+        }
+
+        $html = view('admin.surat_masuk.daftar_berkas_pdf', ['logo' => DaftarBerkas::logoPdf($data['logo'])] + $data)->render();
+
+        try {
+            $pdf = new Html2Pdf('L', 'A4', 'en', true, 'UTF-8', [5, 5, 5, 5]);
+            $pdf->setTestTdInOnePage(false);
+            $pdf->setDefaultFont('Arial');
+            $pdf->pdf->SetTitle('Daftar Berkas dan Isi Berkas - Surat Masuk');
+            $pdf->writeHTML($html);
+
+            while (ob_get_level() > 0) {
+                ob_end_clean();
+            }
+            $pdf->output($namaBerkas . '.pdf', 'I');
+        } catch (Html2PdfException $e) {
+            log_message('error', 'Daftar berkas surat masuk: ' . $e->getMessage());
+
+            return show_error('PDF Daftar Berkas gagal dibuat: ' . e($e->getMessage()));
+        }
+
+        exit;
     }
 
     /**
@@ -347,6 +406,17 @@ class Surat_masuk extends Admin_Controller
         $data['pengirim']      = alfanumerik_spasi($data['pengirim']);
         $data['isi_singkat']   = strip_tags((string) $data['isi_singkat']);
         $data['isi_disposisi'] = strip_tags((string) $data['isi_disposisi']);
+
+        // Satima: isian arsip (boleh kosong)
+        $teks = static fn ($nilai, ?int $panjang = null): ?string => ($nilai = trim(strip_tags((string) $nilai))) === ''
+            ? null
+            : ($panjang ? mb_substr($nilai, 0, $panjang) : $nilai);
+        $data['nomor_item_arsip']       = $teks($data['nomor_item_arsip'] ?? null, 16);
+        $data['uraian_informasi_arsip'] = $teks($data['uraian_informasi_arsip'] ?? null);
+        $data['jumlah_lembar']          = $teks(preg_replace('/\D/', '', (string) ($data['jumlah_lembar'] ?? '')), 4);
+        $data['keterangan_arsip']       = $teks($data['keterangan_arsip'] ?? null, 10);
+        $data['tingkat_perkembangan']   = in_array($data['tingkat_perkembangan'] ?? null, SuratMasuk::TINGKAT_PERKEMBANGAN, true) ? $data['tingkat_perkembangan'] : 'Asli';
+        $data['kategori_arsip']         = in_array($data['kategori_arsip'] ?? null, SuratMasuk::KATEGORI_ARSIP, true) ? $data['kategori_arsip'] : 'Terbuka';
 
         // Unset post yang tidak ada di db
         unset($data['url_remote'], $data['nomor_urut_lama']);
