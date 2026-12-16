@@ -239,18 +239,20 @@
                 $('#nomor_item_arsip').val(awalItem.nomor);
                 return;
             }
-            $.get('{{ site_url('surat_masuk/nomor_item_arsip') }}', {
-                kode_surat: kode,
-                tanggal_surat: $('#tgl_2').val(),
-                id: '{{ $surat_masuk['id'] ?? '' }}'
-            }, function (hasil) {
-                if (hasil && hasil.nomor) {
-                    $('#nomor_item_arsip').val(hasil.nomor);
+            $.ajax({
+                url: '{{ site_url('surat_masuk/nomor_item_arsip') }}',
+                data: { kode_surat: kode, tanggal_surat: $('#tgl_2').val(), tanggal_penerimaan: $('#tgl_1').val(), id: '{{ $surat_masuk['id'] ?? '' }}' },
+                dataType: 'json',
+                cache: false,
+                success: function (hasil) {
+                    if (hasil && hasil.nomor && !nomorItemDiubahManual) {
+                        $('#nomor_item_arsip').val(hasil.nomor);
+                    }
                 }
-            }, 'json');
+            });
         }
         $('#kode_surat').on('change', usulkanNomorItemArsip);
-        $('#tgl_2').on('change changeDate dp.change', usulkanNomorItemArsip);
+        $('#tgl_2').on('change dp.change', usulkanNomorItemArsip);
         if ($('#nomor_item_arsip').val().trim() === '') {
             usulkanNomorItemArsip();
         }
