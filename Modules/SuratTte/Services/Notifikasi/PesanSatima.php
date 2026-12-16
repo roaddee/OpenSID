@@ -64,6 +64,7 @@ class PesanSatima
     public const WA_TEMPLATE   = 'satima_notif_wa_template';
     public const WA_BAHASA     = 'satima_notif_wa_bahasa';
     public const EMAIL_AKTIF   = 'satima_notif_email_aktif';
+    public const EMAIL_PENGIRIM = 'satima_notif_email_pengirim';
     public const TANPA_APLIKASI = 'satima_notif_hanya_tanpa_aplikasi';
     public const WA_WARGA       = 'satima_notif_wa_warga';
     public const WARGA_TANPA_APLIKASI = 'satima_notif_warga_tanpa_aplikasi';
@@ -678,9 +679,13 @@ class PesanSatima
 
     private static function alamatPengirim(): Address
     {
-        $user = self::setelanSmtp()['user'];
-        $host = self::setelanSmtp()['host'];
-        $alamat = self::email($user) ?? ('no-reply@' . (preg_replace('/^(smtp|mail)\./i', '', $host) ?: 'localhost'));
+        // Layanan seperti Brevo memakai login SMTP (mis. 8a1b2c001@smtp-brevo.com) yang bukan alamat pengirim:
+        // pengirim harus alamat yang sudah diverifikasi di layanan itu, jadi diambil dari setelan bila diisi.
+        $user   = self::setelanSmtp()['user'];
+        $host   = self::setelanSmtp()['host'];
+        $alamat = self::email(self::setelan(self::EMAIL_PENGIRIM))
+            ?? (str_ends_with(strtolower($user), '@smtp-brevo.com') ? null : self::email($user))
+            ?? ('no-reply@' . (preg_replace('/^(smtp|mail|smtp-relay)\./i', '', $host) ?: 'localhost'));
 
         return new Address($alamat, self::namaDesa() ?: 'OpenSID');
     }
