@@ -24,10 +24,10 @@
 @section('content')
     @include('admin.layouts.components.notifikasi')
     <div class="row">
-        <div id="umum-sidebar" class="col-sm-3">
+        <div id="umum-sidebar" class="col-sm-12">
             @include('admin.layouts.components.side_bukudesa')
         </div>
-        <div id="umum-content" class="col-sm-9">
+        <div id="umum-content" class="col-sm-12">
             @include($main_content)
         </div>
         </section>
