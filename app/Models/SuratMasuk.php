@@ -174,6 +174,23 @@ class SuratMasuk extends BaseModel
         return str_pad((string) ($terbesar + 1), 4, '0', STR_PAD_LEFT);
     }
 
+    /**
+     * Satima: apakah Nomor Item Arsip sudah dipakai surat lain dengan kode klasifikasi dan tahun yang sama.
+     */
+    public static function nomorItemArsipDipakai(?string $nomor, ?string $kode, $tahun, $kecualiId = null): bool
+    {
+        if ($nomor === null || $nomor === '') {
+            return false;
+        }
+
+        return static::query()
+            ->where('kode_surat', (string) $kode)
+            ->where('nomor_item_arsip', $nomor)
+            ->when($tahun, static fn ($q) => $q->whereYear('tanggal_surat', $tahun))
+            ->when($kecualiId, static fn ($q) => $q->where('id', '!=', $kecualiId))
+            ->exists();
+    }
+
     public function scopeTahun($query)
     {
         return $query->selectRaw('YEAR(tanggal_surat) as tahun')->distinct()->orderBy('tahun', 'desc');
