@@ -47,11 +47,11 @@
                 <thead class="bg-gray">
                     <tr>
                         <th><input type="checkbox" id="checkall" /></th>
-                        <th>No. Urut</th>
+                        <th width="40" style="width: 40px;">No. Urut</th>
                         <th width="120">Aksi</th>
+                        <th>Unit Pengolah</th>
                         <th>Tanggal Penerimaan</th>
                         <th>Nomor Surat</th>
-                        <th>Tanggal Surat</th>
                         <th nowrap>Pengirim</th>
                         <th>Isi Singkat</th>
                     </tr>
@@ -70,7 +70,7 @@
                 processing: true,
                 serverSide: true,
                 order: [
-                    [3, 'desc']
+                    [4, 'desc']
                 ],
                 ajax: {
                     url: "{{ ci_route('surat_masuk.datatables') }}",
@@ -87,11 +87,18 @@
                     },
                     {
                         data: 'nomor_urut',
-                        class: 'padat'
+                        class: 'padat text-center',
+                        width: '40px'
                     },
                     {
                         data: 'aksi',
                         class: 'aksi',
+                        searchable: false,
+                        orderable: false
+                    },
+                    {
+                        data: 'unit_pengolah',
+                        name: 'unit_pengolah',
                         searchable: false,
                         orderable: false
                     },
@@ -102,13 +109,7 @@
                     {
                         data: 'nomor_surat',
                         name: 'nomor_surat',
-                        searchable: false,
-                        orderable: false
-                    },
-                    {
-                        data: 'tanggal_surat',
-                        name: 'tanggal_surat',
-                        searchable: false,
+                        searchable: true,
                         orderable: false
                     },
                     {

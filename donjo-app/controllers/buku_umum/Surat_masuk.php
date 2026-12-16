@@ -54,6 +54,11 @@ class Surat_masuk extends Admin_Controller
     public $modul_ini     = 'buku-administrasi-desa';
     public $sub_modul_ini = 'administrasi-umum';
 
+    /**
+     * Satima: cache nama jabatan untuk kolom Unit Pengolah.
+     */
+    private ?array $namaJabatan = null;
+
     public function __construct()
     {
         parent::__construct();
@@ -120,9 +125,17 @@ class Surat_masuk extends Admin_Controller
 
                     return $aksi;
                 })
+                // Satima: Unit Pengolah = jabatan Disposisi Kepada
+                ->addColumn('unit_pengolah', function ($row): string {
+                    $jabatan = $this->namaJabatan ??= RefJabatan::pluck('nama', 'id')->all();
+
+                    return DisposisiSuratmasuk::where('id_surat_masuk', $row->id)->pluck('disposisi_ke')
+                        ->map(static fn ($id) => isset($jabatan[$id]) ? e(ucwords(strtolower((string) $jabatan[$id]))) : null)
+                        ->filter()->unique()->implode('<br>');
+                })
                 ->editColumn('tanggal_penerimaan', static fn ($row) => tgl_indo_out($row->tanggal_penerimaan))
                 ->editColumn('tanggal_surat', static fn ($row) => tgl_indo_out($row->tanggal_surat))
-                ->rawColumns(['ceklist', 'aksi'])
+                ->rawColumns(['ceklist', 'aksi', 'unit_pengolah'])
                 ->make();
         }
 
