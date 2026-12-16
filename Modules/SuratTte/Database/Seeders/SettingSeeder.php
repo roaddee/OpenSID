@@ -175,6 +175,15 @@ class SettingSeeder extends Seeder
                 'kategori'   => $k,
             ],
             [
+                'judul'      => 'Alamat Pengirim Email',
+                'key'        => PesanSatima::EMAIL_PENGIRIM,
+                'value'      => '',
+                'keterangan' => 'Alamat "Dari" email notifikasi, mis. no-reply@kekeran.desa.id. Wajib untuk Brevo: pakai pengirim/domain yang sudah diverifikasi di Brevo (Senders, Domains). Kosong = username SMTP.',
+                'jenis'      => 'input-text',
+                'attribute'  => json_encode(['maxlength' => 150, 'placeholder' => 'no-reply@desa.id']),
+                'kategori'   => $k,
+            ],
+            [
                 'judul'      => 'WA/Email Hanya untuk yang Tanpa Aplikasi',
                 'key'        => PesanSatima::TANPA_APLIKASI,
                 'value'      => StatusEnum::YA,
