@@ -97,12 +97,14 @@
                     }
                 },
                 columns: [
+                    @if (can('u') || can('h'))
                     {
                         data: 'ceklist',
                         class: 'padat',
                         searchable: false,
                         orderable: false
                     },
+                    @endif
                     {
                         data: 'DT_RowIndex',
                         class: 'padat',
