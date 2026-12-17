@@ -64,6 +64,28 @@ class KabarStaf
     }
 
     /**
+     * Buang akun berwilayah terbatas (kepala dusun) dari daftar penerima kabar "kantor desa": kabar bawaan OpenSID
+     * (Permohonan Surat Baru, verifikasi surat) dan antrean admin. Kepala dusun hanya dikabari lewat alur surat TTE
+     * untuk dusunnya sendiri (AlurSurat::beriTahuKadus / beriTahuKadusSelesai), bukan untuk semua surat desa.
+     *
+     * @param list<int> $userId
+     *
+     * @return list<int>
+     */
+    public static function tanpaKadus(array $userId): array
+    {
+        $userId = array_values(array_unique(array_filter(array_map('intval', $userId))));
+        if ($userId === []) {
+            return [];
+        }
+
+        $kadus = DB::table('user')->whereIn('id', $userId)->where('batasi_wilayah', 1)->pluck('id')
+            ->map(static fn ($id): int => (int) $id)->all();
+
+        return array_values(array_diff($userId, $kadus));
+    }
+
+    /**
      * Akun aktif milik pamong berjabatan kepala desa (perbekel), penanda tangan TTE di e-Surat.
      *
      * @return list<int>
