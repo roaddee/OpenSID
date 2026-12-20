@@ -77,4 +77,20 @@ class GatewayWablas implements GatewayWa
 
         return preg_replace('#/api(/.*)?$#i', '', $url);
     }
+
+    /**
+     * Webhook Wablas (JSON/form): phone = nomor pengirim, message = teks, isGroup untuk grup, isFromMe untuk pesan
+     * keluar milik perangkat sendiri. (sender pada Wablas = nomor perangkat, bukan pengirim.)
+     */
+    public function pesanMasuk(array $data): array
+    {
+        $nomor  = (string) ($data['phone'] ?? '');
+        $teks   = (string) ($data['message'] ?? '');
+        $benar  = static fn ($v): bool => in_array($v, [true, 1, '1', 'true'], true);
+        if ($nomor === '' || $teks === '' || $benar($data['isGroup'] ?? false) || $benar($data['isFromMe'] ?? false) || $benar($data['fromMe'] ?? false) || str_contains($nomor, '@g.us')) {
+            return [];
+        }
+
+        return [['nomor' => $nomor, 'teks' => $teks]];
+    }
 }

@@ -175,6 +175,22 @@ WhatsApp, memakai gateway yang sama. **Ada migrasi**: kolom `satima_notifikasi_l
 | Perbaikan inti | `Permohonan_surat_admin::kirim_pesan` mengirim notifikasi ke `id_pemohon` (bawaan memakai id permohonan, salah alamat). |
 | Uji | Menu Notifikasi WA & Email > kotak warga (kirim uji per NIK); `php artisan satima:uji-notifikasi --nik=NIK`. |
 
+### Pendaftaran Layanan Mandiri lewat WhatsApp (20 Des 2026)
+
+Warga mendaftar Layanan Mandiri cukup dengan mengirim **`DAFTAR NIK NOMOR_KK`** ke nomor WA desa (gateway yang sama
+dengan notifikasi). **Ada migrasi**: tabel `satima_daftar_wa`, menu, 3 setelan (modul `2026_12_20_000013`,
+`Migrasi_2026122081`, VERSI_DATABASE 2026122081).
+
+| Bagian | Isi |
+|---|---|
+| Webhook | `GET/POST /api/satima/v1/wa-masuk/{kunci}` (`WaMasukController`), kunci acak = setelan `satima_notif_wa_kunci_masuk` (dibuat seeder). Tanpa throttle 60/menit. Pengurai per penyedia: `GatewayWa::pesanMasuk()` (Fonnte `sender`/`message`, Wablas `phone`/`message`, Cloud API `entry.changes.value.messages`; grup dan pesan sendiri diabaikan). Cloud API: verify token = kunci. |
+| Cocok | NIK + `tweb_keluarga.no_kk` penduduk hidup (urutan bebas). Umur >= 17 atau sudah kawin. Sudah punya akun: dibalas "sudah terdaftar". |
+| Telepon kosong/sama | Akun `tweb_penduduk_mandiri` dibuat (PIN acak 6 angka, `ganti_pin=1`), nomor disimpan sebagai `tweb_penduduk.telepon` (08...), PIN dibalas lewat WA. |
+| Telepon berbeda | Status `menunggu`. Kadus dusun warga / operator membalas **`SETUJU kode`** / **`TOLAK kode`** dari nomor WA akunnya, atau menu **Pendaftaran Mandiri WA** (`surat_tte_daftar_wa`). Setuju: akun dibuat, telepon diganti nomor baru, PIN dikirim ke nomor itu. |
+| Kabar | Setiap pendaftaran: push + WA (WA dipaksa walau penerima beraplikasi) ke operator (akun tanpa batas wilayah dengan akses ubah menu) dan kadus dusun warga (`AksesKadus::kadusUntukDusun`). NIK disamarkan. |
+| Pengaman | Salah NIK/KK maks 5 kali per nomor per 24 jam (selanjutnya diam). PIN tidak dicatat di log. Balasan memakai teks biasa pada Cloud API (dalam jendela 24 jam); PIN setelah persetujuan memakai template. |
+| API | `/info` 1.6: `daftar_wa` = tautan wa.me ke setelan Nomor WA Desa dengan pesan terisi (null bila nonaktif). |
+
 ### Notifikasi push aplikasi Android (Tahap 6b, 12 Des 2026)
 
 FCM HTTP v1 dengan project Firebase milik desa/Satima (FCM bawaan OpenSID memakai kunci server lama milik OpenDesa

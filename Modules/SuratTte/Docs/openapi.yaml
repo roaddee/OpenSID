@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: API Satima OpenSID untuk aplikasi Android (Surat TTE, layanan warga, perangkat desa)
-  version: "1.5.0"
+  version: "1.6.0"
   description: |
     API untuk aplikasi Android: warga, kepala dusun, admin/kades. Semua jawaban JSON:
     sukses `{"data": ...}`, gagal `{"message": "...", "errors": {...}}`.
@@ -16,6 +16,8 @@ info:
       rute lain tetap jalan, dan semua format surat diajukan lewat jalur biasa.
     - Waktu (`...T09:00:00+07:00`) memakai zona waktu desa (setelan timezone). Daftar berhalaman: `halaman`,
       `per_halaman` (maks 100) → `{item, halaman, per_halaman, total}`.
+    - 1.6: `/info` memuat `daftar_wa` (tautan wa.me ke nomor desa dengan pesan "DAFTAR NIK NOMOR_KK", null bila
+      pendaftaran lewat WA belum aktif) untuk tombol "Belum punya akun?" di layar masuk warga.
     - 1.5: absen dengan selfie + cek keaktifan wajah (dilakukan aplikasi, ML Kit). Masuk/keluar menerima multipart:
       foto, keaktifan_lolos, keaktifan_langkah, keaktifan_durasi_ms; wajib bila status.wajib_selfie (setelan desa).
     - 1.4: perangkat desa (`/staf/*`): profil, ganti sandi, beranda, absen kehadiran GPS, riwayat & rekap, laporan
@@ -118,7 +120,7 @@ paths:
       tags: [Umum]
       security: []
       summary: Identitas desa, versi server/API, fitur aktif, pilihan penilaian (tanpa login)
-      description: "data: desa{nama, kode, kecamatan, kabupaten, provinsi, alamat_kantor, email, telepon, website, kepala_desa, logo, kantor, lat, lng, sebutan_desa, sebutan_dusun}, server{versi_opensid, versi_api}, fitur{surat_tte}, pilihan_penilaian[{id, nama}]"
+      description: "data: desa{nama, kode, kecamatan, kabupaten, provinsi, alamat_kantor, email, telepon, website, kepala_desa, logo, kantor, lat, lng, sebutan_desa, sebutan_dusun}, server{versi_opensid, versi_api}, fitur{surat_tte}, daftar_wa (1.6), pilihan_penilaian[{id, nama}]"
       responses: { "200": { description: OK } }
   /artikel:
     get:

@@ -28,6 +28,7 @@ use Modules\SuratTte\Http\Controllers\Api\LayananWargaController;
 use Modules\SuratTte\Http\Controllers\Api\PerangkatDesaController;
 use Modules\SuratTte\Http\Controllers\Api\ProfilWargaController;
 use Modules\SuratTte\Http\Controllers\Api\StafController;
+use Modules\SuratTte\Http\Controllers\Api\WaMasukController;
 use Modules\SuratTte\Http\Controllers\Api\WargaController;
 use Modules\SuratTte\Http\Middleware\ApiSuratTteAktif;
 
@@ -46,6 +47,13 @@ Route::get('pembangunan/{id}', [InformasiController::class, 'pembangunanDetail']
 Route::get('lapak/kategori', [InformasiController::class, 'lapakKategori']);
 Route::get('lapak/produk', [InformasiController::class, 'lapakProduk']);
 Route::get('lapak/produk/{id}', [InformasiController::class, 'lapakProdukDetail'])->whereNumber('id');
+
+// Webhook pesan WA masuk dari gateway (pendaftaran Layanan Mandiri lewat WA). Kunci rahasia di alamat; tanpa batas
+// 60/menit karena semua kiriman datang dari satu alamat IP penyedia (pembatasan per nomor ada di DaftarWa).
+Route::match(['get', 'post'], 'wa-masuk/{kunci}', [WaMasukController::class, 'terima'])
+    ->where('kunci', '[A-Za-z0-9]{16,64}')
+    ->withoutMiddleware('throttle:api')
+    ->name('satima.api.wa_masuk');
 
 Route::post('auth/warga', [AuthController::class, 'warga'])->name('satima.api.auth.warga');
 Route::post('auth/staf', [AuthController::class, 'staf'])->name('satima.api.auth.staf');
