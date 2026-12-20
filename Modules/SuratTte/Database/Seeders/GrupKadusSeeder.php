@@ -39,6 +39,8 @@ class GrupKadusSeeder extends Seeder
         ModulSeeder::SLUG_KADUS     => GrupAkses::UBAH,
         ModulSeeder::SLUG_PENGANTAR => GrupAkses::BACA,
         ModulSeeder::SLUG_ARSIP     => GrupAkses::BACA,
+        // Pendaftaran Layanan Mandiri lewat WA: kadus menyetujui/menolak pendaftar dusunnya.
+        ModulSeeder::SLUG_DAFTAR_WA => GrupAkses::UBAH,
     ];
 
     public function run(): void

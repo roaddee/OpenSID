@@ -46,4 +46,13 @@ interface GatewayWa
      * Lempar RuntimeException bila respons HTTP 2xx tetapi penyedia menyatakan gagal (mis. status false).
      */
     public function periksa(ResponseInterface $respon): void;
+
+    /**
+     * Pesan teks pribadi (bukan grup) dari data webhook pesan masuk penyedia ini.
+     *
+     * @param array<string, mixed> $data isi webhook (JSON atau form)
+     *
+     * @return list<array{nomor: string, teks: string}>
+     */
+    public function pesanMasuk(array $data): array;
 }

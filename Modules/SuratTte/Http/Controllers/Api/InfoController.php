@@ -13,6 +13,8 @@
 namespace Modules\SuratTte\Http\Controllers\Api;
 
 use Illuminate\Http\JsonResponse;
+use Modules\SuratTte\Services\Notifikasi\DaftarWa;
+use Modules\SuratTte\Services\Notifikasi\PesanSatima;
 use Modules\SuratTte\Services\TitikSuratModul;
 
 defined('BASEPATH') || exit('No direct script access allowed');
@@ -26,7 +28,7 @@ class InfoController extends ApiController
      * Versi kontrak API. Naik minor bila ada endpoint baru (tahap 1 = 1.1), naik mayor bila ada perubahan yang
      * memutus aplikasi lama. 1.2 = tahap 2 (informasi desa).
      */
-    public const VERSI_API = '1.5';
+    public const VERSI_API = '1.6';
 
     public function info(): JsonResponse
     {
@@ -59,6 +61,8 @@ class InfoController extends ApiController
             'fitur' => [
                 'surat_tte' => TitikSuratModul::bolehAktif(),
             ],
+            // 1.6: pendaftaran Layanan Mandiri lewat WA desa (tombol "Belum punya akun?" di aplikasi). null = belum diisi.
+            'daftar_wa' => DaftarWa::aktif() && PesanSatima::waBelumSiap() === null ? DaftarWa::tautanDaftar() : null,
             'pilihan_penilaian' => collect(unserialize(NILAI_PENDAPAT))
                 ->map(static fn (string $nama, int $id): array => ['id' => $id, 'nama' => $nama])
                 ->values(),

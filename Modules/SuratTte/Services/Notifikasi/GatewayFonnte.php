@@ -59,4 +59,18 @@ class GatewayFonnte implements GatewayWa
             throw new RuntimeException('Fonnte: ' . (is_array($json) ? (string) ($json['reason'] ?? $json['detail'] ?? 'gagal') : 'respons tidak dikenal'));
         }
     }
+
+    /**
+     * Webhook Fonnte (JSON): sender = nomor pengirim, message = teks; pesan grup memuat member atau sender ...@g.us.
+     */
+    public function pesanMasuk(array $data): array
+    {
+        $nomor = (string) ($data['sender'] ?? '');
+        $teks  = (string) ($data['message'] ?? $data['text'] ?? '');
+        if ($nomor === '' || $teks === '' || ! empty($data['member']) || ! empty($data['isgroup']) || str_contains($nomor, '@g.us') || str_contains($nomor, '-')) {
+            return [];
+        }
+
+        return [['nomor' => $nomor, 'teks' => $teks]];
+    }
 }

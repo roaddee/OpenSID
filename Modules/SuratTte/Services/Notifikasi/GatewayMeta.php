@@ -87,4 +87,23 @@ class GatewayMeta implements GatewayWa
 
         return mb_substr($teks !== '' ? $teks : '-', 0, $maks);
     }
+
+    /**
+     * Webhook WhatsApp Cloud API: entry[].changes[].value.messages[] bertipe text (from, text.body).
+     */
+    public function pesanMasuk(array $data): array
+    {
+        $hasil = [];
+        foreach ((array) ($data['entry'] ?? []) as $entry) {
+            foreach ((array) ($entry['changes'] ?? []) as $change) {
+                foreach ((array) ($change['value']['messages'] ?? []) as $pesan) {
+                    if (($pesan['type'] ?? '') === 'text' && ! empty($pesan['from']) && isset($pesan['text']['body'])) {
+                        $hasil[] = ['nomor' => (string) $pesan['from'], 'teks' => (string) $pesan['text']['body']];
+                    }
+                }
+            }
+        }
+
+        return $hasil;
+    }
 }

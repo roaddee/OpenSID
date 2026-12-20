@@ -75,3 +75,10 @@ Route::group('surat_tte_notifikasi', ['namespace' => 'SuratTte/BackEnd'], static
     Route::post('/uji/{id}', 'SuratTteNotifikasiController@uji')->name('surat_tte_notifikasi.uji');
     Route::post('/uji_warga', 'SuratTteNotifikasiController@uji_warga')->name('surat_tte_notifikasi.uji_warga');
 });
+
+// Surat TTE Kabupaten > Pendaftaran Mandiri WA (warga mendaftar Layanan Mandiri lewat WA desa; kadus/operator memutus)
+Route::group('surat_tte_daftar_wa', ['namespace' => 'SuratTte/BackEnd'], static function (): void {
+    Route::get('/', 'SuratTteDaftarWaController@index')->name('surat_tte_daftar_wa.index');
+    Route::post('/setujui/{id}', 'SuratTteDaftarWaController@setujui')->name('surat_tte_daftar_wa.setujui');
+    Route::post('/tolak/{id}', 'SuratTteDaftarWaController@tolak')->name('surat_tte_daftar_wa.tolak');
+});
