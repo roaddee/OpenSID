@@ -441,6 +441,35 @@ class PesanSatima
     }
 
     /**
+     * Antre WA ke nomor mana pun (balasan pesan masuk, mis. pendaftaran Layanan Mandiri lewat WA). $dalamJendela:
+     * penerima baru saja mengirim pesan ke nomor desa, jadi WhatsApp Cloud API boleh mengirim teks biasa tanpa
+     * template. Tidak terikat setelan "WA ke warga"; hanya perlu WhatsApp aktif.
+     *
+     * @return int jumlah pesan yang diantre (0 atau 1)
+     */
+    public static function keNomor(string $nomor, string $judul, string $isi, ?string $tautan = null, bool $dalamJendela = false, ?int $idPend = null): int
+    {
+        $nomor = self::nomorWa($nomor);
+        if ($nomor === null || self::waBelumSiap() !== null) {
+            return 0;
+        }
+
+        self::$antrean[] = [
+            'kanal'       => 'wa',
+            'user_id'     => 0,
+            'id_pend'     => $idPend,
+            'tujuan'      => $nomor,
+            'judul'       => mb_substr(trim(strip_tags($judul)), 0, 150),
+            'isi'         => mb_substr(trim(strip_tags($isi)), 0, 900),
+            'tautan'      => $tautan !== null && preg_match('#^https?://#i', $tautan) ? $tautan : null,
+            'teks_bebas'  => $dalamJendela,
+        ];
+        self::daftarKirimSaatSelesai();
+
+        return 1;
+    }
+
+    /**
      * Kirim WA uji sekarang ke warga (mengabaikan setelan "hanya warga tanpa aplikasi" dan jeda ulang).
      *
      * @return list<array{kanal: string, tujuan: string, berhasil: bool, keterangan: string}>
@@ -588,7 +617,8 @@ class PesanSatima
 
         $permintaan = static function () use ($antrean, $gateway, $setelan) {
             foreach ($antrean as $i => $p) {
-                yield $i => $gateway->permintaan($setelan, $p['tujuan'], $p['judul'], $p['isi'], $p['tautan']);
+                // Balasan dalam jendela 24 jam: Cloud API boleh teks biasa, tanpa template.
+                yield $i => $gateway->permintaan(empty($p['teks_bebas']) ? $setelan : ['template' => ''] + $setelan, $p['tujuan'], $p['judul'], $p['isi'], $p['tautan']);
             }
         };
 

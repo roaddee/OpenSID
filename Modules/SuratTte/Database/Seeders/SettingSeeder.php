@@ -17,6 +17,9 @@ use App\Enums\StatusEnum;
 use App\Traits\Migrator;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Seeder;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+use Modules\SuratTte\Services\Notifikasi\DaftarWa;
 use Modules\SuratTte\Services\Notifikasi\PesanSatima;
 
 /**
@@ -79,6 +82,8 @@ class SettingSeeder extends Seeder
             ],
             ...$this->notifikasi(),
         ]);
+
+        $this->pastikanKunciMasuk();
     }
 
     /**
@@ -213,6 +218,46 @@ class SettingSeeder extends Seeder
                 'attribute'  => json_encode(['class' => 'required']),
                 'kategori'   => $k,
             ],
+            [
+                'judul'      => 'Pendaftaran Layanan Mandiri lewat WA',
+                'key'        => DaftarWa::AKTIF,
+                'value'      => StatusEnum::YA,
+                'keterangan' => 'Ya: warga mendaftar dengan mengirim DAFTAR NIK NOMOR_KK ke WA desa. Perlu WhatsApp aktif dan alamat webhook dipasang di dasbor gateway.',
+                'jenis'      => 'select-array',
+                'option'     => json_encode(StatusEnum::all()),
+                'attribute'  => json_encode(['class' => 'required']),
+                'kategori'   => $k,
+            ],
+            [
+                'judul'      => 'Nomor WA Desa (Pendaftaran)',
+                'key'        => DaftarWa::NOMOR_DESA,
+                'value'      => '',
+                'keterangan' => 'Nomor WA yang tertaut di gateway, mis. 081234567890. Dipakai untuk tombol Daftar lewat WA di aplikasi/halaman masuk.',
+                'jenis'      => 'input-text',
+                'attribute'  => json_encode(['maxlength' => 20, 'placeholder' => '081234567890']),
+                'kategori'   => $k,
+            ],
+            [
+                'judul'      => 'Kunci Webhook WA Masuk',
+                'key'        => DaftarWa::KUNCI_MASUK,
+                'value'      => '',
+                'keterangan' => 'Bagian rahasia alamat webhook pesan masuk (16-64 huruf/angka). Dibuat otomatis; ganti bila alamat webhook bocor, lalu perbarui di dasbor gateway.',
+                'jenis'      => 'input-text',
+                'attribute'  => json_encode(['maxlength' => 64, 'pattern' => '[A-Za-z0-9]{16,64}']),
+                'kategori'   => $k,
+            ],
         ];
+    }
+
+    /**
+     * Kunci webhook WA masuk dibuat acak sekali (createSetting tidak menimpa nilai yang sudah ada).
+     */
+    private function pastikanKunciMasuk(): void
+    {
+        $kosong = DB::table('setting_aplikasi')->where('config_id', identitas('id'))->where('key', DaftarWa::KUNCI_MASUK)
+            ->where(static fn ($q) => $q->whereNull('value')->orWhere('value', ''));
+        if ($kosong->exists()) {
+            $kosong->update(['value' => Str::random(32)]);
+        }
     }
 }

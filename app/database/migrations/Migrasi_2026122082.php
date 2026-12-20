@@ -11,8 +11,8 @@ use Illuminate\Database\Migrations\Migration;
  * Satima: setelan Alamat Pengirim Email (Brevo).
  *
  * Setelannya dibuat oleh migrasi Modules/SuratTte, yang dijalankan
- * Migrasi_module setiap kali migrasi berjalan. Migrasi ini hanya ada supaya VERSI_DATABASE naik (2026121781),
- * sehingga situs yang sudah berada di 2026121583 menjalankan migrasi lagi.
+ * Migrasi_module setiap kali migrasi berjalan. Migrasi ini hanya ada supaya VERSI_DATABASE naik (2026122082),
+ * sehingga situs yang sudah berada di 2026122081 menjalankan migrasi lagi.
  */
 return new class () extends Migration {
     use Migrator;

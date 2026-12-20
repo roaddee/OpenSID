@@ -153,7 +153,7 @@ dikirim juga lewat WhatsApp dan/atau email. **Ada migrasi**: tabel `satima_notif
 |---|---|
 | Menu | Surat TTE Kabupaten > **Notifikasi WA & Email** (`surat_tte_notifikasi`): status kanal, daftar penerima (nomor WA/email dan sumbernya, sakelar WA/email per akun, tombol Uji), riwayat 50 pengiriman terakhir. Tombol gerigi = setelan kategori "Notifikasi WA & Email". Grup admin buatan desa ikut mendapat menu (GrupAdminSeeder). |
 | Gateway WA | `Services/Notifikasi/PesanSatima::GATEWAY_WA`: `fonnte` (POST api.fonnte.com/send, header Authorization = token), `wablas` (POST {server}/api/send-message, Authorization = TOKEN.SECRET), `meta` (WhatsApp Cloud API, POST graph.facebook.com/v26.0/{phone_number_id}/messages, Bearer; template Utility 2 variabel {{1}} judul, {{2}} isi + tautan; tanpa template = teks biasa, hanya sampai dalam jendela 24 jam). Penyedia baru: kelas yang menerapkan `GatewayWa` + satu baris di `GATEWAY_WA`. |
-| Email | Symfony Mailer dengan SMTP inti Pengaturan Aplikasi > Email (`email_smtp_host/port/user/pass`; port 465 = SSL, lainnya STARTTLS bila ditawarkan). Pengirim = setelan **Alamat Pengirim Email** (17 Des, `satima_notif_email_pengirim`, VERSI_DATABASE 2026121781); bila kosong, username SMTP bila berupa alamat email (kecuali login Brevo `...@smtp-brevo.com`). **Brevo**: host `smtp-relay.brevo.com`, port 587, username = login SMTP, sandi = SMTP key (bukan API key), pengirim harus alamat/domain terverifikasi di Brevo. |
+| Email | Symfony Mailer dengan SMTP inti Pengaturan Aplikasi > Email (`email_smtp_host/port/user/pass`; port 465 = SSL, lainnya STARTTLS bila ditawarkan). Pengirim = setelan **Alamat Pengirim Email** (17 Des, `satima_notif_email_pengirim`, VERSI_DATABASE 2026122082); bila kosong, username SMTP bila berupa alamat email (kecuali login Brevo `...@smtp-brevo.com`). **Brevo**: host `smtp-relay.brevo.com`, port 587, username = login SMTP, sandi = SMTP key (bukan API key), pengirim harus alamat/domain terverifikasi di Brevo. |
 | Kredensial | Token/secret gateway di `setting_aplikasi` (server desa), bukan di repo. Masuk `SettingAplikasi::$sensitiveKeys` (tak dibagikan ke view) dan `SettingAplikasiRepository::$sandiTetap` (form disimpan kosong = token lama tetap). Karena kunci sensitif dihapus dari objek setting setiap view dirender, `PesanSatima` membaca setelan langsung dari tabel. |
 | Penerima | Nomor WA/email dari kolom `phone`/`email` akun pengguna; bila kosong, `telepon`/`email` penduduk pamong akun itu. Nomor dinormalkan ke 62xxx. Setelan **WA/Email Hanya untuk yang Tanpa Aplikasi** (bawaan Ya): akun yang punya token push aktif dilewati. |
 | Kejadian | `KabarStaf::kirim()` = push + WA/email. Notifikasi admin inti (`log_notifikasi_admin`, mis. Permohonan Surat Baru) lewat `NotifikasiPushObserver`; `AlurSurat`: menunggu kadus (kadus dusun), antrean admin (pemegang menu Daftar Surat TTE), **siap TTE** (akun pamong berjabatan kepala desa, saat surat dicetak dengan nomor e-Surat), **selesai ber-TTE** (kadus dusun penentu). |
@@ -174,6 +174,22 @@ WhatsApp, memakai gateway yang sama. **Ada migrasi**: kolom `satima_notifikasi_l
 | Tautan | payload `/layanan` → `layanan-mandiri/permohonan-surat`, `arsip` → `layanan-mandiri/arsip-surat`, `pesan` → `layanan-mandiri/pesan-masuk`. |
 | Perbaikan inti | `Permohonan_surat_admin::kirim_pesan` mengirim notifikasi ke `id_pemohon` (bawaan memakai id permohonan, salah alamat). |
 | Uji | Menu Notifikasi WA & Email > kotak warga (kirim uji per NIK); `php artisan satima:uji-notifikasi --nik=NIK`. |
+
+### Pendaftaran Layanan Mandiri lewat WhatsApp (20 Des 2026)
+
+Warga mendaftar Layanan Mandiri cukup dengan mengirim **`DAFTAR NIK NOMOR_KK`** ke nomor WA desa (gateway yang sama
+dengan notifikasi). **Ada migrasi**: tabel `satima_daftar_wa`, menu, 3 setelan (modul `2026_12_20_000013`,
+`Migrasi_2026122081`, VERSI_DATABASE 2026122081).
+
+| Bagian | Isi |
+|---|---|
+| Webhook | `GET/POST /api/satima/v1/wa-masuk/{kunci}` (`WaMasukController`), kunci acak = setelan `satima_notif_wa_kunci_masuk` (dibuat seeder). Tanpa throttle 60/menit. Pengurai per penyedia: `GatewayWa::pesanMasuk()` (Fonnte `sender`/`message`, Wablas `phone`/`message`, Cloud API `entry.changes.value.messages`; grup dan pesan sendiri diabaikan). Cloud API: verify token = kunci. |
+| Cocok | NIK + `tweb_keluarga.no_kk` penduduk hidup (urutan bebas). Umur >= 17 atau sudah kawin. Sudah punya akun: dibalas "sudah terdaftar". |
+| Telepon kosong/sama | Akun `tweb_penduduk_mandiri` dibuat (PIN acak 6 angka, `ganti_pin=1`), nomor disimpan sebagai `tweb_penduduk.telepon` (08...), PIN dibalas lewat WA. |
+| Telepon berbeda | Status `menunggu`. Kadus dusun warga / operator membalas **`SETUJU kode`** / **`TOLAK kode`** dari nomor WA akunnya, atau menu **Pendaftaran Mandiri WA** (`surat_tte_daftar_wa`). Setuju: akun dibuat, telepon diganti nomor baru, PIN dikirim ke nomor itu. |
+| Kabar | Setiap pendaftaran: push + WA (WA dipaksa walau penerima beraplikasi) ke operator (akun tanpa batas wilayah dengan akses ubah menu) dan kadus dusun warga (`AksesKadus::kadusUntukDusun`). NIK disamarkan. |
+| Pengaman | Salah NIK/KK maks 5 kali per nomor per 24 jam (selanjutnya diam). PIN tidak dicatat di log. Balasan memakai teks biasa pada Cloud API (dalam jendela 24 jam); PIN setelah persetujuan memakai template. |
+| API | `/info` 1.6: `daftar_wa` = tautan wa.me ke setelan Nomor WA Desa dengan pesan terisi (null bila nonaktif). |
 
 ### Notifikasi push aplikasi Android (Tahap 6b, 12 Des 2026)
 

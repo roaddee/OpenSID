@@ -33,6 +33,7 @@ class ModulSeeder extends Seeder
     public const SLUG_API        = 'surat-tte-api';
     public const SLUG_ABSEN      = 'surat-tte-absen';
     public const SLUG_NOTIFIKASI = 'surat-tte-notifikasi';
+    public const SLUG_DAFTAR_WA  = 'surat-tte-daftar-wa';
 
     /**
      * Absen Aplikasi berada di menu bawaan Kehadiran (bukan di Surat TTE Kabupaten).
@@ -115,6 +116,15 @@ class ModulSeeder extends Seeder
                 'url'         => 'surat_tte_notifikasi',
                 'ikon'        => 'fa-whatsapp',
                 'urut'        => 10,
+                'level'       => 2,
+                'parent_slug' => self::SLUG_INDUK,
+            ],
+            [
+                'modul'       => 'Pendaftaran Mandiri WA',
+                'slug'        => self::SLUG_DAFTAR_WA,
+                'url'         => 'surat_tte_daftar_wa',
+                'ikon'        => 'fa-user-plus',
+                'urut'        => 11,
                 'level'       => 2,
                 'parent_slug' => self::SLUG_INDUK,
             ],
