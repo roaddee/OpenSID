@@ -1,53 +1,44 @@
 @extends('admin.auth.index')
 
-@section('content')
-        <div class="callout callout-info" style="margin-bottom: 15px;">
-            <p style="margin: 0; font-size: 12px;">
-                <i class="fa fa-info-circle"></i> Kode OTP berlaku selama
-                <strong>{{ setting('otp_expiry_minutes') }} menit</strong>
-            </p>
-        </div>
+@section('judul', 'Masukkan kode OTP')
+@section('keterangan')
+    Kode berlaku selama <strong>{{ setting('otp_expiry_minutes') }} menit</strong>.
+@endsection
 
+@section('content')
         <!-- Timer Display -->
-        <div class="alert alert-info text-center" id="timer-alert" style="margin-bottom: 15px; padding: 8px;">
-            <i class="fa fa-clock-o"></i>
-            <strong style="font-size: 12px;">Sisa Waktu:</strong>
-            <span id="timer-display" style="font-size: 18px; font-weight: bold; margin-left: 10px;">
-            </span>
+        <div class="alert alert-info sg-timer" id="timer-alert">
+            <strong>Sisa waktu</strong>
+            <span id="timer-display"></span>
         </div>
 
         <form id="validasi" class="login-form" action="{{ $form_action }}" method="POST">
             <div class="form-group text-center">
                 <div class="otp-container">
-                    <input type="text" class="form-control otp-input" maxlength="1" data-index="0">
-                    <input type="text" class="form-control otp-input" maxlength="1" data-index="1">
-                    <input type="text" class="form-control otp-input" maxlength="1" data-index="2">
-                    <input type="text" class="form-control otp-input" maxlength="1" data-index="3">
-                    <input type="text" class="form-control otp-input" maxlength="1" data-index="4">
-                    <input type="text" class="form-control otp-input" maxlength="1" data-index="5">
+                    <input type="text" inputmode="numeric" class="form-control otp-input" maxlength="1" data-index="0" aria-label="Digit 1" autocomplete="one-time-code">
+                    <input type="text" inputmode="numeric" class="form-control otp-input" maxlength="1" data-index="1" aria-label="Digit 2">
+                    <input type="text" inputmode="numeric" class="form-control otp-input" maxlength="1" data-index="2" aria-label="Digit 3">
+                    <input type="text" inputmode="numeric" class="form-control otp-input" maxlength="1" data-index="3" aria-label="Digit 4">
+                    <input type="text" inputmode="numeric" class="form-control otp-input" maxlength="1" data-index="4" aria-label="Digit 5">
+                    <input type="text" inputmode="numeric" class="form-control otp-input" maxlength="1" data-index="5" aria-label="Digit 6">
                 </div>
                 <input type="hidden" name="otp" id="otp-value">
             </div>
 
-            <div class="form-group">
-                <button type="submit" class="btn">Login</button>
-            </div>
+            <button type="submit" class="sg-tombol">Masuk @include('admin.layouts.components.ikon', ['n' => 'next'])</button>
         </form>
 
         <hr />
 
         <div class="text-center">
-            <p>Tidak menerima kode?</p>
-            <button type="button" class="btn" id="resend-btn" disabled>
-                <i class="fa fa-refresh"></i> Kirim Ulang (<span id="countdown">30</span>s)
+            <p class="text-muted" style="margin-bottom: 8px;">Tidak menerima kode?</p>
+            <button type="button" class="btn sg-tombol2" id="resend-btn" disabled>
+                Kirim ulang (<span id="countdown">30</span> d)
             </button>
         </div>
 
-        <hr />
-
-        <a href="{{ site_url('siteman') }}" class="btn">
-            <i class="fa fa-mobile"></i> Kembali ke Login Password
-        </a>
+        <div class="sg-atau">atau</div>
+        <a href="{{ site_url('siteman') }}" class="sg-tombol sg-tombol2">@include('admin.layouts.components.ikon', ['n' => 'lock']) Masuk dengan kata sandi</a>
 @endsection
 
 @push('js')
@@ -119,7 +110,7 @@
                 if (countdown <= 0) {
                     clearInterval(resendInterval);
                     $('#resend-btn').prop('disabled', false).html(
-                        '<i class="fa fa-refresh"></i> Kirim Ulang');
+                        'Kirim ulang');
                 }
             }, 1000);
 
@@ -173,7 +164,7 @@
             $('#resend-btn').click(function() {
                 if ($(this).prop('disabled')) return;
 
-                $(this).prop('disabled', true).html('<i class="fa fa-spinner fa-spin"></i> Mengirim...');
+                $(this).prop('disabled', true).html('Mengirim…');
 
                 $.ajax({
                     url: '{{ ci_route('siteman.otp.resend') }}',
@@ -199,8 +190,8 @@
                         // Reset resend countdown
                         countdown = resendCooldown;
                         $('#resend-btn').html(
-                            '<i class="fa fa-refresh"></i> Kirim Ulang (<span id="countdown">' +
-                            countdown + '</span>s)');
+                            'Kirim ulang (<span id="countdown">' +
+                            countdown + '</span> d)');
 
                         resendInterval = setInterval(function() {
                             countdown--;
@@ -209,7 +200,7 @@
                             if (countdown <= 0) {
                                 clearInterval(resendInterval);
                                 $('#resend-btn').prop('disabled', false).html(
-                                    '<i class="fa fa-refresh"></i> Kirim Ulang');
+                                    'Kirim ulang');
                             }
                         }, 1000);
                     },
@@ -220,7 +211,7 @@
                             text: 'Gagal mengirim ulang kode OTP. Silakan coba lagi.',
                         });
                         $('#resend-btn').prop('disabled', false).html(
-                            '<i class="fa fa-refresh"></i> Kirim Ulang');
+                            'Kirim ulang');
                     }
                 });
             });
