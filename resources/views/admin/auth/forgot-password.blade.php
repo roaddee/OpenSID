@@ -16,23 +16,27 @@
                 <input name="email" type="text" placeholder="Email Pengguna" class="form-control required">
             </div>
 
-            <div class="form-group">
-                <a href="#" id="b-captcha" onclick="document.getElementById('captcha').src = '<?= site_url('captcha') ?>?' + Math.random();" style="color: #000;">
-                    <img id="captcha" src="<?= site_url('captcha') ?>" alt="CAPTCHA Image" />
-                </a>
-            </div>
+            @if ($turnstile ?? false)
+                @include('admin.auth.partials.turnstile')
+            @else
+                <div class="form-group">
+                    <a href="#" id="b-captcha" onclick="document.getElementById('captcha').src = '<?= site_url('captcha') ?>?' + Math.random();" style="color: #000;">
+                        <img id="captcha" src="<?= site_url('captcha') ?>" alt="CAPTCHA Image" />
+                    </a>
+                </div>
 
-            <div class="form-group captcha">
-                <input
-                    name="captcha_code"
-                    type="text"
-                    class="form-control"
-                    maxlength="6"
-                    placeholder="Masukkan kode di atas"
-                    autocomplete="off"
-                    required
-                />
-            </div>
+                <div class="form-group captcha">
+                    <input
+                        name="captcha_code"
+                        type="text"
+                        class="form-control"
+                        maxlength="6"
+                        placeholder="Masukkan 6 huruf di atas"
+                        autocomplete="off"
+                        required
+                    />
+                </div>
+            @endif
 
             <div class="form-group">
                 <button type="submit" class="btn btn-primary w-100">Kirim Lupa Sandi</button>
@@ -42,7 +46,9 @@
 @endsection
 
 @push('js')
-    <script>
-        $('#b-captcha').click();
-    </script>
+    @unless ($turnstile ?? false)
+        <script>
+            $('#b-captcha').click();
+        </script>
+    @endunless
 @endpush

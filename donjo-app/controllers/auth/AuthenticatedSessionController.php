@@ -39,6 +39,7 @@ use App\Enums\AktifEnum;
 use App\Models\User;
 use App\Rules\CaptchaRule;
 use App\Rules\SecretCodeRule;
+use App\Satima\Turnstile\Turnstile;
 use App\Services\Auth\Traits\LoginRequest;
 use App\Services\MasaAktifAkunService;
 use App\Services\OtpService;
@@ -84,6 +85,7 @@ class AuthenticatedSessionController extends MY_Controller
 
         return view('admin.auth.login', [
             'header'      => $this->header,
+            'turnstile'   => app()->isProduction() && Turnstile::aktif(),
             'form_action' => site_url('siteman/auth'),
             'logo_bsre'   => default_file(LOGO_BSRE, false),
             'latar_login' => $this->latar_login,
@@ -375,7 +377,10 @@ class AuthenticatedSessionController extends MY_Controller
             'password' => ['required', 'string'],
         ];
 
-        if (app()->isProduction() && $this->shouldUseCaptcha()) {
+        if (app()->isProduction() && Turnstile::aktif()) {
+            // Satima: Cloudflare Turnstile utama, captcha gambar 6 huruf sebagai cadangan otomatis.
+            $rules = [...$rules, ...Turnstile::aturan()];
+        } elseif (app()->isProduction() && $this->shouldUseCaptcha()) {
             $rules['g-recaptcha-response'] = ['required', 'captcha'];
             $this->session->unset_userdata('recaptcha');
         } elseif (app()->isProduction()) {
@@ -388,7 +393,7 @@ class AuthenticatedSessionController extends MY_Controller
             $rules['secret_code'] = ['required', 'string', 'min:10', new SecretCodeRule($passwordDatabase)];
 
             // CAPTCHA tidak dibutuhkan jika pakai secret code
-            unset($rules['g-recaptcha-response'], $rules['captcha_code']);
+            unset($rules['g-recaptcha-response'], $rules['captcha_code'], $rules[Turnstile::FIELD]);
         }
 
         return $rules;

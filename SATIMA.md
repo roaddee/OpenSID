@@ -53,6 +53,20 @@ belum tercatat, jadi setiap migrasi Satima baru wajib menaikkannya. Saat merge r
 - Folder `public/desa` berisi symlink ke `desa/…` (dibuat migrasi). Hosting yang melarang symlink membuat unggahan tidak tampil.
 - Upgrade situs 2607 → 2709 berjalan lewat migrasi otomatis pada permintaan pertama; uji dengan salinan situs nyata.
 
+## Cloudflare Turnstile + captcha 6 huruf di masuk admin (21 Des 2026)
+
+| Perubahan | Alasan |
+|---|---|
+| `App\Libraries\Captcha::PANJANG = 6` (gambar 140 px) | captcha bawaan 5 huruf; semua form ber-captcha (masuk & lupa sandi admin, komentar, pengaduan) ikut 6 huruf |
+| `app/Satima/Turnstile` (`Turnstile`, `TurnstileRule`, `Setelan`) + partial `admin/auth/partials/turnstile` | form masuk & lupa sandi admin memakai Cloudflare Turnstile bila setelan **Cloudflare Turnstile** aktif dan Site/Secret Key terisi (Pengaturan Aplikasi > Sistem). Turnstile mengalahkan Google reCAPTCHA bila keduanya aktif |
+| Cadangan otomatis ke captcha gambar | peramban: skrip Cloudflare tidak termuat 8 detik / galat / tidak didukung / tautan "Pakai kode captcha". Server: Cloudflare tidak terjangkau, galat internal, atau Secret Key ditolak → sesi pakai captcha 10 menit (`satima_turnstile_cadangan_sampai`). Captcha yang benar selalu diterima sebagai ganti token, sama amannya dengan sebelum ada Turnstile; batas salah masuk bawaan tetap berlaku |
+| Hanya saat `ENVIRONMENT` production | sama seperti captcha bawaan; di development form masuk tanpa captcha |
+| `Migrasi_2026122181`, `VERSI_DATABASE` 2026122181 | tiga setelan baru; Secret Key berjenis `input-password` (kosong = tidak diubah) dan masuk `sensitiveKeys` |
+
+Kunci uji Cloudflare: site `1x00000000000000000000AA` + secret `1x0000000000000000000000000000000AA` (selalu lolos),
+secret `2x0000000000000000000000000000000AA` (selalu gagal). Kunci asli: dasbor Cloudflare > Turnstile > Add widget,
+daftarkan domain situs desa.
+
 ## Modul Surat TTE — alur surat ber-TTE lewat e-Surat kabupaten (pilot Kekeran)
 
 Rancangan (M0) dan keputusan §9 ada di brief `Brief Kekeran - Alur Surat TTE e-Surat Kabupaten.md` dan dokumen
@@ -153,7 +167,7 @@ dikirim juga lewat WhatsApp dan/atau email. **Ada migrasi**: tabel `satima_notif
 |---|---|
 | Menu | Surat TTE Kabupaten > **Notifikasi WA & Email** (`surat_tte_notifikasi`): status kanal, daftar penerima (nomor WA/email dan sumbernya, sakelar WA/email per akun, tombol Uji), riwayat 50 pengiriman terakhir. Tombol gerigi = setelan kategori "Notifikasi WA & Email". Grup admin buatan desa ikut mendapat menu (GrupAdminSeeder). |
 | Gateway WA | `Services/Notifikasi/PesanSatima::GATEWAY_WA`: `fonnte` (POST api.fonnte.com/send, header Authorization = token), `wablas` (POST {server}/api/send-message, Authorization = TOKEN.SECRET), `meta` (WhatsApp Cloud API, POST graph.facebook.com/v26.0/{phone_number_id}/messages, Bearer; template Utility 2 variabel {{1}} judul, {{2}} isi + tautan; tanpa template = teks biasa, hanya sampai dalam jendela 24 jam). Penyedia baru: kelas yang menerapkan `GatewayWa` + satu baris di `GATEWAY_WA`. |
-| Email | Symfony Mailer dengan SMTP inti Pengaturan Aplikasi > Email (`email_smtp_host/port/user/pass`; port 465 = SSL, lainnya STARTTLS bila ditawarkan). Pengirim = setelan **Alamat Pengirim Email** (17 Des, `satima_notif_email_pengirim`, VERSI_DATABASE 2026122082); bila kosong, username SMTP bila berupa alamat email (kecuali login Brevo `...@smtp-brevo.com`). **Brevo**: host `smtp-relay.brevo.com`, port 587, username = login SMTP, sandi = SMTP key (bukan API key), pengirim harus alamat/domain terverifikasi di Brevo. |
+| Email | Symfony Mailer dengan SMTP inti Pengaturan Aplikasi > Email (`email_smtp_host/port/user/pass`; port 465 = SSL, lainnya STARTTLS bila ditawarkan). Pengirim = setelan **Alamat Pengirim Email** (17 Des, `satima_notif_email_pengirim`, VERSI_DATABASE 2026122182); bila kosong, username SMTP bila berupa alamat email (kecuali login Brevo `...@smtp-brevo.com`). **Brevo**: host `smtp-relay.brevo.com`, port 587, username = login SMTP, sandi = SMTP key (bukan API key), pengirim harus alamat/domain terverifikasi di Brevo. |
 | Kredensial | Token/secret gateway di `setting_aplikasi` (server desa), bukan di repo. Masuk `SettingAplikasi::$sensitiveKeys` (tak dibagikan ke view) dan `SettingAplikasiRepository::$sandiTetap` (form disimpan kosong = token lama tetap). Karena kunci sensitif dihapus dari objek setting setiap view dirender, `PesanSatima` membaca setelan langsung dari tabel. |
 | Penerima | Nomor WA/email dari kolom `phone`/`email` akun pengguna; bila kosong, `telepon`/`email` penduduk pamong akun itu. Nomor dinormalkan ke 62xxx. Setelan **WA/Email Hanya untuk yang Tanpa Aplikasi** (bawaan Ya): akun yang punya token push aktif dilewati. |
 | Kejadian | `KabarStaf::kirim()` = push + WA/email. Notifikasi admin inti (`log_notifikasi_admin`, mis. Permohonan Surat Baru) lewat `NotifikasiPushObserver`; `AlurSurat`: menunggu kadus (kadus dusun), antrean admin (pemegang menu Daftar Surat TTE), **siap TTE** (akun pamong berjabatan kepala desa, saat surat dicetak dengan nomor e-Surat), **selesai ber-TTE** (kadus dusun penentu). |

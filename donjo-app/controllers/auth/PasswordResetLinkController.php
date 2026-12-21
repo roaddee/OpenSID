@@ -35,6 +35,7 @@
  *
  */
 
+use App\Satima\Turnstile\Turnstile;
 use Illuminate\Support\Facades\Password;
 
 class PasswordResetLinkController extends MY_Controller
@@ -56,6 +57,7 @@ class PasswordResetLinkController extends MY_Controller
             'header'      => $this->header,
             'logo_bsre'   => default_file(LOGO_BSRE, false),
             'latar_login' => $this->latar_login,
+            'turnstile'   => app()->isProduction() && Turnstile::aktif(),
         ]);
     }
 
@@ -68,12 +70,22 @@ class PasswordResetLinkController extends MY_Controller
     {
         $request = request();
 
-        // Periksa isian captcha
-        $captcha = new App\Libraries\Captcha();
-        if (! $captcha->check($request->post('captcha_code'))) {
-            set_session('notif', 'Kode captcha Anda salah. Silakan ulangi lagi.');
+        // Satima: Cloudflare Turnstile bila aktif, captcha gambar sebagai cadangan.
+        if (app()->isProduction() && Turnstile::aktif()) {
+            $validator = validator($request->all(), Turnstile::aturan());
+            if ($validator->fails()) {
+                set_session('notif', $validator->errors()->first());
 
-            redirect('siteman/lupa_sandi');
+                redirect('siteman/lupa_sandi');
+            }
+        } else {
+            // Periksa isian captcha
+            $captcha = new App\Libraries\Captcha();
+            if (! $captcha->check($request->post('captcha_code'))) {
+                set_session('notif', 'Kode captcha Anda salah. Silakan ulangi lagi.');
+
+                redirect('siteman/lupa_sandi');
+            }
         }
 
         $this->validated($request, [
