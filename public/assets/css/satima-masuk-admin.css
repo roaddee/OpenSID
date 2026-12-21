@@ -134,9 +134,7 @@ body.sg-body{font-family:'Plus Jakarta Sans',system-ui,-apple-system,'Segoe UI',
 .sg-kaki a{display:inline-flex;gap:6px;align-items:center;font-size:12.5px}
 .sg-kaki .sl-ikon{width:15px;height:15px}
 .sg-kaki .sg-titik{width:3px;height:3px;border-radius:50%;background:#bfae9c}
-.sg-versi{display:inline-flex;align-items:center;gap:6px}
-.sg-versi a{color:var(--sg-batu);font-weight:700}
-.sg-commit{font:500 11px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;color:var(--sg-abu);background:rgba(255,253,249,.75);border:1px solid var(--sg-garis);border-radius:6px;padding:1px 6px;letter-spacing:.02em}
+.sg-kaki .versi-aplikasi a{color:var(--sg-batu);font-weight:700}
 
 /* Layar sedang: gerbang menyempit agar tidak menabrak kartu */
 @media (max-width:1100px){
