@@ -1,34 +1,30 @@
 @extends('admin.auth.index')
 
-@section('content')
-        <div class="callout callout-info" style="margin-bottom: 15px;">
-            <p style="margin: 0; font-size: 20px;">
-                Login dengan OTP
-            </p>
-            <p class="text-muted">Masukkan email atau username Anda</p>
-        </div>
+@section('judul', 'Masuk dengan kode OTP')
+@section('keterangan', 'Masukkan email atau nama pengguna Anda. Kode OTP akan dikirim ke kontak akun.')
 
+@section('content')
         <form id="validasi" class="login-form" action="{{ $form_action }}" method="POST">
             <div class="form-group">
-                <input
-                    id="identifier"
-                    name="identifier"
-                    type="text"
-                    autocomplete="off"
-                    placeholder="Email atau Username"
-                    class="form-username form-control required"
-                    maxlength="100"
-                    required autofocus
-                >
+                <label for="identifier" class="sg-label">Email atau nama pengguna</label>
+                <div class="sg-input">
+                    @include('admin.layouts.components.ikon', ['n' => 'user', 'k' => 'sg-ikon-isian'])
+                    <input
+                        id="identifier"
+                        name="identifier"
+                        type="text"
+                        autocomplete="username"
+                        placeholder="contoh: operator"
+                        class="form-username form-control required"
+                        maxlength="100"
+                        required autofocus
+                    >
+                </div>
             </div>
 
-            <div class="form-group">
-                <button type="submit" class="btn">Kirim Kode OTP</button>
-            </div>
-
+            <button type="submit" class="sg-tombol">Kirim kode OTP @include('admin.layouts.components.ikon', ['n' => 'send'])</button>
         </form>
 
-        <a href="{{ site_url('siteman') }}" class="btn">
-            <i class="fa fa-mobile"></i> Kembali ke Login Password
-        </a>
+        <div class="sg-atau">atau</div>
+        <a href="{{ site_url('siteman') }}" class="sg-tombol sg-tombol2">@include('admin.layouts.components.ikon', ['n' => 'lock']) Masuk dengan kata sandi</a>
 @endsection

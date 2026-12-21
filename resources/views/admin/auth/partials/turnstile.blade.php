@@ -11,27 +11,30 @@
 @endphp
 
 @if ($pakaiTurnstile)
-    <div class="form-group" id="verifikasi-turnstile">
-        <div id="cf-turnstile" style="min-height: 65px;"></div>
-        <small class="text-muted" id="turnstile-status">Memeriksa keamanan Cloudflare…</small>
-        <small><a href="#" id="pakai-captcha" style="color: inherit; text-decoration: underline;">Tidak muncul? Pakai kode captcha</a></small>
+    <div class="sg-turnstile" id="verifikasi-turnstile">
+        <div id="cf-turnstile"></div>
+        <div class="sg-turnstile-bawah">
+            <small id="turnstile-status">Memeriksa keamanan Cloudflare…</small>
+            <small><a href="#" id="pakai-captcha">Tidak muncul? Pakai kode</a></small>
+        </div>
     </div>
 @endif
 
-<div id="verifikasi-captcha" @if ($pakaiTurnstile) style="display: none;" @endif>
-    <div class="form-group">
-        <a href="#" id="b-captcha" title="Ganti gambar" style="color: #000000;">
-            <img id="captcha" @if (! $pakaiTurnstile) src="{{ site_url('captcha') }}" @endif data-src="{{ site_url('captcha') }}" alt="CAPTCHA Image" />
-        </a>
-    </div>
-    <div class="form-group captcha">
+<div id="verifikasi-captcha" class="sg-cadangan" @if ($pakaiTurnstile) style="display: none;" @endif>
+    <p class="sg-cadangan-ket">@include('admin.layouts.components.ikon', ['n' => 'alert'])<span><strong>Mode cadangan.</strong> Pemeriksaan Cloudflare tidak dipakai, ketik 6 huruf pada gambar.</span></p>
+    <div class="sg-captcha">
+        <span class="sg-captcha-gambar">
+            <img id="captcha" @if (! $pakaiTurnstile) src="{{ site_url('captcha') }}" @endif data-src="{{ site_url('captcha') }}" alt="Kode keamanan" />
+        </span>
+        <button type="button" id="b-captcha" class="sg-ulang" title="Ganti gambar kode" aria-label="Ganti gambar kode">@include('admin.layouts.components.ikon', ['n' => 'refresh'])</button>
         <input
             id="captcha_code"
             name="captcha_code"
             type="text"
             class="form-control required"
             maxlength="6"
-            placeholder="Masukkan 6 huruf di atas"
+            placeholder="Kode"
+            aria-label="Kode keamanan 6 huruf"
             autocomplete="off"
             @disabled($pakaiTurnstile || $nonaktif)
         />
