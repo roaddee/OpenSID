@@ -82,7 +82,12 @@
         <footer class="sg-kaki">
             <a href="{{ site_url() }}">@include('admin.layouts.components.ikon', ['n' => 'back']) Kembali ke website</a>
             <span class="sg-titik" aria-hidden="true"></span>
-            <span><a href="https://github.com/OpenSID/OpenSID" target="_blank" rel="noopener">OpenSID</a> v{{ AmbilVersi() }} · Satima</span>
+            <span class="sg-versi">
+                <a href="https://github.com/OpenSID/OpenSID" target="_blank" rel="noopener">OpenSID</a>
+                @if ($commit = \App\Satima\Versi\Commit::pendek())
+                    <code class="sg-commit" title="Commit terpasang">{{ $commit }}</code>
+                @endif
+            </span>
         </footer>
     </main>
 
