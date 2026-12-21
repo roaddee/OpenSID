@@ -32,7 +32,9 @@
             >
         </div>
 
-        @if ($isProduction && setting('google_recaptcha'))
+        @if ($turnstile ?? false)
+            @include('admin.auth.partials.turnstile', ['nonaktif' => (bool) $second])
+        @elseif ($isProduction && setting('google_recaptcha'))
             @if (app('captcha')->isV3())
                 {{-- reCAPTCHA v3 (invisible/score-based) --}}
                 {!! app('captcha')->displayV3('login') !!}
@@ -52,7 +54,7 @@
                     type="text"
                     class="form-control required"
                     maxlength="6"
-                    placeholder="Masukkan kode di atas"
+                    placeholder="Masukkan 6 huruf di atas"
                     @disabled($second)
                     autocomplete="off"
                 />
@@ -77,7 +79,7 @@
 @endsection
 
 @push('js')
-    @if ($isProduction && setting('google_recaptcha'))
+    @if (! ($turnstile ?? false) && $isProduction && setting('google_recaptcha'))
         @php
             $siteKey = $list_setting->firstWhere('key', 'google_recaptcha_site_key')?->value;
         @endphp

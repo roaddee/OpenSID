@@ -200,7 +200,7 @@ class SettingAplikasiRepository
      *
      * @var list<string>
      */
-    public static array $sandiTetap = ['email_smtp_pass'];
+    public static array $sandiTetap = ['email_smtp_pass', 'cloudflare_turnstile_secret_key'];
 
     public function updateSetting($data)
     {
@@ -231,6 +231,15 @@ class SettingAplikasiRepository
                     $value = 0;
                     $hasil = false;
                     session()->flash('flash_error_msg', 'Untuk mengaktifkan Google reCAPTCHA, Site Key dan Secret Key harus diisi');
+                }
+
+                // Satima: Turnstile hanya bisa dinyalakan bila Site Key & Secret Key ada (secret kosong di form = tidak diubah).
+                if ($key == 'cloudflare_turnstile' && $value == 1
+                    && (trim((string) ($data['cloudflare_turnstile_site_key'] ?? setting('cloudflare_turnstile_site_key'))) === ''
+                        || (trim((string) ($data['cloudflare_turnstile_secret_key'] ?? '')) === '' && trim((string) setting('cloudflare_turnstile_secret_key')) === ''))) {
+                    $value = 0;
+                    $hasil = false;
+                    session()->flash('flash_error_msg', 'Untuk mengaktifkan Cloudflare Turnstile, Site Key dan Secret Key harus diisi');
                 }
 
                 // Terapkan perlindungan SSRF lokal untuk api_opendk_server via trait

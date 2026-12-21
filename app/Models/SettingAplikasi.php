@@ -129,6 +129,7 @@ class SettingAplikasi extends BaseModel
         'email_smtp_port',
         'google_recaptcha_site_key',
         'google_recaptcha_secret_key',
+        'cloudflare_turnstile_secret_key',
         'sso_callback_secret',
     ];
 

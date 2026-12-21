@@ -44,6 +44,11 @@ use Illuminate\Support\Str;
 
 class Captcha
 {
+    /**
+     * Satima: panjang kode captcha (bawaan OpenSID 5).
+     */
+    public const PANJANG = 6;
+
     protected static array $fonts       = [];
     protected static array $backgrounds = [];
     protected static string $characters;
@@ -66,7 +71,7 @@ class Captcha
         static::$characters = str_replace(
             ['0', '1', '5', 'i', 'I', 'k', 'K', 'l', 'L', 'o', 'O', 's', 'S', 'w', 'W'],
             ['6', '4', '8', '2', '3', 'z', 'Z', 'p', 'P', 'h', 'H', 'x', 'X', 'v', 'V'],
-            Str::random(5)
+            Str::random(self::PANJANG)
         );
 
         $characters = $case_sensitive ? static::$characters : strtolower(static::$characters);
@@ -83,7 +88,7 @@ class Captcha
             default                   => throw new Exception('Only JPG, PNG and GIF are supported for backgrounds.'),
         };
 
-        $width  = 120;
+        $width  = 140;
         $height = 30;
         $space  = 20;
 
@@ -95,7 +100,7 @@ class Captcha
 
         $color = md5(Str::random(5));
 
-        for ($i = 0; $i < 5; $i++) {
+        for ($i = 0; $i < self::PANJANG; $i++) {
             $colors = [
                 hexdec(substr($color, random_int(0, 31), 2)),
                 hexdec(substr($color, random_int(0, 31), 2)),
