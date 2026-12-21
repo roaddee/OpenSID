@@ -1343,6 +1343,7 @@ class SettingAplikasi extends Seeder
                 'attribute'  => null,
                 'kategori'   => 'sistem',
             ],
+            ...\App\Satima\Turnstile\Setelan::daftar(),
         ];
     }
 

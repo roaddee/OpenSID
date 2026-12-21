@@ -53,6 +53,20 @@ belum tercatat, jadi setiap migrasi Satima baru wajib menaikkannya. Saat merge r
 - Folder `public/desa` berisi symlink ke `desa/…` (dibuat migrasi). Hosting yang melarang symlink membuat unggahan tidak tampil.
 - Upgrade situs 2607 → 2709 berjalan lewat migrasi otomatis pada permintaan pertama; uji dengan salinan situs nyata.
 
+## Cloudflare Turnstile + captcha 6 huruf di masuk admin (21 Des 2026)
+
+| Perubahan | Alasan |
+|---|---|
+| `App\Libraries\Captcha::PANJANG = 6` (gambar 140 px) | captcha bawaan 5 huruf; semua form ber-captcha (masuk & lupa sandi admin, komentar, pengaduan) ikut 6 huruf |
+| `app/Satima/Turnstile` (`Turnstile`, `TurnstileRule`, `Setelan`) + partial `admin/auth/partials/turnstile` | form masuk & lupa sandi admin memakai Cloudflare Turnstile bila setelan **Cloudflare Turnstile** aktif dan Site/Secret Key terisi (Pengaturan Aplikasi > Sistem). Turnstile mengalahkan Google reCAPTCHA bila keduanya aktif |
+| Cadangan otomatis ke captcha gambar | peramban: skrip Cloudflare tidak termuat 8 detik / galat / tidak didukung / tautan "Pakai kode captcha". Server: Cloudflare tidak terjangkau, galat internal, atau Secret Key ditolak → sesi pakai captcha 10 menit (`satima_turnstile_cadangan_sampai`). Captcha yang benar selalu diterima sebagai ganti token, sama amannya dengan sebelum ada Turnstile; batas salah masuk bawaan tetap berlaku |
+| Hanya saat `ENVIRONMENT` production | sama seperti captcha bawaan; di development form masuk tanpa captcha |
+| `Migrasi_2026122181`, `VERSI_DATABASE` 2026122181 | tiga setelan baru; Secret Key berjenis `input-password` (kosong = tidak diubah) dan masuk `sensitiveKeys` |
+
+Kunci uji Cloudflare: site `1x00000000000000000000AA` + secret `1x0000000000000000000000000000000AA` (selalu lolos),
+secret `2x0000000000000000000000000000000AA` (selalu gagal). Kunci asli: dasbor Cloudflare > Turnstile > Add widget,
+daftarkan domain situs desa.
+
 ## Modul Surat TTE — alur surat ber-TTE lewat e-Surat kabupaten (pilot Kekeran)
 
 Rancangan (M0) dan keputusan §9 ada di brief `Brief Kekeran - Alur Surat TTE e-Surat Kabupaten.md` dan dokumen
