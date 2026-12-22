@@ -11,7 +11,8 @@
     <link rel="preload" href="{{ asset('fonts/fraunces/fraunces-latin-600-normal.woff2') }}" as="font" type="font/woff2" crossorigin>
     <link rel="preload" href="{{ asset('fonts/plus-jakarta-sans/plus-jakarta-sans-latin-600-normal.woff2') }}" as="font" type="font/woff2" crossorigin>
     <link rel="stylesheet" href="{{ asset('css/satima-font.css') }}">
-    <link rel="stylesheet" href="{{ asset('css/satima-masuk-admin.css') }}">
+    {{-- ?v= berkas: memaksa peramban/Cloudflare mengambil CSS baru setiap kali berkas berubah --}}
+    <link rel="stylesheet" href="{{ asset('css/satima-masuk-admin.css') }}?v={{ @filemtime(public_path('assets/css/satima-masuk-admin.css')) ?: AmbilVersi() }}">
     @if (is_file('desa/pengaturan/siteman/siteman.css'))
         <link rel='stylesheet' href="{{ base_url('desa/pengaturan/siteman/siteman.css') }}">
     @endif
@@ -38,6 +39,7 @@
     </div>
 
     <main class="sg-isi">
+        <div class="sg-tengah">
         <header class="sg-kepala">
             <span class="sg-tgl"><i></i> {{ $tanggal }}</span>
             <a href="{{ site_url() }}" class="sg-logo-tautan" title="Ke halaman depan website">
@@ -84,9 +86,47 @@
             <span class="sg-titik" aria-hidden="true"></span>
             @include('admin.layouts.components.versi', ['warna' => '#6f625a', 'latar' => 'rgba(255,253,249,.75)'])
         </footer>
+        </div>
     </main>
 
     @stack('js')
+
+    <script>
+        // Satima: pengaman "pas satu layar". Bila isi tetap lebih tinggi dari layar (zoom/skala Windows,
+        // kotak Turnstile, pesan galat), kecilkan seluruh kolom tengah agar halaman tidak perlu digulir.
+        (function() {
+            var isi = document.querySelector('.sg-isi');
+            var tengah = document.querySelector('.sg-tengah');
+            if (!isi || !tengah || !('zoom' in tengah.style)) {
+                return;
+            }
+
+            function pas() {
+                tengah.style.zoom = '';
+                var gaya = getComputedStyle(isi);
+                var ruang = isi.clientHeight - parseFloat(gaya.paddingTop) - parseFloat(gaya.paddingBottom);
+                var tinggi = tengah.offsetHeight;
+                if (tinggi > ruang && ruang > 0) {
+                    tengah.style.zoom = Math.max(0.6, Math.floor(ruang / tinggi * 1000) / 1000);
+                }
+            }
+
+            pas();
+            window.addEventListener('resize', pas);
+            window.addEventListener('load', pas);
+            if (window.MutationObserver) {
+                var tunda;
+                new MutationObserver(function(catatan) {
+                    // abaikan perubahan zoom milik .sg-tengah sendiri (agar tidak berulang tanpa henti)
+                    if (catatan.every(function(c) { return c.target === tengah && c.type === 'attributes'; })) {
+                        return;
+                    }
+                    clearTimeout(tunda);
+                    tunda = setTimeout(pas, 50);
+                }).observe(tengah, {childList: true, subtree: true, attributes: true, attributeFilter: ['style', 'class']});
+            }
+        })();
+    </script>
 
 </body>
 
