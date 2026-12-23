@@ -719,7 +719,7 @@ class AlurSurat
             [$namaSurat, $namaPemohon] = $this->namaSuratPemohon($surat);
 
             KabarStaf::kirim(
-                KabarStaf::pemegangMenu(ModulSeeder::SLUG_DAFTAR),
+                KabarStaf::tanpaKadus(KabarStaf::pemegangMenu(ModulSeeder::SLUG_DAFTAR)),
                 'Surat Masuk Antrean Admin',
                 "Permohonan surat {$namaSurat} dari {$namaPemohon} siap dicetak dan didaftarkan ke e-Surat",
                 ['tujuan' => 'surat', 'surat_tte_id' => $surat->id],
