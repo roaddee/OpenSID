@@ -15,6 +15,7 @@ namespace Modules\SuratTte\Database\Seeders;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Seeder;
+use Modules\SuratTte\Services\AlurDesa;
 
 class SuratTteSeeder extends Seeder
 {
@@ -26,6 +27,7 @@ class SuratTteSeeder extends Seeder
         $this->call(SettingSeeder::class);
         $this->call(GrupKadusSeeder::class);
         $this->call(GrupAdminSeeder::class);
-        $this->call(IsianSuratSeeder::class);
+        // Paling akhir: menu, isian form, dan kunci mengikuti alur surat desa (standar / kepala dusun).
+        AlurDesa::selaraskan();
     }
 }

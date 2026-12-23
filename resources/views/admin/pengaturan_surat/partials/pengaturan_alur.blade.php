@@ -1,4 +1,6 @@
 <div class="tab-pane" id="alur">
+    {{-- Satima: pilihan alur surat desa (standar / kepala dusun + e-Surat), sekali per desa --}}
+    @includeIf('surattte::backend.alur.pilihan')
     <div class="box-body">
         <div class="alert alert-warning alert-dismissible">
             <h4><i class="icon fa fa-warning"></i> Info Penting!</h4>

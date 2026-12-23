@@ -48,8 +48,7 @@
     </div>
 
     <div class="callout callout-info">
-        <p>Kabar yang dikirim: permohonan surat baru, permohonan menunggu kepala dusun, surat masuk antrean admin, surat siap TTE
-            (ke kepala desa), dan surat selesai ber-TTE (ke kepala dusun). Pilih gateway dan isi token lewat tombol
+        <p>Kabar yang dikirim: {{ $alurKadus ? 'permohonan surat baru, permohonan menunggu kepala dusun, surat masuk antrean admin, surat siap TTE (ke kepala desa), dan surat selesai ber-TTE (ke kepala dusun).' : 'permohonan surat baru, pembatalan oleh warga, dan surat yang menunggu verifikasi.' }} Pilih gateway dan isi token lewat tombol
             <b>Pengaturan</b> di kanan atas. Email memakai server SMTP di
             <a href="{{ ci_route('setting') }}">Pengaturan Aplikasi</a> bagian Email.
             Nomor WA dan email diambil dari data akun pengguna (kolom Telepon/Email di menu Pengguna); bila kosong, dari data penduduk pamong akun itu.</p>
@@ -62,8 +61,7 @@
                 Status: <b>{{ $waWargaBelumSiap ? 'belum aktif' : 'aktif' }}</b>{{ $waWargaBelumSiap ? ' (' . $waWargaBelumSiap . ')' : '' }}.
                 {{ $wargaTanpaAplikasi ? 'Warga yang sudah menerima push aplikasi Android tidak dikirimi WA.' : 'Semua warga bernomor WA dikirimi, termasuk pengguna aplikasi.' }}
             </p>
-            <p>Kabar yang dikirim ke warga: permohonan surat sedang diproses operator, perlu dilengkapi atau dibatalkan, ditolak
-                atau disetujui kepala dusun, surat siap diambil, dan surat sudah ber-TTE (bisa diunduh), lengkap dengan tautan ke
+            <p>Kabar yang dikirim ke warga: {{ $alurKadus ? 'permohonan surat sedang diproses operator, perlu dilengkapi atau dibatalkan, ditolak atau disetujui kepala dusun, surat siap diambil, dan surat sudah ber-TTE (bisa diunduh)' : 'permohonan surat sedang diproses operator, perlu dilengkapi atau dibatalkan, dan surat siap diambil' }}, lengkap dengan tautan ke
                 Layanan Mandiri. Nomor diambil dari kolom <b>Telepon</b> data penduduk. Kabar yang sama tidak dikirim ulang ke nomor
                 yang sama dalam {{ \Modules\SuratTte\Services\Notifikasi\PesanSatima::JEDA_ULANG_JAM }} jam.</p>
             <p class="text-muted">{{ $wargaBernomor }} dari {{ $wargaMandiri }} warga pemilik akun Layanan Mandiri sudah punya nomor telepon.</p>

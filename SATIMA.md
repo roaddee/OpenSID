@@ -67,6 +67,32 @@ Kunci uji Cloudflare: site `1x00000000000000000000AA` + secret `1x00000000000000
 secret `2x0000000000000000000000000000000AA` (selalu gagal). Kunci asli: dasbor Cloudflare > Turnstile > Add widget,
 daftarkan domain situs desa.
 
+## Alur surat desa: pilihan sekali (23 Des 2026)
+
+Tiap desa memakai salah satu dari dua alur surat. Semua fitur Satima lain sama di keduanya.
+
+| Alur | Untuk | Isi |
+|---|---|---|
+| **Standar OpenSID** (bawaan instalasi baru) | desa di luar Bali | permohonan online dan surat di kantor langsung diproses admin, nomor dari register desa, verifikasi sekdes/kades ikut setelan bawaan |
+| **Verifikasi Kepala Dusun + e-Surat** | desa di Bali | alur modul Surat TTE di bawah |
+
+- **Letak**: Layanan Surat > Pengaturan Surat > tombol Pengaturan > tab **Alur Surat** (`surat_master/pengaturan#alur`). Hanya
+  super admin yang memilih, dengan konfirmasi, **sekali**; setelah itu terkunci. Selama belum dikunci dipakai alur standar
+  dan super admin melihat pengingat di Pengaturan Surat. Setelan lama di roda gigi menu Surat TTE dihapus.
+- **Desa yang sudah memakai alur kadus** (`satima_surat_tte_aktif` = 1) tidak berubah saat pembaruan. Bila kode provinsinya
+  51 (Bali), alurnya langsung terkunci.
+- **Penyimpanan**: `satima_surat_tte_aktif` (1 = kadus) dan `satima_alur_surat_kunci` (JSON alur, waktu, oleh). Keduanya
+  ditolak dari form pengaturan biasa (`SettingAplikasiRepository::$terkunci`). Logika di `Services/AlurDesa`;
+  `AlurDesa::selaraskan()` harus tetap dipanggil TERAKHIR di `SuratTteSeeder` karena `UpsertModul` menampilkan lagi menu.
+- **Desa standar**: menu Daftar Surat TTE, Antrean Kepala Dusun, Register Pengantar, Arsip Surat TTE, dan Format Surat TTE
+  disembunyikan; induknya bernama **Layanan Satima** dan tetap memuat Perangkat API, Notifikasi WA & Email, Pendaftaran
+  Mandiri WA. Isian pengantar dan dusun lokasi usaha dilepas dari form surat (kecuali template memakainya). Pendaftaran WA
+  diputus operator. API: `fitur.surat_tte` = false, peran staf hanya `perangkat`.
+- **Koreksi salah pilih** hanya dari server: `php artisan satima:alur-surat` (lihat), `… standar` / `… kadus`. Kembali ke
+  standar ditolak bila sudah ada surat kadus; `--paksa` hanya untuk situs demo.
+- **Ada migrasi**: `Migrasi_2026122381`, VERSI_DATABASE 2026122381.
+- **Uji**: `Tests/uji_alur_standar.py` (situs baru, belum dikunci) dan `Tests/uji_ujung_ke_ujung.py` (alur kadus).
+
 ## Modul Surat TTE — alur surat ber-TTE lewat e-Surat kabupaten (pilot Kekeran)
 
 Rancangan (M0) dan keputusan §9 ada di brief `Brief Kekeran - Alur Surat TTE e-Surat Kabupaten.md` dan dokumen
@@ -167,7 +193,7 @@ dikirim juga lewat WhatsApp dan/atau email. **Ada migrasi**: tabel `satima_notif
 |---|---|
 | Menu | Surat TTE Kabupaten > **Notifikasi WA & Email** (`surat_tte_notifikasi`): status kanal, daftar penerima (nomor WA/email dan sumbernya, sakelar WA/email per akun, tombol Uji), riwayat 50 pengiriman terakhir. Tombol gerigi = setelan kategori "Notifikasi WA & Email". Grup admin buatan desa ikut mendapat menu (GrupAdminSeeder). |
 | Gateway WA | `Services/Notifikasi/PesanSatima::GATEWAY_WA`: `fonnte` (POST api.fonnte.com/send, header Authorization = token), `wablas` (POST {server}/api/send-message, Authorization = TOKEN.SECRET), `meta` (WhatsApp Cloud API, POST graph.facebook.com/v26.0/{phone_number_id}/messages, Bearer; template Utility 2 variabel {{1}} judul, {{2}} isi + tautan; tanpa template = teks biasa, hanya sampai dalam jendela 24 jam). Penyedia baru: kelas yang menerapkan `GatewayWa` + satu baris di `GATEWAY_WA`. |
-| Email | Symfony Mailer dengan SMTP inti Pengaturan Aplikasi > Email (`email_smtp_host/port/user/pass`; port 465 = SSL, lainnya STARTTLS bila ditawarkan). Pengirim = setelan **Alamat Pengirim Email** (17 Des, `satima_notif_email_pengirim`, VERSI_DATABASE 2026122182); bila kosong, username SMTP bila berupa alamat email (kecuali login Brevo `...@smtp-brevo.com`). **Brevo**: host `smtp-relay.brevo.com`, port 587, username = login SMTP, sandi = SMTP key (bukan API key), pengirim harus alamat/domain terverifikasi di Brevo. |
+| Email | Symfony Mailer dengan SMTP inti Pengaturan Aplikasi > Email (`email_smtp_host/port/user/pass`; port 465 = SSL, lainnya STARTTLS bila ditawarkan). Pengirim = setelan **Alamat Pengirim Email** (17 Des, `satima_notif_email_pengirim`, VERSI_DATABASE 2026122382); bila kosong, username SMTP bila berupa alamat email (kecuali login Brevo `...@smtp-brevo.com`). **Brevo**: host `smtp-relay.brevo.com`, port 587, username = login SMTP, sandi = SMTP key (bukan API key), pengirim harus alamat/domain terverifikasi di Brevo. |
 | Kredensial | Token/secret gateway di `setting_aplikasi` (server desa), bukan di repo. Masuk `SettingAplikasi::$sensitiveKeys` (tak dibagikan ke view) dan `SettingAplikasiRepository::$sandiTetap` (form disimpan kosong = token lama tetap). Karena kunci sensitif dihapus dari objek setting setiap view dirender, `PesanSatima` membaca setelan langsung dari tabel. |
 | Penerima | Nomor WA/email dari kolom `phone`/`email` akun pengguna; bila kosong, `telepon`/`email` penduduk pamong akun itu. Nomor dinormalkan ke 62xxx. Setelan **WA/Email Hanya untuk yang Tanpa Aplikasi** (bawaan Ya): akun yang punya token push aktif dilewati. |
 | Kejadian | `KabarStaf::kirim()` = push + WA/email. Notifikasi admin inti (`log_notifikasi_admin`, mis. Permohonan Surat Baru) lewat `NotifikasiPushObserver`; `AlurSurat`: menunggu kadus (kadus dusun), antrean admin (pemegang menu Daftar Surat TTE), **siap TTE** (akun pamong berjabatan kepala desa, saat surat dicetak dengan nomor e-Surat), **selesai ber-TTE** (kadus dusun penentu). |

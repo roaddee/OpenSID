@@ -15,12 +15,6 @@
 @section('content')
     @include('admin.layouts.components.notifikasi')
 
-    @if (!$aktif)
-        <div class="callout callout-warning">
-            <p>Alur surat TTE e-Surat kabupaten sedang <b>nonaktif</b>. Semua surat berjalan seperti bawaan OpenSID walaupun formatnya ditandai di bawah. Aktifkan lewat tombol pengaturan (ikon roda gigi) di kanan atas.</p>
-        </div>
-    @endif
-
     <div class="box box-info">
         <div class="box-header with-border">
             <div class="row">

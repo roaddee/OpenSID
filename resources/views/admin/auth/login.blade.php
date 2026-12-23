@@ -9,71 +9,80 @@
 @section('content')
     <form id="validasi" class="login-form" action="{{ $form_action }}" method="post">
         <div class="form-group">
-            <input
-                name="username"
-                type="text"
-                autocomplete="off"
-                placeholder="Nama pengguna"
-                @disabled($second)
-                class="form-username form-control required"
-                maxlength="100"
-            >
+            <label for="username" class="sg-label">Nama pengguna</label>
+            <div class="sg-input">
+                @include('admin.layouts.components.ikon', ['n' => 'user', 'k' => 'sg-ikon-isian'])
+                <input
+                    id="username"
+                    name="username"
+                    type="text"
+                    autocomplete="username"
+                    placeholder="contoh: operator"
+                    @disabled($second)
+                    class="form-username form-control required"
+                    maxlength="100"
+                    autofocus
+                >
+            </div>
         </div>
         <div class="form-group">
-            <input
-                id="password"
-                name="password"
-                type="password"
-                autocomplete="off"
-                placeholder="Kata sandi"
-                @disabled($second)
-                class="form-username form-control required"
-                maxlength="100"
-            >
+            <div class="sg-label-baris">
+                <label for="password" class="sg-label">Kata sandi</label>
+                <a href="{{ site_url('siteman/lupa_sandi') }}">Lupa kata sandi?</a>
+            </div>
+            <div class="sg-input sg-ada-mata">
+                @include('admin.layouts.components.ikon', ['n' => 'lock', 'k' => 'sg-ikon-isian'])
+                <input
+                    id="password"
+                    name="password"
+                    type="password"
+                    autocomplete="current-password"
+                    placeholder="Kata sandi"
+                    @disabled($second)
+                    class="form-username form-control required"
+                    maxlength="100"
+                >
+                <button type="button" class="sg-mata" id="checkbox" aria-label="Tampilkan kata sandi" aria-pressed="false" @disabled($second)>@include('admin.layouts.components.ikon', ['n' => 'eye', 'k' => 'sg-mata-buka'])@include('admin.layouts.components.ikon', ['n' => 'eye-off', 'k' => 'sg-mata-tutup'])</button>
+            </div>
         </div>
 
         @if ($turnstile ?? false)
             @include('admin.auth.partials.turnstile', ['nonaktif' => (bool) $second])
         @elseif ($isProduction && setting('google_recaptcha'))
-            @if (app('captcha')->isV3())
-                {{-- reCAPTCHA v3 (invisible/score-based) --}}
-                {!! app('captcha')->displayV3('login') !!}
-            @else
-                {{-- reCAPTCHA v2 (checkbox challenge) --}}
-                {!! app('captcha')->display() !!}
-            @endif
+            <div class="sg-recaptcha">
+                @if (app('captcha')->isV3())
+                    {{-- reCAPTCHA v3 (invisible/score-based) --}}
+                    {!! app('captcha')->displayV3('login') !!}
+                @else
+                    {{-- reCAPTCHA v2 (checkbox challenge) --}}
+                    {!! app('captcha')->display() !!}
+                @endif
+            </div>
         @elseif ($isProduction)
             <div class="form-group">
-                <a href="#" id="b-captcha" onclick="event.preventDefault(); document.getElementById('captcha').src = '{{ site_url('captcha') }}?' + Math.random();" style="color: #000000;">
-                    <img id="captcha" src="{{ site_url('captcha') }}" alt="CAPTCHA Image" />
-                </a>
-            </div>
-            <div class="form-group captcha">
-                <input
-                    name="captcha_code"
-                    type="text"
-                    class="form-control required"
-                    maxlength="6"
-                    placeholder="Masukkan 6 huruf di atas"
-                    @disabled($second)
-                    autocomplete="off"
-                />
+                <label for="captcha_code" class="sg-label">Kode keamanan</label>
+                <div class="sg-captcha">
+                    <span class="sg-captcha-gambar"><img id="captcha" src="{{ site_url('captcha') }}" alt="Kode keamanan" /></span>
+                    <button type="button" id="b-captcha" class="sg-ulang" title="Ganti gambar kode" aria-label="Ganti gambar kode" onclick="document.getElementById('captcha').src = '{{ site_url('captcha') }}?' + Math.random();">@include('admin.layouts.components.ikon', ['n' => 'refresh'])</button>
+                    <input
+                        id="captcha_code"
+                        name="captcha_code"
+                        type="text"
+                        class="form-control required"
+                        maxlength="6"
+                        placeholder="Kode"
+                        @disabled($second)
+                        autocomplete="off"
+                    />
+                </div>
             </div>
         @endif
 
-        <div class="form-group">
-            <input @disabled($second) type="checkbox" id="checkbox" class="form-checkbox">
-            <label for="checkbox" style="font-weight: unset">Tampilkan kata sandi</label>
-            <a href="{{ site_url('siteman/lupa_sandi') }}" class="btn" role="button" aria-pressed="true">Lupa kata sandi?</a>
-        </div>
-        <div class="form-group">
-            <button type="submit" class="btn" @disabled($second)>Masuk</button>
-        </div>
+        <button type="submit" class="sg-tombol" @disabled($second)>Masuk ke dasbor @include('admin.layouts.components.ikon', ['n' => 'next'])</button>
 
         @if (setting('login_otp'))
-            <div class="form-group text-center">
-                <a href="{{ ci_route('siteman.otp.form_login_otp') }}" class="btn" role="button" aria-pressed="true">Masuk dengan OTP</a>
-            </div>
+            <div class="sg-atau">atau</div>
+            <a href="{{ ci_route('siteman.otp.form_login_otp') }}" class="sg-tombol sg-tombol2" role="button">@include('admin.layouts.components.ikon', ['n' => 'phone']) Masuk dengan kode OTP</a>
         @endif
     </form>
 @endsection
@@ -148,11 +157,10 @@
         $(document).ready(function() {
             var pass = $("#password");
             $('#checkbox').click(function() {
-                if (pass.attr('type') === "password") {
-                    pass.attr('type', 'text');
-                } else {
-                    pass.attr('type', 'password')
-                }
+                var tampil = pass.attr('type') === "password";
+                pass.attr('type', tampil ? 'text' : 'password');
+                $(this).attr('aria-pressed', tampil ? 'true' : 'false')
+                    .attr('aria-label', tampil ? 'Sembunyikan kata sandi' : 'Tampilkan kata sandi');
             });
             if ($('#countdown').length) {
                 start_countdown();

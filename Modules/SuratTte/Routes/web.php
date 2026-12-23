@@ -82,3 +82,8 @@ Route::group('surat_tte_daftar_wa', ['namespace' => 'SuratTte/BackEnd'], static 
     Route::post('/setujui/{id}', 'SuratTteDaftarWaController@setujui')->name('surat_tte_daftar_wa.setujui');
     Route::post('/tolak/{id}', 'SuratTteDaftarWaController@tolak')->name('surat_tte_daftar_wa.tolak');
 });
+
+// Pengaturan Surat > tab Alur Surat: pilihan alur surat desa (sekali)
+Route::group('surat_tte_alur', ['namespace' => 'SuratTte/BackEnd'], static function (): void {
+    Route::post('/pilih', 'SuratTteAlurController@pilih')->name('surat_tte_alur.pilih');
+});

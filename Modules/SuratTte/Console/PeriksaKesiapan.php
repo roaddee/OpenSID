@@ -22,6 +22,7 @@ use Illuminate\Support\Facades\Schema;
 use Modules\SuratTte\Database\Seeders\ModulSeeder;
 use Modules\SuratTte\Models\SuratTteFormat;
 use Modules\SuratTte\Services\AksesKadus;
+use Modules\SuratTte\Services\AlurDesa;
 use Modules\SuratTte\Services\IsianFormat;
 use Throwable;
 
@@ -77,8 +78,8 @@ class PeriksaKesiapan extends Command
             }
         }
 
-        $aktif = (bool) setting('satima_surat_tte_aktif');
-        $this->catat($aktif ? 'OK' : 'GALAT', $aktif ? 'Alur Surat TTE aktif.' : 'Alur Surat TTE nonaktif (Pengaturan > satima_surat_tte_aktif).');
+        $aktif = AlurDesa::pakaiKadus();
+        $this->catat($aktif ? 'OK' : 'GALAT', $aktif ? 'Alur Surat TTE aktif.' : 'Desa memakai alur standar OpenSID: pemeriksaan ini hanya untuk alur kepala dusun + e-Surat (Pengaturan Surat > tab Alur Surat).');
 
         if ((int) setting('tte') === 1) {
             $this->catat('PERINGATAN', 'TTE bawaan OpenSID (BSrE) aktif. Surat jalur e-Surat yang belum diunggah bisa ikut tampil di Permohonan Surat milik Kepala Desa. Matikan bila TTE desa hanya lewat e-Surat kabupaten.');

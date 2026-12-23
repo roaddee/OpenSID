@@ -15,6 +15,7 @@ use Modules\SuratTte\Database\Seeders\SettingSeeder;
 use Modules\SuratTte\Enums\Tahap;
 use Modules\SuratTte\Models\SuratTte;
 use Modules\SuratTte\Services\AksesKadus;
+use Modules\SuratTte\Traits\HanyaAlurKadus;
 
 defined('BASEPATH') || exit('No direct script access allowed');
 
@@ -24,6 +25,8 @@ defined('BASEPATH') || exit('No direct script access allowed');
  */
 class SuratTteArsipController extends Admin_Controller
 {
+    use HanyaAlurKadus;
+
     public $modul_ini           = ModulSeeder::SLUG_INDUK;
     public $sub_modul_ini       = ModulSeeder::SLUG_ARSIP;
     public $kategori_pengaturan = SettingSeeder::KATEGORI;
@@ -35,6 +38,7 @@ class SuratTteArsipController extends Admin_Controller
     {
         parent::__construct();
         isCan('b');
+        $this->hanyaAlurKadus();
         $this->akses = new AksesKadus();
     }
 

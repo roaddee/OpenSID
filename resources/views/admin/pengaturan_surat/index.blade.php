@@ -14,6 +14,7 @@
 
 @section('content')
     @include('admin.layouts.components.notifikasi')
+    @includeIf('surattte::backend.alur.pengingat') {{-- Satima --}}
     <div class="box box-info">
         <div class="box-header with-border">
             <x-tambah-button :url="'surat_master/form'" />
