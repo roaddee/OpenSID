@@ -16,6 +16,7 @@ use Modules\SuratTte\Database\Seeders\SettingSeeder;
 use Modules\SuratTte\Models\SuratKadus;
 use Modules\SuratTte\Models\SuratTte;
 use Modules\SuratTte\Services\AksesKadus;
+use Modules\SuratTte\Traits\HanyaAlurKadus;
 
 defined('BASEPATH') || exit('No direct script access allowed');
 
@@ -26,6 +27,8 @@ defined('BASEPATH') || exit('No direct script access allowed');
  */
 class SuratTtePengantarController extends Admin_Controller
 {
+    use HanyaAlurKadus;
+
     public $modul_ini           = ModulSeeder::SLUG_INDUK;
     public $sub_modul_ini       = ModulSeeder::SLUG_PENGANTAR;
     public $kategori_pengaturan = SettingSeeder::KATEGORI;
@@ -35,6 +38,7 @@ class SuratTtePengantarController extends Admin_Controller
     {
         parent::__construct();
         isCan('b');
+        $this->hanyaAlurKadus();
     }
 
     public function index()

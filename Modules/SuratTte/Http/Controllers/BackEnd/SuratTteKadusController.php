@@ -20,6 +20,7 @@ use Modules\SuratTte\Exceptions\AlurSuratException;
 use Modules\SuratTte\Models\SuratTte;
 use Modules\SuratTte\Services\AlurSurat;
 use Modules\SuratTte\Services\RincianPermohonan;
+use Modules\SuratTte\Traits\HanyaAlurKadus;
 
 defined('BASEPATH') || exit('No direct script access allowed');
 
@@ -32,6 +33,8 @@ defined('BASEPATH') || exit('No direct script access allowed');
  */
 class SuratTteKadusController extends Admin_Controller
 {
+    use HanyaAlurKadus;
+
     public $modul_ini           = ModulSeeder::SLUG_INDUK;
     public $sub_modul_ini       = ModulSeeder::SLUG_KADUS;
     public $kategori_pengaturan = SettingSeeder::KATEGORI;
@@ -43,6 +46,7 @@ class SuratTteKadusController extends Admin_Controller
     {
         parent::__construct();
         isCan('b');
+        $this->hanyaAlurKadus();
         $this->alur = new AlurSurat();
     }
 
@@ -63,7 +67,6 @@ class SuratTteKadusController extends Admin_Controller
         }
 
         return view('surattte::backend.kadus.index', [
-            'aktif'       => (bool) setting('satima_surat_tte_aktif'),
             'dusun'       => $dusun,
             'tanpaKadus'  => $tanpaKadus,
             'daftarTahap' => Tahap::all(),

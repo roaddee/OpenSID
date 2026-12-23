@@ -15,12 +15,6 @@
 @section('content')
     @include('admin.layouts.components.notifikasi')
 
-    @if (!$aktif)
-        <div class="callout callout-warning">
-            <p>Alur surat TTE e-Surat kabupaten sedang <b>nonaktif</b>. Permohonan baru tidak masuk antrean ini sampai diaktifkan lewat tombol pengaturan (roda gigi).</p>
-        </div>
-    @endif
-
     @if ($dusun !== null && $dusun->isEmpty())
         <div class="callout callout-danger">
             <p>Akun Anda dibatasi wilayah tetapi belum punya dusun. Minta admin mengatur <b>Akses Wilayah</b> akun Anda di Pengaturan → Pengguna.</p>
