@@ -50,7 +50,8 @@ class NotifikasiPushObserver
                 }
             } elseif ($log instanceof LogNotifikasiAdmin) {
                 // Push + WhatsApp/email (pengguna iPhone atau tanpa aplikasi tetap mendapat kabar).
-                KabarStaf::kirim([(int) $log->id_user], $judul, $isi, $data, self::tautanAdmin((string) ($log->payload ?? '')));
+                // Kepala dusun (wilayah dibatasi) tidak ikut kabar bawaan kantor desa; mereka dikabari alur TTE dusunnya.
+                KabarStaf::kirim(KabarStaf::tanpaKadus([(int) $log->id_user]), $judul, $isi, $data, self::tautanAdmin((string) ($log->payload ?? '')));
             }
         } catch (Throwable $e) {
             log_message('error', 'SuratTte push: ' . $e->getMessage());
