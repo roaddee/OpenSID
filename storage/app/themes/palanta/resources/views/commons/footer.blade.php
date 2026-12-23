@@ -12,7 +12,7 @@
 			<div class="c-flex">
 				<div>
 				<p>Copyright &copy; {{ date('Y') }} {{ NAMA_DESA }}</p>
-				<p><a href="https://github.com/OpenSID/OpenSID" rel="noopener noreferrer" target="_blank">OpenSID {{ AmbilVersi() }}</a> | Theme : {{ THEME_NAME }} {{ THEME_VERSION }}</p>
+				<p>@include('admin.layouts.components.versi', ['warna' => 'inherit', 'latar' => 'rgba(127,127,127,.15)']) | Theme : {{ THEME_NAME }} {{ THEME_VERSION }}</p>
 				</p>
 				</div>
 			</div>
