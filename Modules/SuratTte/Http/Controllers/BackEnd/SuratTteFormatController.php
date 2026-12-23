@@ -16,6 +16,7 @@ use Illuminate\Support\Facades\View;
 use Modules\SuratTte\Database\Seeders\SettingSeeder;
 use Modules\SuratTte\Models\SuratTteFormat;
 use Modules\SuratTte\Services\IsianFormat;
+use Modules\SuratTte\Traits\HanyaAlurKadus;
 
 defined('BASEPATH') || exit('No direct script access allowed');
 
@@ -28,6 +29,8 @@ defined('BASEPATH') || exit('No direct script access allowed');
  */
 class SuratTteFormatController extends Admin_Controller
 {
+    use HanyaAlurKadus;
+
     public $modul_ini           = 'surat-tte';
     public $sub_modul_ini       = 'surat-tte-format';
     public $kategori_pengaturan = SettingSeeder::KATEGORI;
@@ -37,12 +40,12 @@ class SuratTteFormatController extends Admin_Controller
     {
         parent::__construct();
         isCan('b');
+        $this->hanyaAlurKadus();
     }
 
     public function index()
     {
         return view('surattte::backend.format.index', [
-            'aktif' => (bool) setting('satima_surat_tte_aktif'),
         ]);
     }
 

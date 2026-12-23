@@ -52,7 +52,7 @@ class TitikSuratModul extends TitikSurat
     public static function bolehAktif(): bool
     {
         try {
-            return (bool) setting('satima_surat_tte_aktif') && Schema::hasTable('satima_surat_tte_format');
+            return AlurDesa::pakaiKadus() && Schema::hasTable('satima_surat_tte_format');
         } catch (Throwable) {
             return false; // sebelum instalasi / koneksi DB belum siap
         }

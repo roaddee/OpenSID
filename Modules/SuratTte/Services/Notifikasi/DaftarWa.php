@@ -19,6 +19,7 @@ use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Schema;
 use Modules\SuratTte\Database\Seeders\ModulSeeder;
 use Modules\SuratTte\Services\AksesKadus;
+use Modules\SuratTte\Services\AlurDesa;
 use Modules\SuratTte\Services\KabarStaf;
 use Modules\SuratTte\Services\PushSatima;
 use Throwable;
@@ -141,7 +142,7 @@ class DaftarWa
     private static function daftar(string $nomor, string $kata): string
     {
         if (! self::aktif()) {
-            self::balas($nomor, 'Pendaftaran Layanan Mandiri', 'Pendaftaran lewat WhatsApp belum dibuka. Silakan hubungi kantor desa atau kepala dusun.');
+            self::balas($nomor, 'Pendaftaran Layanan Mandiri', 'Pendaftaran lewat WhatsApp belum dibuka. Silakan hubungi ' . self::petugas(' atau ') . '.');
 
             return 'nonaktif';
         }
@@ -164,7 +165,7 @@ class DaftarWa
             $sisa = self::MAKS_GAGAL - self::jumlahGagal($nomor);
             self::balas($nomor, 'Data tidak ditemukan', 'NIK dan nomor KK tidak cocok dengan data penduduk desa. Periksa kembali angkanya sesuai Kartu Keluarga'
                 . ($sisa > 0 ? ' (sisa ' . $sisa . ' percobaan hari ini).' : '. Batas percobaan hari ini sudah habis.')
-                . ' Bila data sudah benar, silakan hubungi kepala dusun atau kantor desa.');
+                . ' Bila data sudah benar, silakan hubungi ' . self::petugas(' atau ') . '.');
 
             return 'gagal';
         }
@@ -178,13 +179,13 @@ class DaftarWa
         }
 
         if (DB::table('tweb_penduduk_mandiri')->where('id_pend', $p->id)->exists()) {
-            self::balas($nomor, 'Sudah terdaftar', $nama . ' sudah terdaftar di Layanan Mandiri. Bila lupa PIN, silakan hubungi kepala dusun atau kantor desa untuk mengatur ulang PIN.');
+            self::balas($nomor, 'Sudah terdaftar', $nama . ' sudah terdaftar di Layanan Mandiri. Bila lupa PIN, silakan hubungi ' . self::petugas(' atau ') . ' untuk mengatur ulang PIN.');
 
             return 'sudah_ada';
         }
 
         if (self::query()->where('id_pend', $p->id)->where('status', self::MENUNGGU)->exists()) {
-            self::balas($nomor, 'Menunggu verifikasi', 'Pendaftaran ' . $nama . ' masih menunggu verifikasi kepala dusun/operator desa. PIN akan dikirim lewat WhatsApp setelah disetujui.');
+            self::balas($nomor, 'Menunggu verifikasi', 'Pendaftaran ' . $nama . ' masih menunggu verifikasi ' . self::petugas('/', 'operator desa') . '. PIN akan dikirim lewat WhatsApp setelah disetujui.');
 
             return 'menunggu';
         }
@@ -193,7 +194,7 @@ class DaftarWa
 
         if ($teleponLama !== null && $teleponLama !== $nomor) {
             $id = self::catat(['nomor_wa' => $nomor, 'nik' => $p->nik, 'id_pend' => $p->id, 'dusun' => $p->dusun, 'telepon_lama' => $p->telepon, 'status' => self::MENUNGGU]);
-            self::balas($nomor, 'Menunggu verifikasi', 'Terima kasih ' . $nama . '. Nomor WhatsApp ini berbeda dengan nomor yang tercatat di data penduduk, jadi pendaftaran perlu diverifikasi kepala dusun/operator desa dulu. PIN akan dikirim ke nomor ini setelah disetujui.');
+            self::balas($nomor, 'Menunggu verifikasi', 'Terima kasih ' . $nama . '. Nomor WhatsApp ini berbeda dengan nomor yang tercatat di data penduduk, jadi pendaftaran perlu diverifikasi ' . self::petugas('/', 'operator desa') . ' dulu. PIN akan dikirim ke nomor ini setelah disetujui.');
             self::kabarStaf($p, $nomor, $id, true);
 
             return 'menunggu';
@@ -300,7 +301,7 @@ class DaftarWa
 
         self::putuskan($id, self::DITOLAK, $userId, $alasan);
         self::balas($daftar->nomor_wa, 'Pendaftaran tidak disetujui', 'Pendaftaran Layanan Mandiri dari nomor ini tidak dapat diverifikasi'
-            . ($alasan !== '' ? ' (' . $alasan . ')' : '') . '. Silakan datang ke kantor desa atau hubungi kepala dusun dengan membawa KTP/KK.');
+            . ($alasan !== '' ? ' (' . $alasan . ')' : '') . '. Silakan datang ke ' . (AlurDesa::pakaiKadus() ? 'kantor desa atau hubungi kepala dusun' : 'kantor desa') . ' dengan membawa KTP/KK.');
 
         return ['berhasil' => true, 'pesan' => 'Ditolak. Pendaftar sudah dikabari lewat WhatsApp.'];
     }
@@ -324,11 +325,20 @@ class DaftarWa
             return can('u', ModulSeeder::SLUG_DAFTAR_WA, user: $user);
         }
 
-        return (bool) (new AksesKadus())->dusunPengguna($user)?->contains($daftar->dusun)
+        return AlurDesa::pakaiKadus()
+            && (bool) (new AksesKadus())->dusunPengguna($user)?->contains($daftar->dusun)
             && (can('u', ModulSeeder::SLUG_DAFTAR_WA, user: $user) || can('u', ModulSeeder::SLUG_KADUS, user: $user));
     }
 
     // ------------------------------------------------------------------ bantu
+
+    /**
+     * Siapa yang dihubungi warga: di alur standar kepala dusun tidak ikut memproses pendaftaran.
+     */
+    private static function petugas(string $sambung, string $kantor = 'kantor desa'): string
+    {
+        return AlurDesa::pakaiKadus() ? 'kepala dusun' . $sambung . $kantor : $kantor;
+    }
 
     /**
      * Buat akun Layanan Mandiri dengan PIN acak (wajib diganti saat masuk pertama) dan simpan nomor WA sebagai telepon
@@ -403,7 +413,7 @@ class DaftarWa
         $operator = User::where('active', 1)->where(static fn ($q) => $q->whereNull('batasi_wilayah')->orWhere('batasi_wilayah', 0))->get()
             ->filter(static fn (User $u): bool => can('u', ModulSeeder::SLUG_DAFTAR_WA, user: $u))
             ->pluck('id')->all();
-        $kadus = (new AksesKadus())->kadusUntukDusun($dusun)->pluck('id')->all();
+        $kadus = AlurDesa::pakaiKadus() ? (new AksesKadus())->kadusUntukDusun($dusun)->pluck('id')->all() : [];
 
         return array_values(array_unique(array_map('intval', array_merge($operator, $kadus))));
     }

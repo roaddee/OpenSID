@@ -83,6 +83,45 @@ class IsianFormat
     }
 
     /**
+     * Lepaskan isian bawaan modul dari semua format surat desa (alur standar). Isian yang kodenya masih dipakai di
+     * template surat dibiarkan supaya kode itu tidak tercetak mentah.
+     *
+     * @param list<string> $daftarKode
+     */
+    public static function lepaskan(array $daftarKode): int
+    {
+        $jumlah = 0;
+
+        FormatSurat::withoutGlobalScopes()->where('config_id', identitas('id'))
+            ->where(static function ($query) use ($daftarKode): void {
+                foreach ($daftarKode as $kode) {
+                    $query->orWhere('kode_isian', 'like', '%' . $kode . '%');
+                }
+            })
+            ->get(['id', 'kode_isian', 'template', 'template_desa'])
+            ->each(static function (FormatSurat $format) use ($daftarKode, &$jumlah): void {
+                $isian = json_decode((string) $format->getRawOriginal('kode_isian'), true);
+                if (! is_array($isian)) {
+                    return;
+                }
+
+                $template = strtolower($format->getRawOriginal('template') . $format->getRawOriginal('template_desa'));
+                $sisa     = array_values(array_filter($isian, static function ($item) use ($daftarKode, $template): bool {
+                    $kode = strtolower((string) ($item['kode'] ?? ''));
+
+                    return ! in_array($kode, $daftarKode, true) || str_contains($template, $kode);
+                }));
+
+                if (count($sisa) !== count($isian)) {
+                    FormatSurat::withoutGlobalScopes()->where('id', $format->id)->update(['kode_isian' => json_encode($sisa)]);
+                    $jumlah++;
+                }
+            });
+
+        return $jumlah;
+    }
+
+    /**
      * Nilai isian dari data form: admin mengirim nama kolom dari kode ("nomor_pengantar"), Layanan Mandiri dari
      * nama isian (underscore). Keduanya dicoba.
      *

@@ -15,6 +15,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Modules\SuratTte\Database\Seeders\ModulSeeder;
 use Modules\SuratTte\Database\Seeders\SettingSeeder;
+use Modules\SuratTte\Services\AlurDesa;
 use Modules\SuratTte\Services\Notifikasi\PesanSatima;
 use Modules\SuratTte\Services\PushSatima;
 
@@ -44,6 +45,7 @@ class SuratTteNotifikasiController extends Admin_Controller
             'namaGateway'    => $gateway ? $gateway::nama() : '-',
             'smtp'           => PesanSatima::setelanSmtp()['host'],
             'pushAktif'      => PushSatima::aktif(),
+            'alurKadus'      => AlurDesa::pakaiKadus(),
             'tanpaAplikasi'  => PesanSatima::hanyaTanpaAplikasi(),
             'waWargaBelumSiap'    => PesanSatima::waWargaBelumSiap(),
             'wargaTanpaAplikasi'  => PesanSatima::wargaHanyaTanpaAplikasi(),

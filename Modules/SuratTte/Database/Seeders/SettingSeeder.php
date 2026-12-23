@@ -19,6 +19,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Modules\SuratTte\Services\AlurDesa;
 use Modules\SuratTte\Services\Notifikasi\DaftarWa;
 use Modules\SuratTte\Services\Notifikasi\PesanSatima;
 
@@ -33,6 +34,11 @@ class SettingSeeder extends Seeder
 
     public const KATEGORI = 'Surat TTE';
 
+    /**
+     * Tidak dipakai halaman mana pun: alur surat hanya dipilih lewat AlurDesa.
+     */
+    public const KATEGORI_ALUR = 'satima_alur_surat';
+
     public const WAJIB_SELFIE = 'satima_kehadiran_wajib_selfie';
 
     public const KATEGORI_NOTIFIKASI = 'Notifikasi WA & Email';
@@ -44,13 +50,22 @@ class SettingSeeder extends Seeder
         $this->createSettings([
             [
                 'judul'      => 'Aktifkan Alur Surat TTE e-Surat Kabupaten',
-                'key'        => 'satima_surat_tte_aktif',
+                'key'        => AlurDesa::SETELAN_AKTIF,
                 'value'      => StatusEnum::TIDAK,
-                'keterangan' => 'Bila aktif, format yang ditandai di menu Format Surat TTE memakai nomor e-Surat kabupaten dan persetujuan kadus. Bila mati, semua surat berjalan seperti bawaan.',
+                'keterangan' => 'Alur surat desa (1 = verifikasi kepala dusun + e-Surat). Dipilih sekali lewat Pengaturan Surat > tab Alur Surat.',
                 'jenis'      => 'select-array',
                 'option'     => json_encode(StatusEnum::all()),
                 'attribute'  => json_encode(['class' => 'required']),
-                'kategori'   => self::KATEGORI,
+                'kategori'   => self::KATEGORI_ALUR,
+            ],
+            [
+                'judul'      => 'Kunci Alur Surat Desa',
+                'key'        => AlurDesa::SETELAN_KUNCI,
+                'value'      => '',
+                'keterangan' => 'Terisi otomatis saat alur surat desa dipilih (alur, waktu, oleh).',
+                'jenis'      => 'input-text',
+                'attribute'  => null,
+                'kategori'   => self::KATEGORI_ALUR,
             ],
             [
                 'judul'      => 'Placeholder Nomor Surat',

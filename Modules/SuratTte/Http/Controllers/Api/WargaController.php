@@ -75,7 +75,10 @@ class WargaController extends ApiController
             ->where('id_pemohon', $warga->id_pend)
             ->orderByDesc('id')
             ->get();
-        $tte = SuratTte::where('jalur', SuratTte::ONLINE)->whereIn('permohonan_id', $daftar->pluck('id'))->get()->keyBy('permohonan_id');
+        // Desa beralur standar: semua permohonan mengikuti status bawaan.
+        $tte = TitikSuratModul::bolehAktif()
+            ? SuratTte::where('jalur', SuratTte::ONLINE)->whereIn('permohonan_id', $daftar->pluck('id'))->get()->keyBy('permohonan_id')
+            : collect();
 
         return $this->ok($daftar->map(fn (PermohonanSurat $p): array => $this->ringkasPermohonan($p, $tte->get($p->id)))->values());
     }
@@ -260,7 +263,7 @@ class WargaController extends ApiController
             $this->gagal('Permohonan tidak ditemukan.', 404);
         }
 
-        return [$permohonan, SuratTte::where('jalur', SuratTte::ONLINE)->where('permohonan_id', $permohonan->id)->first()];
+        return [$permohonan, TitikSuratModul::bolehAktif() ? SuratTte::where('jalur', SuratTte::ONLINE)->where('permohonan_id', $permohonan->id)->first() : null];
     }
 
     /**

@@ -15,12 +15,6 @@
 @section('content')
     @include('admin.layouts.components.notifikasi')
 
-    @if (!$aktif)
-        <div class="callout callout-warning">
-            <p>Alur surat TTE e-Surat kabupaten sedang <b>nonaktif</b>. Aktifkan lewat tombol pengaturan (roda gigi).</p>
-        </div>
-    @endif
-
     <div class="callout callout-info">
         <p>Surat di sini sudah dicetak dengan nomor e-Surat. Unduh PDF-nya <i class="fa fa-download"></i>, lalu unggah ke e-Surat kabupaten untuk ditandatangani (boleh ditandai <i class="fa fa-send"></i> sudah dikirim). Setelah PDF ber-TTE keluar dari e-Surat, pakai <b>Unggah TTE</b> <i class="fa fa-upload"></i>: berkas masuk arsip dan warga bisa mengunduhnya di Layanan Mandiri. Bila ada salah isi sebelum TTE (termasuk salah nomor e-Surat), pakai <b>Batal cetak</b> <i class="fa fa-undo"></i> lalu cetak ulang.</p>
     </div>

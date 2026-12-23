@@ -19,6 +19,7 @@ use Modules\SuratTte\Database\Seeders\ModulSeeder;
 use Modules\SuratTte\Models\ApiStaf;
 use Modules\SuratTte\Models\ApiWarga;
 use Modules\SuratTte\Services\AksesKadus;
+use Modules\SuratTte\Services\AlurDesa;
 use Symfony\Component\HttpKernel\Exception\HttpException;
 
 defined('BASEPATH') || exit('No direct script access allowed');
@@ -112,14 +113,17 @@ abstract class ApiController extends Controller
     protected function peranStaf(ApiStaf $user): array
     {
         $peran = [];
-        if (can('b', ModulSeeder::SLUG_KADUS, user: $user)) {
-            $peran[] = 'kadus';
-        }
-        if (can('b', ModulSeeder::SLUG_DAFTAR, user: $user)) {
-            $peran[] = 'admin';
-        }
-        if (can('b', ModulSeeder::SLUG_ARSIP, user: $user)) {
-            $peran[] = 'arsip';
+        // Peran persuratan hanya ada di alur kadus + e-Surat; di alur standar surat diproses lewat web.
+        if (AlurDesa::pakaiKadus()) {
+            if (can('b', ModulSeeder::SLUG_KADUS, user: $user)) {
+                $peran[] = 'kadus';
+            }
+            if (can('b', ModulSeeder::SLUG_DAFTAR, user: $user)) {
+                $peran[] = 'admin';
+            }
+            if (can('b', ModulSeeder::SLUG_ARSIP, user: $user)) {
+                $peran[] = 'arsip';
+            }
         }
         // Tahap 4: akun yang terhubung ke perangkat desa aktif boleh masuk aplikasi untuk absen dan profil,
         // walau tidak punya hak akses menu Surat TTE.

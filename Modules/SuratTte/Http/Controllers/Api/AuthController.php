@@ -21,6 +21,7 @@ use Illuminate\Support\Str;
 use Modules\SuratTte\Models\ApiPerangkat;
 use Modules\SuratTte\Models\ApiStaf;
 use Modules\SuratTte\Models\ApiWarga;
+use Modules\SuratTte\Services\AlurDesa;
 use Throwable;
 
 defined('BASEPATH') || exit('No direct script access allowed');
@@ -99,7 +100,9 @@ class AuthController extends ApiController
 
         $peran = $this->peranStaf($user);
         if ($peran === []) {
-            return $this->pesan('Akun Anda tidak punya hak akses menu Surat TTE dan belum terhubung dengan data perangkat desa yang aktif.', 403);
+            return $this->pesan(AlurDesa::pakaiKadus()
+                ? 'Akun Anda tidak punya hak akses menu Surat TTE dan belum terhubung dengan data perangkat desa yang aktif.'
+                : 'Akun Anda belum terhubung dengan data perangkat desa yang aktif. Hubungkan lewat menu Pengaturan > Pengguna di web.', 403);
         }
 
         return $this->terbitkan($user, ['staf'], $data['perangkat'], ['tipe' => 'staf', 'peran' => $peran]);

@@ -42,9 +42,9 @@
         <p>Warga mengirim <b>DAFTAR NIK NOMOR_KK</b> ke nomor WA desa. Bila NIK dan nomor KK cocok:</p>
         <ul>
             <li>nomor telepon di data penduduk <b>kosong atau sama</b> dengan nomor pengirim: akun Layanan Mandiri langsung dibuat, PIN acak dibalas lewat WA, dan nomor itu disimpan sebagai telepon penduduk;</li>
-            <li>nomor telepon <b>berbeda</b>: pendaftaran menunggu persetujuan kepala dusun warga itu atau operator. Setujui di sini, atau balas <b>SETUJU kode</b> / <b>TOLAK kode</b> ke nomor WA desa dari nomor WA akun Anda.</li>
+            <li>nomor telepon <b>berbeda</b>: pendaftaran menunggu persetujuan {{ \Modules\SuratTte\Services\AlurDesa::pakaiKadus() ? 'kepala dusun warga itu atau operator' : 'operator' }}. Setujui di sini, atau balas <b>SETUJU kode</b> / <b>TOLAK kode</b> ke nomor WA desa dari nomor WA akun Anda.</li>
         </ul>
-        <p>Setiap pendaftaran dikabarkan lewat WA ke kepala dusun warga itu dan operator. Warga wajib mengganti PIN saat pertama masuk.
+        <p>Setiap pendaftaran dikabarkan lewat WA ke {{ \Modules\SuratTte\Services\AlurDesa::pakaiKadus() ? 'kepala dusun warga itu dan operator' : 'operator' }}. Warga wajib mengganti PIN saat pertama masuk.
             Layanan Mandiri hanya untuk warga berusia {{ $S::UMUR_MIN }} tahun ke atas atau sudah menikah; NIK/KK yang salah dibatasi {{ $S::MAKS_GAGAL }} kali per nomor per hari.</p>
     </div>
 

@@ -202,6 +202,13 @@ class SettingAplikasiRepository
      */
     public static array $sandiTetap = ['email_smtp_pass', 'cloudflare_turnstile_secret_key'];
 
+    /**
+     * Satima: kunci setelan yang tidak boleh diubah lewat form pengaturan (diisi modul, mis. alur surat desa).
+     *
+     * @var list<string>
+     */
+    public static array $terkunci = [];
+
     public function updateSetting($data)
     {
         $hasil = true;
@@ -209,6 +216,10 @@ class SettingAplikasiRepository
         LogBatch::startBatch();
 
         foreach ($data as $key => $value) {
+            if (in_array($key, self::$terkunci, true)) {
+                continue;
+            }
+
             // Update setting yang diubah
             if (setting($key) != $value) {
                 if (in_array($key, ['version_build_script', 'current_version', 'warna_tema', 'lock_theme'])) {
