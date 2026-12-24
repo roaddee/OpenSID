@@ -260,6 +260,13 @@ modul `2026_12_12_000008` (kolom `foto`, `keaktifan_lolos`, `keaktifan_langkah`,
 - Diuji: `uji_ujung_ke_ujung.py` bagian H diperluas (tanpa foto/gagal cek keaktifan ditolak, unduh foto ber-token,
   menu Absen Aplikasi) — total 154/154 lulus.
 
+### Aplikasi Android: semua akun OpenSID boleh masuk (24 Des 2026)
+
+API 1.7, tanpa migrasi, tanpa berkas inti diubah. `POST auth/staf` menerima semua akun `user` yang aktif (`peran` boleh
+kosong), jadi superadmin/operator tanpa jabatan perangkat pun bisa masuk. Absen tetap hanya untuk akun yang terhubung
+ke perangkat desa aktif (peran `perangkat`); akun lain dijawab 403 dan aplikasi menyembunyikan menu Kehadiran.
+`auth/saya` staf memuat `grup`. Akun ber-2FA masih hanya lewat web.
+
 ### Perluasan API Android — Tahap 4: perangkat desa (11 Des 2026)
 
 API 1.4. **Ada migrasi**: tabel `satima_kehadiran_lokasi` (migrasi modul `2026_12_11_000007`), `Migrasi_2026121188`,

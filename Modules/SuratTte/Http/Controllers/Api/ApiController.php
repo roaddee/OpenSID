@@ -87,7 +87,7 @@ abstract class ApiController extends Controller
     {
         $user = $request->user();
         if (! $user instanceof ApiStaf || ! $user->tokenCan('staf') || (int) $user->active !== 1) {
-            $this->gagal('Hanya untuk akun perangkat desa.', 403);
+            $this->gagal('Hanya untuk akun pengguna OpenSID.', 403);
         }
 
         return $user;
@@ -125,8 +125,7 @@ abstract class ApiController extends Controller
                 $peran[] = 'arsip';
             }
         }
-        // Tahap 4: akun yang terhubung ke perangkat desa aktif boleh masuk aplikasi untuk absen dan profil,
-        // walau tidak punya hak akses menu Surat TTE.
+        // Hanya akun yang terhubung ke perangkat desa aktif yang memakai absen (menu Kehadiran di aplikasi).
         if ($user->pamong_id && \App\Models\Pamong::where('pamong_id', $user->pamong_id)->where('pamong_status', 1)->exists()) {
             $peran[] = 'perangkat';
         }

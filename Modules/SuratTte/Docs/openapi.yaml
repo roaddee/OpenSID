@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: API Satima OpenSID untuk aplikasi Android (Surat TTE, layanan warga, perangkat desa)
-  version: "1.6.0"
+  version: "1.7.0"
   description: |
     API untuk aplikasi Android: warga, kepala dusun, admin/kades. Semua jawaban JSON:
     sukses `{"data": ...}`, gagal `{"message": "...", "errors": {...}}`.
@@ -16,6 +16,8 @@ info:
       rute lain tetap jalan, dan semua format surat diajukan lewat jalur biasa.
     - Waktu (`...T09:00:00+07:00`) memakai zona waktu desa (setelan timezone). Daftar berhalaman: `halaman`,
       `per_halaman` (maks 100) → `{item, halaman, per_halaman, total}`.
+    - 1.7: `POST /auth/staf` menerima semua akun OpenSID yang aktif; `peran` boleh kosong. Absen tetap hanya untuk peran
+      `perangkat` (akun yang terhubung ke perangkat desa aktif). `/auth/saya` staf memuat `grup`.
     - 1.6: `/info` memuat `daftar_wa` (tautan wa.me ke nomor desa dengan pesan "DAFTAR NIK NOMOR_KK", null bila
       pendaftaran lewat WA belum aktif) untuk tombol "Belum punya akun?" di layar masuk warga.
     - 1.5: absen dengan selfie + cek keaktifan wajah (dilakukan aplikasi, ML Kit). Masuk/keluar menerima multipart:
@@ -241,7 +243,7 @@ paths:
     post:
       tags: [Masuk]
       security: []
-      summary: Masuk perangkat desa (nama pengguna + kata sandi OpenSID)
+      summary: Masuk akun pengguna OpenSID, semua grup (nama pengguna + kata sandi)
       requestBody:
         content:
           application/json:
@@ -253,14 +255,14 @@ paths:
                 password: { type: string }
                 perangkat: { type: string }
       responses:
-        "201": { description: "data: token, berlaku, tipe=staf, peran[]" }
+        "201": { description: "data: token, berlaku, tipe=staf, peran[] (boleh kosong)" }
         "401": { description: Salah / akun nonaktif }
-        "403": { description: Akun 2FA, atau tanpa hak akses menu Surat TTE }
+        "403": { description: Akun dengan verifikasi dua langkah (2FA) }
         "429": { description: Terlalu banyak percobaan }
   /auth/saya:
     get:
       tags: [Masuk]
-      summary: Profil pemilik token (tipe, nama, peran, dusun untuk kadus)
+      summary: Profil pemilik token (tipe, nama, peran, grup untuk staf, dusun untuk kadus)
       responses: { "200": { description: OK } }
   /auth/keluar:
     post:
@@ -606,7 +608,7 @@ paths:
     get:
       tags: [Perangkat Desa]
       summary: Ringkasan layar awal
-      responses: { "200": { description: "peran, kehadiran (seperti /staf/kehadiran/status, null bila akun tanpa pamong), surat: {antrean_kadus?, antrean_admin?, siap_tte?, dikirim_tte?} | null bila alur Surat TTE nonaktif" } }
+      responses: { "200": { description: "peran, kehadiran (seperti /staf/kehadiran/status, null bila akun tanpa pamong), surat: {antrean_kadus?, antrean_admin?, siap_tte?, dikirim_tte?} | null bila alur Surat TTE nonaktif atau akun tanpa akses surat" } }
   /staf/kehadiran/status:
     get:
       tags: [Perangkat Desa - Kehadiran]
