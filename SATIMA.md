@@ -53,6 +53,23 @@ belum tercatat, jadi setiap migrasi Satima baru wajib menaikkannya. Saat merge r
 - Folder `public/desa` berisi symlink ke `desa/…` (dibuat migrasi). Hosting yang melarang symlink membuat unggahan tidak tampil.
 - Upgrade situs 2607 → 2709 berjalan lewat migrasi otomatis pada permintaan pertama; uji dengan salinan situs nyata.
 
+## API aplikasi Android menjadi modul sendiri (25 Des 2026)
+
+API `/api/satima/v1` pindah dari `Modules/SuratTte` ke **`Modules/ApiSatima`**, supaya bisa dipasang seperti plugin tanpa
+alur Surat TTE. Alamat, versi (1.7), dan bentuk jawaban API tidak berubah; ponsel yang sudah masuk tetap masuk.
+**Ada migrasi** (`Migrasi_2026122581`, VERSI_DATABASE 2026122581), tanpa perubahan tabel. Cara memasang di OpenSID lain:
+`Modules/ApiSatima/README.md`.
+
+| Bagian | Letak |
+|---|---|
+| Login, token, warga, perangkat desa, absen, info desa, push Firebase, menu Perangkat API & Absen Aplikasi, `satima:uji-push` | `Modules/ApiSatima` |
+| Rute surat TTE (`warga/surat`, `kadus/*`, `admin/*`, `arsip`), webhook `wa-masuk`, WA/email | tetap di `Modules/SuratTte` |
+| Sambungan | `ApiSatima\Contracts\JembatanSurat`; bawaan `TanpaJembatanSurat` (alur standar), diganti `SuratTte\Services\JembatanApi` lewat `extend()`. SuratTte mengirim push lewat `PushAplikasi`, yang diam bila modul API tidak ada |
+| Token lama | `tokenable_type` tetap `Modules\SuratTte\Models\ApiStaf` / `ApiWarga` lewat morph map di `ApiSatimaServiceProvider`. Jangan dihapus: semua ponsel akan keluar |
+| Slug & alamat menu | tetap `surat-tte-api`/`surat_tte_api` dan `surat-tte-absen`/`surat_tte_absen` supaya hak akses grup tidak berubah |
+
+Bagian di bawah yang menyebut kelas API di `Modules/SuratTte` ditulis sebelum pemindahan ini.
+
 ## Cloudflare Turnstile + captcha 6 huruf di masuk admin (21 Des 2026)
 
 | Perubahan | Alasan |

@@ -21,9 +21,8 @@ use Symfony\Component\HttpFoundation\Response;
 defined('BASEPATH') || exit('No direct script access allowed');
 
 /**
- * API Satima melayani bila tabel token sudah dimigrasi; jawaban selalu JSON. Dengan parameter 'surat' (rute surat
- * TTE) alur Surat TTE juga harus aktif. Sejak Tahap 1 fitur lain (profil, dokumen, info desa) tetap jalan walau alur
- * Surat TTE dimatikan.
+ * Jawaban selalu JSON. Dengan parameter 'surat' (rute surat TTE di API aplikasi) tabel token harus sudah ada dan alur Surat
+ * TTE harus aktif; tanpa parameter (webhook WA) tidak bergantung pada modul API.
  */
 class ApiSuratTteAktif
 {
@@ -31,8 +30,8 @@ class ApiSuratTteAktif
     {
         $request->headers->set('Accept', 'application/json');
 
-        if (! Schema::hasTable('personal_access_tokens')) {
-            return response()->json(['message' => 'Layanan aplikasi belum siap. Buka halaman admin sekali untuk menjalankan migrasi.'], 503);
+        if ($lingkup === 'surat' && ! Schema::hasTable('personal_access_tokens')) {
+            return response()->json(['message' => 'Layanan aplikasi belum siap. Jalankan: php artisan satima:pasang-api'], 503);
         }
 
         if ($lingkup === 'surat' && ! TitikSuratModul::bolehAktif()) {

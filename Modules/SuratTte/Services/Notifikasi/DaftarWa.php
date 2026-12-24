@@ -21,7 +21,7 @@ use Modules\SuratTte\Database\Seeders\ModulSeeder;
 use Modules\SuratTte\Services\AksesKadus;
 use Modules\SuratTte\Services\AlurDesa;
 use Modules\SuratTte\Services\KabarStaf;
-use Modules\SuratTte\Services\PushSatima;
+use Modules\SuratTte\Services\PushAplikasi;
 use Throwable;
 
 defined('BASEPATH') || exit('No direct script access allowed');
@@ -393,7 +393,7 @@ class DaftarWa
                     : 'Akun dibuat otomatis dan PIN sudah dikirim ke nomor itu.');
 
             try {
-                PushSatima::keStaf($userId, $judul, $isi, ['tujuan' => 'daftar_wa', 'daftar_wa_id' => $id]);
+                PushAplikasi::keStaf($userId, $judul, $isi, ['tujuan' => 'daftar_wa', 'daftar_wa_id' => $id]);
             } catch (Throwable $e) {
                 log_message('error', 'SuratTte daftar WA push: ' . $e->getMessage());
             }

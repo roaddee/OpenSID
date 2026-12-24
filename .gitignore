@@ -130,7 +130,9 @@ Modules/*
 !Modules/Pelanggan/**
 !Modules/DTSEN/
 !Modules/DTSEN/**
-# Satima: modul Surat TTE (e-Surat kabupaten)
+# Satima: modul API aplikasi Android dan modul Surat TTE (e-Surat kabupaten)
+!Modules/ApiSatima/
+!Modules/ApiSatima/**
 !Modules/SuratTte/
 !Modules/SuratTte/**
 

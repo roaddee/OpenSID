@@ -24,6 +24,7 @@ use Modules\SuratTte\Models\SuratTteFormat;
 use Modules\SuratTte\Services\AksesKadus;
 use Modules\SuratTte\Services\AlurDesa;
 use Modules\SuratTte\Services\IsianFormat;
+use Modules\SuratTte\Services\PushAplikasi;
 use Throwable;
 
 /**
@@ -268,9 +269,15 @@ class PeriksaKesiapan extends Command
     {
         $this->comment('6. Notifikasi push aplikasi Android');
 
-        $kred = \Modules\SuratTte\Services\PushSatima::kredensial();
+        if (! PushAplikasi::tersedia()) {
+            $this->catat('PERINGATAN', 'Modules/ApiSatima tidak terpasang: aplikasi Android dan push tidak tersedia.');
+
+            return;
+        }
+
+        $kred = \Modules\ApiSatima\Services\PushSatima::kredensial();
         if ($kred === null) {
-            $this->catat('PERINGATAN', 'Kredensial Firebase belum dipasang (' . \Modules\SuratTte\Services\PushSatima::lokasiKredensial() . '): aplikasi berjalan tanpa notifikasi push.');
+            $this->catat('PERINGATAN', 'Kredensial Firebase belum dipasang (' . \Modules\ApiSatima\Services\PushSatima::lokasiKredensial() . '): aplikasi berjalan tanpa notifikasi push.');
 
             return;
         }
