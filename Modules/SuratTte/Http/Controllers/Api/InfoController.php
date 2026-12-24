@@ -28,7 +28,7 @@ class InfoController extends ApiController
      * Versi kontrak API. Naik minor bila ada endpoint baru (tahap 1 = 1.1), naik mayor bila ada perubahan yang
      * memutus aplikasi lama. 1.2 = tahap 2 (informasi desa).
      */
-    public const VERSI_API = '1.6';
+    public const VERSI_API = '1.7';
 
     public function info(): JsonResponse
     {

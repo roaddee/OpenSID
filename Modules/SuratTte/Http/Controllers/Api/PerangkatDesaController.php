@@ -137,7 +137,8 @@ class PerangkatDesaController extends ApiController
         $surat = null;
         if (TitikSuratModul::bolehAktif()) {
             try {
-                $surat = (new StafController())->ringkasanBeranda($user);
+                // Akun tanpa akses surat: null, bukan larik kosong ([] di JSON bukan objek dan menggagalkan aplikasi).
+                $surat = (new StafController())->ringkasanBeranda($user) ?: null;
             } catch (Throwable $e) {
                 logger()->error('Satima API: ringkasan surat beranda gagal: ' . $e->getMessage());
             }

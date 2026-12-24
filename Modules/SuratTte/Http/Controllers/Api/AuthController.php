@@ -21,7 +21,6 @@ use Illuminate\Support\Str;
 use Modules\SuratTte\Models\ApiPerangkat;
 use Modules\SuratTte\Models\ApiStaf;
 use Modules\SuratTte\Models\ApiWarga;
-use Modules\SuratTte\Services\AlurDesa;
 use Throwable;
 
 defined('BASEPATH') || exit('No direct script access allowed');
@@ -64,8 +63,8 @@ class AuthController extends ApiController
     }
 
     /**
-     * Masuk perangkat desa (admin, kades, kepala dusun, perangkat lain yang absen lewat aplikasi) dengan nama pengguna +
-     * kata sandi OpenSID.
+     * Masuk semua akun pengguna OpenSID yang aktif dengan nama pengguna + kata sandi. Absen hanya untuk akun yang
+     * terhubung ke perangkat desa aktif (peran 'perangkat').
      */
     public function staf(Request $request): JsonResponse
     {
@@ -98,14 +97,8 @@ class AuthController extends ApiController
             return $this->pesan('Akun dengan verifikasi dua langkah (2FA) belum bisa masuk lewat aplikasi. Gunakan akun lain atau web.', 403);
         }
 
-        $peran = $this->peranStaf($user);
-        if ($peran === []) {
-            return $this->pesan(AlurDesa::pakaiKadus()
-                ? 'Akun Anda tidak punya hak akses menu Surat TTE dan belum terhubung dengan data perangkat desa yang aktif.'
-                : 'Akun Anda belum terhubung dengan data perangkat desa yang aktif. Hubungkan lewat menu Pengaturan > Pengguna di web.', 403);
-        }
-
-        return $this->terbitkan($user, ['staf'], $data['perangkat'], ['tipe' => 'staf', 'peran' => $peran]);
+        // Peran boleh kosong: semua akun aktif boleh masuk, hak tiap fitur (surat, absen) diperiksa di endpoint-nya.
+        return $this->terbitkan($user, ['staf'], $data['perangkat'], ['tipe' => 'staf', 'peran' => $this->peranStaf($user)]);
     }
 
     public function saya(Request $request): JsonResponse
@@ -134,6 +127,7 @@ class AuthController extends ApiController
             'tipe'      => 'staf',
             'nama'      => $staf->nama,
             'username'  => $staf->username,
+            'grup'      => $staf->userGrup?->nama,
             'peran'     => $this->peranStaf($staf),
             'dusun'     => $dusun?->values()->all(),
             'perangkat' => $token?->name,

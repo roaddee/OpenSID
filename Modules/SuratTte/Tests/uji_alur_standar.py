@@ -110,7 +110,14 @@ def main():
     # ---------- Staf di aplikasi ----------
     s = Api()
     k, d = s.req('POST', 'auth/staf', {'username': 'operator', 'password': PW, 'perangkat': 'uji'})
-    langkah('S22 operator tanpa jabatan perangkat ditolak aplikasi dengan pesan jelas', k in (401, 403, 422) and d.get('message'), (k, d))
+    langkah('S22 operator tanpa jabatan perangkat boleh masuk aplikasi, tanpa peran perangkat', k == 201 and d['data']['peran'] == [], (k, d))
+    s.token = d['data']['token']
+    k, d = s.req('GET', 'auth/saya')
+    k2, b = s.req('GET', 'staf/beranda')
+    langkah('S22b profil memuat grup, beranda tanpa kehadiran', k == 200 and d['data']['grup'] and k2 == 200 and b['data']['kehadiran'] is None, (k, k2))
+    k, _ = s.req('GET', 'staf/kehadiran/status')
+    k2, _ = s.req('POST', 'staf/kehadiran/masuk', {'lat': -8.6, 'lng': 115.1, 'akurasi': 5})
+    langkah('S22c absen tetap ditolak untuk akun bukan perangkat desa', k == 403 and k2 == 403, (k, k2))
 
     # ---------- Kunci ----------
     k, i, lok = adm.post('surat_tte_alur/pilih', {'alur': 'standar', 'paham': '1'})
