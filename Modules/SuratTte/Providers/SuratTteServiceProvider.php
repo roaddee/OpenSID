@@ -23,9 +23,12 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\View\View as ViewInstance;
-use Modules\SuratTte\Listeners\NotifikasiPushObserver;
+use Modules\ApiSatima\Contracts\JembatanSurat;
+use Modules\SuratTte\Http\Middleware\ApiSuratTteAktif;
+use Modules\SuratTte\Listeners\NotifikasiObserver;
 use Modules\SuratTte\Listeners\PermohonanSuratObserver;
 use Modules\SuratTte\Services\IsianFormat;
+use Modules\SuratTte\Services\JembatanApi;
 use Modules\SuratTte\Services\Notifikasi\PesanSatima;
 use Modules\SuratTte\Services\AlurDesa;
 use Modules\SuratTte\Services\TitikSuratModul;
@@ -41,6 +44,11 @@ class SuratTteServiceProvider extends ServiceProvider
         // Ganti titik C1–C8 bawaan (tanpa efek) dengan implementasi modul hanya bila alur aktif.
         // Diputuskan saat TitikSurat pertama kali dipakai, bukan saat boot, supaya tidak menyentuh DB lebih awal.
         $this->app->extend(TitikSurat::class, static fn (TitikSurat $bawaan): TitikSurat => TitikSuratModul::bolehAktif() ? new TitikSuratModul() : $bawaan);
+
+        // Modul API (aplikasi Android) mengenal alur surat ini lewat jembatan; modul Surat TTE tetap jalan tanpanya.
+        if (interface_exists(JembatanSurat::class)) {
+            $this->app->extend(JembatanSurat::class, static fn (): JembatanSurat => new JembatanApi());
+        }
     }
 
     public function boot(): void
@@ -53,17 +61,16 @@ class SuratTteServiceProvider extends ServiceProvider
 
         // M7: pemeriksaan kesiapan sebelum pilot (php artisan satima:periksa-surat-tte)
         if ($this->app->runningInConsole()) {
-            $this->commands([\Modules\SuratTte\Console\PeriksaKesiapan::class, \Modules\SuratTte\Console\UjiPush::class, \Modules\SuratTte\Console\UjiNotifikasi::class, \Modules\SuratTte\Console\AlurSuratDesa::class]);
+            $this->commands([\Modules\SuratTte\Console\PeriksaKesiapan::class, \Modules\SuratTte\Console\UjiNotifikasi::class, \Modules\SuratTte\Console\AlurSuratDesa::class]);
         }
 
         // Permohonan warga masuk tahap kadus, pengajuan ulang setelah ditolak, dan pembatalan.
         // Observer memeriksa sendiri apakah alur aktif dan format ini lewat e-Surat.
         PermohonanSurat::observe(PermohonanSuratObserver::class);
 
-        // Tahap 6b: notifikasi warga/pengguna yang dicatat OpenSID diteruskan sebagai push ke aplikasi Android Satima
-        // (aktif hanya bila kredensial Firebase desa/config/firebase-satima.json terpasang).
-        LogNotifikasiMandiri::observe(NotifikasiPushObserver::class);
-        LogNotifikasiAdmin::observe(NotifikasiPushObserver::class);
+        // Notifikasi warga/pengguna yang dicatat OpenSID diteruskan ke WhatsApp/email.
+        LogNotifikasiMandiri::observe(NotifikasiObserver::class);
+        LogNotifikasiAdmin::observe(NotifikasiObserver::class);
 
         // Token gateway WhatsApp: disembunyikan dari view inti dan tidak terhapus saat form pengaturan disimpan kosong.
         SettingAplikasi::$sensitiveKeys = array_values(array_unique([...SettingAplikasi::$sensitiveKeys, ...PesanSatima::RAHASIA]));
@@ -92,7 +99,7 @@ class SuratTteServiceProvider extends ServiceProvider
     }
 
     /**
-     * M6: rute API /api/satima/v1 (Laravel). Bila alur nonaktif atau tabel token belum dimigrasi, API menjawab 503.
+     * Rute Laravel di bawah /api/satima/v1: webhook WA (selalu), dan surat TTE untuk aplikasi (bila Modules/ApiSatima ada).
      */
     private function daftarkanApi(): void
     {
@@ -101,7 +108,11 @@ class SuratTteServiceProvider extends ServiceProvider
         }
 
         Route::prefix('api/satima/v1')
-            ->middleware(['api', \Modules\SuratTte\Http\Middleware\ApiSuratTteAktif::class])
-            ->group(__DIR__ . '/../Routes/api.php');
+            ->middleware(['api', ApiSuratTteAktif::class])
+            ->group(__DIR__ . '/../Routes/webhook.php');
+
+        if (interface_exists(JembatanSurat::class)) {
+            Route::prefix('api/satima/v1')->middleware('api')->group(__DIR__ . '/../Routes/api.php');
+        }
     }
 }

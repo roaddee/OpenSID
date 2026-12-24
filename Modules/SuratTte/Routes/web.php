@@ -30,20 +30,6 @@ Route::group('surat_tte_arsip', ['namespace' => 'SuratTte/BackEnd'], static func
     Route::get('/unduh/{id}', 'SuratTteArsipController@unduh')->name('surat_tte_arsip.unduh');
 });
 
-// Surat TTE Kabupaten > Perangkat API (token aplikasi Android)
-Route::group('surat_tte_api', ['namespace' => 'SuratTte/BackEnd'], static function (): void {
-    Route::get('/', 'SuratTteApiController@index')->name('surat_tte_api.index');
-    Route::post('/datatables', 'SuratTteApiController@datatables')->name('surat_tte_api.datatables');
-    Route::post('/cabut/{id}', 'SuratTteApiController@cabut')->name('surat_tte_api.cabut');
-});
-
-// Surat TTE Kabupaten > Absen Aplikasi (lokasi GPS + selfie absen perangkat lewat aplikasi Android)
-Route::group('surat_tte_absen', ['namespace' => 'SuratTte/BackEnd'], static function (): void {
-    Route::get('/', 'SuratTteAbsenController@index')->name('surat_tte_absen.index');
-    Route::post('/datatables', 'SuratTteAbsenController@datatables')->name('surat_tte_absen.datatables');
-    Route::get('/foto/{id}', 'SuratTteAbsenController@foto')->name('surat_tte_absen.foto');
-});
-
 // Surat TTE Kabupaten > Format Surat TTE
 Route::group('surat_tte_format', ['namespace' => 'SuratTte/BackEnd'], static function (): void {
     Route::get('/', 'SuratTteFormatController@index')->name('surat_tte_format.index');

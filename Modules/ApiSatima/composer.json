@@ -1,0 +1,20 @@
+{
+	"name": "satima/api-satima",
+	"description": "API aplikasi Android Pintu Desa untuk OpenSID",
+	"license": "GPL-3.0-or-later",
+	"type": "library",
+	"keywords": [
+		"api",
+		"android",
+		"modules",
+		"opensid"
+	],
+	"require": {
+		"php": "^8.4"
+	},
+	"minimum-stability": "dev",
+	"prefer-stable": true,
+	"config": {
+		"sort-packages": true
+	}
+}

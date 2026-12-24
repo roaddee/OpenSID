@@ -18,7 +18,7 @@ use GuzzleHttp\Pool;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
-use Modules\SuratTte\Services\PushSatima;
+use Modules\SuratTte\Services\PushAplikasi;
 use Psr\Http\Message\ResponseInterface;
 use Symfony\Component\Mailer\Transport;
 use Symfony\Component\Mailer\Transport\Smtp\EsmtpTransport;
@@ -42,7 +42,7 @@ defined('BASEPATH') || exit('No direct script access allowed');
  *   Layanan Mandiri (permohonan diproses, perlu dilengkapi/dibatalkan, ditolak kadus, disetujui kadus, siap diambil,
  *   sudah ber-TTE). Lihat keWarga().
  *
- * Seperti PushSatima, pesan dikumpulkan selama permintaan dan dikirim sekali saat skrip selesai, dengan batas waktu
+ * Seperti PushAplikasi, pesan dikumpulkan selama permintaan dan dikirim sekali saat skrip selesai, dengan batas waktu
  * pendek, sehingga tindakan admin/warga tidak ikut gagal atau lambat. Setiap percobaan dicatat di
  * satima_notifikasi_log.
  */
@@ -245,7 +245,7 @@ class PesanSatima
             'id_pend'  => (int) $p->id,
             'nama'     => (string) $p->nama,
             'nomor_wa' => self::nomorWa($p->telepon),
-            'aplikasi' => PushSatima::wargaBerToken($idPend),
+            'aplikasi' => PushAplikasi::wargaBerToken($idPend),
         ];
     }
 
@@ -284,7 +284,7 @@ class PesanSatima
         $pilihan = Schema::hasTable(self::TABEL_PENERIMA)
             ? DB::table(self::TABEL_PENERIMA)->whereIn('user_id', $baris->pluck('id')->all())->get()->keyBy('user_id')
             : collect();
-        $beraplikasi = array_flip(PushSatima::stafBerToken($baris->pluck('id')->all()));
+        $beraplikasi = array_flip(PushAplikasi::stafBerToken($baris->pluck('id')->all()));
 
         return $baris->map(static function (object $u) use ($pilihan, $beraplikasi): object {
             $waAkun   = self::nomorWa($u->phone);

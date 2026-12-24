@@ -1,0 +1,12 @@
+{
+    "name": "ApiSatima",
+    "alias": "Modul API Satima",
+    "description": "API /api/satima/v1 untuk aplikasi Android Pintu Desa: warga, perangkat desa, absen, dan informasi desa (Satima)",
+    "keywords": ["api", "android", "pintu desa", "satima"],
+    "priority": 0,
+    "providers": [],
+    "files": [],
+    "marketplace": false,
+    "removable": false,
+    "version": "1.0.0"
+}

@@ -21,7 +21,7 @@ use Throwable;
 defined('BASEPATH') || exit('No direct script access allowed');
 
 /**
- * Satu pintu kabar untuk perangkat desa: push aplikasi Android (PushSatima) + WhatsApp/email (PesanSatima).
+ * Satu pintu kabar untuk perangkat desa: push aplikasi Android (PushAplikasi) + WhatsApp/email (PesanSatima).
  * Kegagalan satu kanal tidak menghentikan kanal lain maupun tindakan yang memicunya.
  */
 class KabarStaf
@@ -39,7 +39,7 @@ class KabarStaf
         }
 
         try {
-            PushSatima::keStaf($userId, $judul, $isi, $data);
+            PushAplikasi::keStaf($userId, $judul, $isi, $data);
         } catch (Throwable $e) {
             log_message('error', 'SuratTte push: ' . $e->getMessage());
         }

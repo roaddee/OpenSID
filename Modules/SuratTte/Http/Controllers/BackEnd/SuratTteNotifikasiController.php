@@ -17,7 +17,7 @@ use Modules\SuratTte\Database\Seeders\ModulSeeder;
 use Modules\SuratTte\Database\Seeders\SettingSeeder;
 use Modules\SuratTte\Services\AlurDesa;
 use Modules\SuratTte\Services\Notifikasi\PesanSatima;
-use Modules\SuratTte\Services\PushSatima;
+use Modules\SuratTte\Services\PushAplikasi;
 
 defined('BASEPATH') || exit('No direct script access allowed');
 
@@ -44,7 +44,7 @@ class SuratTteNotifikasiController extends Admin_Controller
             'emailBelumSiap' => PesanSatima::emailBelumSiap(),
             'namaGateway'    => $gateway ? $gateway::nama() : '-',
             'smtp'           => PesanSatima::setelanSmtp()['host'],
-            'pushAktif'      => PushSatima::aktif(),
+            'pushAktif'      => PushAplikasi::aktif(),
             'alurKadus'      => AlurDesa::pakaiKadus(),
             'tanpaAplikasi'  => PesanSatima::hanyaTanpaAplikasi(),
             'waWargaBelumSiap'    => PesanSatima::waWargaBelumSiap(),

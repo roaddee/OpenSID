@@ -712,7 +712,7 @@ class AlurSurat
     private function beriTahuAdmin(SuratTte $surat): void
     {
         try {
-            if (! PushSatima::aktif() && ! PesanSatima::aktif()) {
+            if (! PushAplikasi::aktif() && ! PesanSatima::aktif()) {
                 return;
             }
 
@@ -736,7 +736,7 @@ class AlurSurat
     private function beriTahuKades(SuratTte $surat): void
     {
         try {
-            if (! PushSatima::aktif() && ! PesanSatima::aktif()) {
+            if (! PushAplikasi::aktif() && ! PesanSatima::aktif()) {
                 return;
             }
 
@@ -760,7 +760,7 @@ class AlurSurat
     private function beriTahuKadusSelesai(SuratTte $surat, string $namaSurat): void
     {
         try {
-            if ((! PushSatima::aktif() && ! PesanSatima::aktif()) || ! $surat->dusun) {
+            if ((! PushAplikasi::aktif() && ! PesanSatima::aktif()) || ! $surat->dusun) {
                 return;
             }
 
