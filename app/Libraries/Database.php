@@ -70,7 +70,7 @@ class Database
         $minVersionPremium = $listVersionBuild[$this->minimumVersionBuild];
         $minVersionUmum    = $this->nextVersion($minVersionPremium, RANGE_PREMIUM_MASUK_UMUM);
 
-        $lastVersionPremium = $listVersionBuild[$this->checkVersionBuild()];
+        $lastVersionPremium = $listVersionBuild[$this->checkVersionBuild()] ?? '-';
         $lastVersionUmum    = $this->nextVersion($lastVersionPremium, RANGE_PREMIUM_MASUK_UMUM);
 
         if (session('sedang_restore') == 1) {
