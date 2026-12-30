@@ -199,7 +199,7 @@ Diuji di sandbox: QR surat Penduduk RTF dipindai → halaman verifikasi; Permoho
 unduh lampiran dari arsip; UI unggah (Playwright): template desa dipakai saat cetak, berkas ber-OLE & ekstensi salah ditolak,
 hapus kembali ke template sistem.
 
-## Pengaturan Surat — form penduduk luar hilang (30 Des 2026, branch `satima-surat-rtf`)
+## Pengaturan Surat — form penduduk luar hilang (30 Des 2026, semua branch Satima)
 
 - **Gejala**: membuka surat di Pengaturan Surat → `json_decode(): Argument #1 ($json) must be of type string, array given`
   (`Surat_master.php:246`). Terjadi bila baris `form_penduduk_luar` di `setting_aplikasi` hilang atau NULL; semua surat
@@ -207,8 +207,10 @@ hapus kembali ke template sistem.
 - **Kode**: semua pembacaan lewat `SettingAplikasi::formPendudukLuar()`; bila hilang/kosong/rusak memakai isi bawaan
   `SettingAplikasi::FORM_PENDUDUK_LUAR`.
 - **Data**: `Migrasi_2026123081` memulihkan baris yang hilang/kosong/rusak di semua desa (nilai yang sah tidak disentuh)
-  lalu mengosongkan cache. `VERSI_DATABASE` = `2026123081`.
+  lalu mengosongkan cache.
 - **Impor surat**: `syarat_surat` tersimpan sebagai teks `Array` (syarat hilang) → kini JSON. Surat yang diimpor sebelum
   perbaikan ini perlu dicentang ulang syaratnya.
-
-Diuji di sandbox (PHP 8.3 + MariaDB): baris hilang, NULL, kosong, `[]`, JSON rusak, isi lama, dan isi kustom.
+- **`VERSI_DATABASE` sengaja berbeda per branch** (berkas migrasinya sama): umum `2026123081`, perjuangan `…82`,
+  surat-rtf `…83`, kerupuk `…84`, kekeran `…85`. Migrasi hanya jalan bila nilai ini belum tercatat; dengan nilai yang sama,
+  situs yang pindah branch melewatkan migrasi branch tujuan (mis. kolom `engine` surat-rtf). Saat menggabung antar-branch,
+  pertahankan nilai milik branch tujuan, dan naikkan bila ada migrasi baru.
