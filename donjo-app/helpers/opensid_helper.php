@@ -96,7 +96,7 @@ define('VERSION', '2607.0.1');
  */
 // Satima: dinaikkan ke migrasi Satima terakhir (akhiran 81) agar migrasi Satima dijalankan
 // di situs yang sudah terpasang. Versi resmi 2607: '2026070151'.
-define('VERSI_DATABASE', '2026102981');
+define('VERSI_DATABASE', '2026123081');
 
 // Kode laporan statistik
 define('JUMLAH', 666);

@@ -213,7 +213,7 @@ class Surat extends Admin_Controller
         $data['list_dokumen']   = empty($nik) ? null : DokumenHidup::listDokumen($data['individu']['id']);
         $data['form_action']    = ci_route('surat.pratinjau', $url);
         $data['judul_kategori'] = collect($data['surat']->form_isian)->map(static fn ($item) => $item->label);
-        $data['pendudukLuar']   = json_decode(SettingAplikasi::where('key', 'form_penduduk_luar')->value('value') ?? '[]', true);
+        $data['pendudukLuar']   = SettingAplikasi::formPendudukLuar();
         $data['lampiran']       = explode(',', strtolower($data['surat']->lampiran));
 
         return view('admin.surat.form_desa', $data);
