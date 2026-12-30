@@ -101,7 +101,7 @@ class FakeDataIsian
             $form_isian = json_decode((string) $this->request['form_isian'], true);
 
             if ($form_isian) {
-                $pendudukLuar = json_decode(SettingAplikasi::where('key', 'form_penduduk_luar')->first()->value ?? [], true);
+                $pendudukLuar = SettingAplikasi::formPendudukLuar();
 
                 foreach ($form_isian as $key => $value) {
                     if ($value) {

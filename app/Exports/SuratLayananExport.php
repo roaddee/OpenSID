@@ -56,9 +56,7 @@ class SuratLayananExport
     {
         $dataExport = FormatSurat::jenis(FormatSurat::TINYMCE)->whereIn('id', $this->id)->latest('id')->get();
 
-        $setting_penduduk_luar = SettingAplikasi::where('key', 'form_penduduk_luar')->first()->value;
-        $setting_penduduk_luar = json_decode($setting_penduduk_luar, true);
-        $setting_penduduk_luar = collect($setting_penduduk_luar)->except([2, 3])->toArray();
+        $setting_penduduk_luar = collect(SettingAplikasi::formPendudukLuar())->except([2, 3])->toArray();
 
         return $dataExport->map(static fn ($item) => collect($item)->except('id', 'config_id', 'created_at', 'updated_at', 'created_by', 'updated_by', 'deleted_at', 'judul_surat', 'margin_cm_to_mm', 'url_surat_sistem', 'url_surat_desa')->toArray())
             ->map(static function (array $item) use ($setting_penduduk_luar) {

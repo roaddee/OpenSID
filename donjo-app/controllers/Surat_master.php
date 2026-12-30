@@ -254,7 +254,7 @@ class Surat_master extends Admin_Controller
         $data['simpan_sementara']     = site_url('surat_master/simpan_sementara');
         $data['masaBerlaku']          = FormatSurat::MASA_BERLAKU;
         $data['attributes']           = FormatSurat::ATTRIBUTES;
-        $data['pendudukLuar']         = json_decode(SettingAplikasi::where('key', 'form_penduduk_luar')->first()->value ?? [], true);
+        $data['pendudukLuar']         = SettingAplikasi::formPendudukLuar();
         $data['viewOnly']             = in_array($data['suratMaster']?->jenis, FormatSurat::SISTEM);
 
         return view('admin.pengaturan_surat.form', $data);
@@ -296,7 +296,7 @@ class Surat_master extends Admin_Controller
 
             return datatables(SyaratSurat::query())
                 ->addColumn('ceklist', static function ($row) use ($suratMaster): string {
-                    $checked = in_array($row->ref_syarat_id, json_decode($suratMaster->syarat_surat, null) ?? []) ? 'checked' : '';
+                    $checked = in_array($row->ref_syarat_id, json_decode((string) $suratMaster?->syarat_surat, null) ?? []) ? 'checked' : '';
 
                     return '<input type="checkbox" name="id_cb[]" value="' . $row->ref_syarat_id . '" ' . $checked . ' />';
                 })
@@ -487,7 +487,7 @@ class Surat_master extends Admin_Controller
         $data['formAksi']        = ci_route('surat_master.edit_pengaturan');
         $margin                  = setting('surat_margin');
         $data['margins']         = json_decode((string) $margin, null) ?? FormatSurat::MARGINS;
-        $data['penduduk_luar']   = json_decode(SettingAplikasi::where('key', '=', 'form_penduduk_luar')->first()->value, true);
+        $data['penduduk_luar']   = SettingAplikasi::formPendudukLuar();
         $data['alias']           = AliasKodeIsian::get();
         $data['p_luar_map']      = KodeIsianPendudukLuar::getLabels();
 
@@ -989,7 +989,7 @@ class Surat_master extends Admin_Controller
                 'qr_code'             => $item['qr_code'] ? StatusEnum::YA : StatusEnum::TIDAK,
                 'qr_code_tte'         => $item['qr_code_tte'] ? StatusEnum::YA : StatusEnum::TIDAK,
                 'logo_garuda'         => $item['logo_garuda'] ? StatusEnum::YA : StatusEnum::TIDAK,
-                'syarat_surat'        => json_decode((string) $item['syarat_surat'], true),
+                'syarat_surat'        => is_array($item['syarat_surat']) ? json_encode($item['syarat_surat'], JSON_THROW_ON_ERROR) : $item['syarat_surat'], // kolom teks JSON; array tersimpan sebagai "Array"
                 'template'            => $item['template'],
                 'template_desa'       => $item['template_desa'],
                 'form_isian'          => json_encode($item['form_isian'], JSON_THROW_ON_ERROR),
@@ -1015,10 +1015,8 @@ class Surat_master extends Admin_Controller
     {
         if ($list_data) {
             $penduduk_luar_impor = collect($list_data)->pluck('penduduk_luar')->unique()->toArray();
-            $penduduk_luar       = SettingAplikasi::where('key', '=', 'form_penduduk_luar')->first();
-            $luar                = json_decode($penduduk_luar->value, true);
-            $luar                = array_merge($luar, $penduduk_luar_impor[0] ?? []);
-            $penduduk_luar->update(['value' => json_encode(updateIndex($luar), JSON_THROW_ON_ERROR)]);
+            $luar                = array_merge(SettingAplikasi::formPendudukLuar(), $penduduk_luar_impor[0] ?? []);
+            SettingAplikasi::where('key', '=', 'form_penduduk_luar')->first()?->update(['value' => json_encode(updateIndex($luar), JSON_THROW_ON_ERROR)]);
 
             foreach ($list_data as $key => $value) {
                 if (strlen($value['nama']) > 100) {
