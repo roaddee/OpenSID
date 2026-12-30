@@ -127,3 +127,19 @@ backport `illuminate/mail` masih diperlukan — hapus dari `config.audit.ignore`
 **Jangan** memakai branch `teknis/rilis-2701-integrasi` untuk produksi: masih tahap integrasi, dibuat dari kode
 Premium v2601.0.2 sehingga tidak membawa perbaikan keamanan 2607.0.1 & 2607.0.2, butuh PHP ≥ 8.2, sistem
 migrasi baru, dan membuang modul Anjungan/Pelanggan/BukuTamu.
+
+## Pengaturan Surat — form penduduk luar hilang (30 Des 2026, semua branch Satima)
+
+- **Gejala**: membuka surat di Pengaturan Surat → `json_decode(): Argument #1 ($json) must be of type string, array given`
+  (`Surat_master.php:242`). Terjadi bila baris `form_penduduk_luar` di `setting_aplikasi` hilang atau NULL; semua surat
+  dan surat dinas kena, bukan hanya surat hasil modifikasi.
+- **Kode**: semua pembacaan lewat `SettingAplikasi::formPendudukLuar()`; bila hilang/kosong/rusak memakai isi bawaan
+  `SettingAplikasi::FORM_PENDUDUK_LUAR`.
+- **Data**: `Migrasi_2026123081` memulihkan baris yang hilang/kosong/rusak di semua desa (nilai yang sah tidak disentuh)
+  lalu mengosongkan cache.
+- **Impor surat**: `syarat_surat` tersimpan sebagai teks `Array` (syarat hilang) → kini JSON. Surat yang diimpor sebelum
+  perbaikan ini perlu dicentang ulang syaratnya.
+- **`VERSI_DATABASE` sengaja berbeda per branch** (berkas migrasinya sama): umum `2026123081`, perjuangan `…82`,
+  surat-rtf `…83`, kerupuk `…84`, kekeran `…85`. Migrasi hanya jalan bila nilai ini belum tercatat; dengan nilai yang sama,
+  situs yang pindah branch melewatkan migrasi branch tujuan (mis. kolom `engine` surat-rtf). Saat menggabung antar-branch,
+  pertahankan nilai milik branch tujuan, dan naikkan bila ada migrasi baru.
