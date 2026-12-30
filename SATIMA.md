@@ -198,3 +198,17 @@ diuji di Chromium (Playwright): engine tetap bisa dipilih di mode lihat surat si
 Diuji di sandbox: QR surat Penduduk RTF dipindai → halaman verifikasi; Permohonan KK + lampiran → ZIP (rtf + PDF 4 halaman),
 unduh lampiran dari arsip; UI unggah (Playwright): template desa dipakai saat cetak, berkas ber-OLE & ekstensi salah ditolak,
 hapus kembali ke template sistem.
+
+## Pengaturan Surat — form penduduk luar hilang (30 Des 2026, branch `satima-surat-rtf`)
+
+- **Gejala**: membuka surat di Pengaturan Surat → `json_decode(): Argument #1 ($json) must be of type string, array given`
+  (`Surat_master.php:246`). Terjadi bila baris `form_penduduk_luar` di `setting_aplikasi` hilang atau NULL; semua surat
+  dan surat dinas kena, bukan hanya surat hasil modifikasi.
+- **Kode**: semua pembacaan lewat `SettingAplikasi::formPendudukLuar()`; bila hilang/kosong/rusak memakai isi bawaan
+  `SettingAplikasi::FORM_PENDUDUK_LUAR`.
+- **Data**: `Migrasi_2026123081` memulihkan baris yang hilang/kosong/rusak di semua desa (nilai yang sah tidak disentuh)
+  lalu mengosongkan cache. `VERSI_DATABASE` = `2026123081`.
+- **Impor surat**: `syarat_surat` tersimpan sebagai teks `Array` (syarat hilang) → kini JSON. Surat yang diimpor sebelum
+  perbaikan ini perlu dicentang ulang syaratnya.
+
+Diuji di sandbox (PHP 8.3 + MariaDB): baris hilang, NULL, kosong, `[]`, JSON rusak, isi lama, dan isi kustom.

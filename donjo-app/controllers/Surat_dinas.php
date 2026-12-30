@@ -231,7 +231,7 @@ class Surat_dinas extends Admin_Controller
         $data['simpan_sementara']     = ci_route('surat_dinas/simpan_sementara');
         $data['masaBerlaku']          = SuratDinas::MASA_BERLAKU;
         $data['attributes']           = SuratDinas::ATTRIBUTES;
-        $data['pendudukLuar']         = json_decode(SettingAplikasi::where('key', 'form_penduduk_luar')->first()->value ?? [], true);
+        $data['pendudukLuar']         = SettingAplikasi::formPendudukLuar();
         $data['viewOnly']             = in_array($data['suratDinas']?->jenis, SuratDinas::SISTEM);
 
         return view('admin.surat_dinas.pengaturan.form', $data);
@@ -273,7 +273,7 @@ class Surat_dinas extends Admin_Controller
 
             return datatables(SyaratSurat::query())
                 ->addColumn('ceklist', static function ($row) use ($suratDinas): string {
-                    $checked = in_array($row->ref_syarat_id, json_decode($suratDinas->syarat_surat, null) ?? []) ? 'checked' : '';
+                    $checked = in_array($row->ref_syarat_id, json_decode((string) $suratDinas?->syarat_surat, null) ?? []) ? 'checked' : '';
 
                     return '<input type="checkbox" name="id_cb[]" value="' . $row->ref_syarat_id . '" ' . $checked . ' />';
                 })

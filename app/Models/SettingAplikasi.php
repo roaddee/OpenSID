@@ -58,6 +58,21 @@ class SettingAplikasi extends BaseModel
     public const WARNA_TEMA    = '#eab308';
     public const TAHUN_IDM_MIN = 2021;
 
+    /**
+     * Satima: isi bawaan pengaturan form_penduduk_luar (nilai setelah Migrasi_2024080171).
+     * Indeks mulai 2 karena 1 dipakai untuk penduduk desa.
+     */
+    public const FORM_PENDUDUK_LUAR = [
+        2 => [
+            'title' => 'PENDUDUK LUAR [desa]',
+            'input' => 'nama,no_ktp',
+        ],
+        3 => [
+            'title' => 'PENDUDUK LUAR [desa] (LENGKAP)',
+            'input' => 'nama,no_ktp,tempat_lahir,tanggal_lahir,jenis_kelamin,agama,pendidikan_kk,pekerjaan,warga_negara,alamat,golongan_darah,status_perkawinan,tanggal_perkawinan,shdk,no_paspor,no_kitas,nama_ayah,nama_ibu,no_kk,kepala_kk',
+        ],
+    ];
+
     // forever cache
     public $cacheFor = -1;
 
@@ -151,6 +166,18 @@ class SettingAplikasi extends BaseModel
     protected $casts = [
         'option' => 'json',
     ];
+
+    /**
+     * Satima: daftar form penduduk luar desa. Bila pengaturannya hilang, kosong, atau rusak,
+     * pakai isi bawaan supaya form surat tetap terbuka dan pilihan yang tersimpan di surat tidak hilang.
+     */
+    public static function formPendudukLuar(): array
+    {
+        $nilai = static::where('key', 'form_penduduk_luar')->first()?->value;
+        $form  = is_string($nilai) ? json_decode($nilai, true) : null;
+
+        return is_array($form) && $form !== [] ? $form : self::FORM_PENDUDUK_LUAR;
+    }
 
     public static function deleteFile($model, ?string $file, $deleting = false): void
     {
