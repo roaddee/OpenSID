@@ -17,7 +17,7 @@ use Illuminate\Support\Str;
  * Versi OpenSID
  */
 // Satima: nomor edisi Satima (tampilan, Pantau, layanan OpenDesa); dasar kode tetap Rilis-v2709.0.0.
-define('VERSION', '2607.1.2');
+define('VERSION', '2607.0.2');
 
 /**
  * VERSI_DATABASE
