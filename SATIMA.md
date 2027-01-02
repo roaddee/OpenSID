@@ -1,7 +1,7 @@
 # OpenSID umum — edisi Satima
 
 Branch `satima-umum-kekeran` = OpenSID umum **Rilis-v2709.0.0** (zip `teknis-rilis-2709-integrasi`, pra-rilis;
-VERSION `2709.0.0`) ditambah perbaikan & pengerasan PT. Satima Putra Informa yang di-port dari `satima-umum`
+VERSION edisi Satima `2607.1.2`, resmi `2709.0.0`) ditambah perbaikan & pengerasan PT. Satima Putra Informa yang di-port dari `satima-umum`
 (Rilis-v2607.0.2), plus kesiapan **PHP 8.5**. Basis lama `satima-umum` tetap utuh. Saat 2709.0.0 resmi terbit,
 merge rilis resmi itu dengan cara pada bagian "Merawat saat OpenSID rilis baru".
 
